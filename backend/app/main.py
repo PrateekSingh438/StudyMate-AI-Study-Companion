@@ -18,6 +18,18 @@ from .models import Document, Chunk
 
 logger = logging.getLogger(__name__)
 
+# Retrieval traces are INFO-level JSON lines on the "rag.trace" logger. Uvicorn
+# only configures its own loggers, so give this one a handler explicitly —
+# otherwise traces below WARNING are silently dropped. Scoped to the one logger
+# so every library's INFO chatter stays off.
+_trace_logger = logging.getLogger("rag.trace")
+if not _trace_logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s rag.trace %(message)s"))
+    _trace_logger.addHandler(_handler)
+    _trace_logger.setLevel(logging.INFO)
+    _trace_logger.propagate = False
+
 # JWTs signed with a known default key are forgeable by anyone who reads the
 # repo. Refuse to start against a real (Postgres) database without a real key;
 # SQLite is treated as throwaway local dev and only warned about.

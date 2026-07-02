@@ -9,11 +9,13 @@ document records and their vectors can't drift out of sync.
 
 The embedder is a module-level singleton: the model loads once per process. Each
 function opens its own short-lived session since callers don't pass one in."""
+import json
 import re
+import numpy as np
 from sqlalchemy import select, delete as sa_delete, func, text as sa_text
 from sentence_transformers import SentenceTransformer
 from ..config import settings
-from ..database import SessionLocal
+from ..database import SessionLocal, is_postgres
 from ..models import Chunk
 
 _embedder = SentenceTransformer(settings.embed_model)
@@ -72,8 +74,40 @@ def add_chunks(kb_id: int, doc_id: int, chunks):
         db.close()
 
 
+def _as_vec(embedding) -> np.ndarray:
+    """SQLite has no vector type, so pgvector's column round-trips as a string
+    ("[0.1,0.2,...]"); Postgres returns a real array. Normalize both to numpy."""
+    if isinstance(embedding, str):
+        return np.asarray(json.loads(embedding), dtype=np.float32)
+    return np.asarray(embedding, dtype=np.float32)
+
+
+def _vector_search_local(kb_id: int, q, top_n, doc_type):
+    """SQLite fallback for dense search: brute-force cosine over the KB's chunks
+    in numpy. Local-dev KBs are small, so a full scan is fine; embeddings are
+    normalized at write time, so dot product == cosine similarity. Mirrors the
+    sparse leg's BM25 fallback in hybrid.py."""
+    db = SessionLocal()
+    try:
+        stmt = select(Chunk).where(Chunk.kb_id == kb_id)
+        if doc_type:
+            stmt = stmt.where(Chunk.doc_type == doc_type)
+        rows = db.execute(stmt).scalars().all()
+    finally:
+        db.close()
+    if not rows:
+        return []
+    matrix = np.stack([_as_vec(c.embedding) for c in rows])
+    sims = matrix @ np.asarray(q, dtype=np.float32)
+    order = np.argsort(-sims)[:top_n]
+    return [{"id": rows[i].chunk_uid, "text": rows[i].text,
+             "metadata": _meta(rows[i]), "score": float(sims[i])} for i in order]
+
+
 def vector_search(kb_id: int, query: str, top_n=10, doc_type=None):
     q = embed_query(query)
+    if not is_postgres():
+        return _vector_search_local(kb_id, q, top_n, doc_type)
     db = SessionLocal()
     try:
         dist = Chunk.embedding.cosine_distance(q).label("dist")

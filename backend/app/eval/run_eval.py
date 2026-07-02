@@ -3,10 +3,15 @@
 For each configuration in {chunk_size: 256, 512} x {use_reranker: True, False} we:
   1. Build an ephemeral, in-memory index (numpy) from the bundled corpus, chunked
      at that chunk_size (so the index does not touch the app's persistent store).
-  2. Measure retrieval quality against the labeled dataset, with no LLM:
-       - hit_rate@k : fraction of questions with >=1 gold-doc chunk in the top-k
-       - recall@k   : fraction of the gold doc's chunks that made the top-k
-       - MRR        : mean reciprocal rank of the first gold-doc chunk
+  2. Measure retrieval quality against the labeled dataset, with no LLM. Metric
+     names follow the RAGAS vocabulary where they coincide:
+       - hit_rate@k          : fraction of questions with >=1 gold-doc chunk in
+                               the top-k
+       - context_recall@k    : fraction of the gold doc's chunks that made the
+                               top-k (RAGAS: context recall)
+       - context_precision@k : fraction of the retrieved top-k that belong to
+                               the gold doc (RAGAS: context precision)
+       - MRR                 : mean reciprocal rank of the first gold-doc chunk
   3. Measure answer faithfulness with an LLM-as-judge over a small sample: build
      the grounded answer, then ask the model to score 0..1 whether every claim is
      supported by the retrieved sources.
@@ -99,7 +104,7 @@ def search(index, query: str, use_reranker: bool):
 
 
 def retrieval_metrics(index, gold_counts, dataset, use_reranker):
-    hit_sum = recall_sum = mrr_sum = 0.0
+    hit_sum = recall_sum = precision_sum = mrr_sum = 0.0
     for item in dataset:
         gold = item["gold_doc"]
         hits = search(index, item["question"], use_reranker)
@@ -110,9 +115,12 @@ def retrieval_metrics(index, gold_counts, dataset, use_reranker):
         # chunk sizes (fewer chunks per doc) win the metric automatically.
         total_gold = max(1, min(TOP_K, gold_counts.get(gold, 1)))
         recall_sum += min(1.0, len(gold_in_topk) / total_gold)
+        # Context precision: how much of what we hand the LLM is on-topic.
+        precision_sum += len(gold_in_topk) / len(hits) if hits else 0.0
         mrr_sum += 1.0 / (gold_in_topk[0] + 1) if gold_in_topk else 0.0
     n = len(dataset)
-    return {"hit_rate_at_k": hit_sum / n, "recall_at_k": recall_sum / n, "mrr": mrr_sum / n}
+    return {"hit_rate_at_k": hit_sum / n, "recall_at_k": recall_sum / n,
+            "context_precision_at_k": precision_sum / n, "mrr": mrr_sum / n}
 
 
 def _llm_with_retry(messages, **kwargs):
@@ -172,6 +180,7 @@ def run():
             run_result = {
                 "config": {"chunk_size": chunk_size, "use_reranker": use_reranker},
                 "recall_at_k": rm["recall_at_k"],
+                "context_precision_at_k": rm["context_precision_at_k"],
                 "hit_rate_at_k": rm["hit_rate_at_k"],
                 "mrr": rm["mrr"],
                 "faithfulness": faith,
@@ -180,6 +189,7 @@ def run():
             faith_txt = "skipped" if faith is None else f"{faith:.3f}"
             print(f"  reranker={use_reranker!s:5}  "
                   f"recall@{TOP_K}={rm['recall_at_k']:.3f}  "
+                  f"precision@{TOP_K}={rm['context_precision_at_k']:.3f}  "
                   f"hit@{TOP_K}={rm['hit_rate_at_k']:.3f}  "
                   f"MRR={rm['mrr']:.3f}  faithfulness={faith_txt}")
 

@@ -18,7 +18,8 @@ from ..auth import get_current_user
 from ..models import User, KnowledgeBase, Conversation, Message
 from ..schemas import ConversationOut, ConversationDetail, ConversationUpdate, MessageOut
 from ..config import settings
-from ..rag.retriever import retrieve
+from ..rag.retriever import retrieve_with_retry
+from ..rag.query_router import route, CONVERSATIONAL_SYSTEM
 from ..rag.generator import build_messages, citations_from_hits, NOT_FOUND_ANSWER
 from ..rag.llm import chat, chat_stream
 from ..rag.exam_linker import find_related_exam_questions
@@ -124,11 +125,23 @@ def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Dep
             prior = prior[:-1]
     history = [{"role": m.role, "content": _TAG_RE.sub("", m.content)}
                for m in prior[-6:]]
-    retrieval_query = _retrieval_query(question, prior)
 
-    hits = retrieve(kb_id, retrieval_query, use_reranker=True)
-    citations = citations_from_hits(hits)
-    messages = build_messages(question, hits, history=history)
+    # Adaptive routing: pure small talk / meta-conversation turns skip the whole
+    # retrieval stack and answer from history with a light prompt. Everything
+    # else takes the full grounded pipeline.
+    query_route = route(question)
+    if query_route == "conversational":
+        hits, citations, retrieval_query = [], [], question
+        messages = ([{"role": "system", "content": CONVERSATIONAL_SYSTEM}]
+                    + history + [{"role": "user", "content": question}])
+    else:
+        retrieval_query = _retrieval_query(question, prior)
+        # Bounded agentic retry: if the relevance floor empties the pool, the
+        # query is reformulated once and searched again before we give up.
+        hits, retry_info = retrieve_with_retry(kb_id, retrieval_query, use_reranker=True)
+        retrieval_query = retry_info["final_query"]
+        citations = citations_from_hits(hits)
+        messages = build_messages(question, hits, history=history)
 
     def persist(full: str, cites: list, verification: dict | None) -> int:
         # Persist with a fresh session (the request session is closed by now).
@@ -162,8 +175,9 @@ def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Dep
 
     def stream():
         full = ""
-        if not hits:
-            # Nothing relevant in the KB — answer honestly without an LLM call.
+        if query_route == "retrieval" and not hits:
+            # Nothing relevant in the KB (even after the retry) — answer
+            # honestly without an LLM call.
             full = NOT_FOUND_ANSWER
             yield f"data: {json.dumps({'type': 'token', 'content': full})}\n\n"
         else:
@@ -211,7 +225,8 @@ def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Dep
                 logger.warning("Exam-link lookup failed", exc_info=True)
         cid = persist(full, cites, verification)
         done = {"type": "done", "conversation_id": cid, "citations": cites,
-                "exam_links": exam_links, "verification": verification}
+                "exam_links": exam_links, "verification": verification,
+                "route": query_route}
         if verification and verification.get("revised"):
             # The revised text replaces the streamed draft on the client.
             done["content"] = full

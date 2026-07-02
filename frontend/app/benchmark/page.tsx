@@ -16,21 +16,23 @@ import {
   IconArrowRight, IconArrowLeft,
 } from "@/components/icons";
 
-// Real output of `python -m app.eval.run_eval` (18 questions, 9 docs, k=3).
+// Real output of `python -m app.eval.run_eval`, 2026-07-02 (86 questions,
+// 18 docs, k=3, sentence-aware chunking).
 const BENCHMARK = {
-  num_questions: 18,
-  num_documents: 9,
+  num_questions: 86,
+  num_documents: 18,
   k: 3,
-  // MRR is identical across chunk sizes, so these summarize the reranker's effect.
-  mrr_without: 0.88,
-  mrr_with: 0.97,
-  recall_without: 0.89, // at 256-word chunks
-  recall_with: 0.92,
+  // Reranker effect at 120-word chunks (the best-MRR config; without-reranker
+  // MRR is ~0.73 at both chunk sizes).
+  mrr_without: 0.73,
+  mrr_with: 0.96,
+  recall_without: 0.92, // at 220-word chunks
+  recall_with: 0.98,
   runs: [
-    { chunk: 256, reranker: false, recall: 0.889, hit: 1.0, mrr: 0.88 },
-    { chunk: 256, reranker: true, recall: 0.917, hit: 1.0, mrr: 0.972 },
-    { chunk: 512, reranker: false, recall: 1.0, hit: 1.0, mrr: 0.88 },
-    { chunk: 512, reranker: true, recall: 1.0, hit: 1.0, mrr: 0.972 },
+    { chunk: 120, reranker: false, recall: 0.607, hit: 0.872, mrr: 0.734 },
+    { chunk: 120, reranker: true, recall: 0.711, hit: 0.988, mrr: 0.959 },
+    { chunk: 220, reranker: false, recall: 0.919, hit: 0.919, mrr: 0.731 },
+    { chunk: 220, reranker: true, recall: 0.977, hit: 0.977, mrr: 0.917 },
   ],
 };
 
@@ -128,9 +130,9 @@ export default function BenchmarkPage() {
         {/* Animated headline metrics */}
         <div className="mt-8 grid grid-cols-3 gap-3 sm:gap-4">
           {[
-            { v: 100, l: "Hit-rate@3" },
-            { v: 92, l: "Recall@3" },
-            { v: 97, l: "MRR" },
+            { v: 98, l: "Hit-rate@3" },
+            { v: 98, l: "Recall@3" },
+            { v: 96, l: "MRR" },
           ].map((s, i) => (
             <Reveal key={s.l} delay={i * 90}>
               <Card className="lift p-4 text-center sm:p-5">

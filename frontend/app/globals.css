@@ -121,6 +121,11 @@ html {
 html,
 body {
   height: 100%;
+  /* Never allow horizontal page scroll (mobile especially): clip anything that
+     pokes past the viewport. `clip` instead of `hidden` so no new scroll
+     container is created and position: sticky keeps working. */
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
