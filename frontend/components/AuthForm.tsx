@@ -77,8 +77,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
+            <label htmlFor="auth-email" className="text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
             <Input
+              id="auth-email"
               type="email"
               required
               autoComplete="email"
@@ -88,8 +89,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Password</label>
+            <label htmlFor="auth-password" className="text-sm font-medium text-slate-700 dark:text-slate-300">Password</label>
             <Input
+              id="auth-password"
               type="password"
               required
               minLength={6}
@@ -101,7 +103,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </div>
 
           {error && (
-            <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>
+            <p aria-live="polite" className="msg-in rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>
           )}
 
           <Button type="submit" disabled={busy} className="mt-1 w-full">

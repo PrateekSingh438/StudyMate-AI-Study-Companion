@@ -47,7 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-medium shadow-lg ${STYLES[t.kind]}`}
+            className={`msg-in pointer-events-auto flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-medium shadow-lg ${STYLES[t.kind]}`}
           >
             {t.kind === "success" && <IconCheck size={16} />}
             <span>{t.message}</span>

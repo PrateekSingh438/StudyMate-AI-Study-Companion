@@ -330,7 +330,12 @@ body {
   .animate-rise,
   .animate-float,
   .animate-glow,
-  .text-gradient {
+  .text-gradient,
+  .msg-in,
+  .pop-in,
+  .drawer-in,
+  .fade-in,
+  .skeleton::after {
     animation: none !important;
   }
   .lift,
@@ -345,6 +350,107 @@ body {
     opacity: 1;
     transform: none;
   }
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Micro-interactions: message/menu/drawer/toast entrances + skeleton shimmer.
+   All ease-out, 150-350ms, transform/opacity only (GPU-friendly, no layout
+   properties), consistent cubic-bezier(0.2,0.7,0.2,1) easing, and disabled
+   under prefers-reduced-motion below. No colors, sizes or layout change.
+   ────────────────────────────────────────────────────────────────────────── */
+/* Chat message / toast entrance — quick fade + rise as it lands. */
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.msg-in {
+  animation: msg-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Dropdown/popover entrance — scale from its anchor, Apple-menu style. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop-in {
+  transform-origin: top right;
+  animation: pop-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Slide-over drawer (mobile conversation list) + backdrop/overlay fade. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.drawer-in {
+  animation: drawer-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.fade-in {
+  animation: fade-in 0.25s ease-out both;
+}
+
+/* Skeleton shimmer — reserves space while content loads (no layout jump). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--soft);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+.dark .skeleton::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Hover-revealed row actions (rename/delete) are invisible on touch screens,
+   where hover doesn't exist — keep them softly visible on coarse pointers. */
+@media (pointer: coarse) {
+  .touch-reveal {
+    opacity: 0.55 !important;
+  }
+}
+
+/* Keyboard focus indicator for plain buttons/links that don't define their own
+   (the Button primitive sets outline-none and draws a ring instead). */
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--primary-3);
+  outline-offset: 2px;
 }
 
 /* Blinking cursor for the streaming assistant message. */

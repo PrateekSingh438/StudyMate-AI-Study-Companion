@@ -316,7 +316,7 @@ export function ChatPanel({
             selectConversation(c.id);
             onPick?.();
           }}
-          className={`group flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-sm ${
+          className={`group flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-sm transition-colors duration-150 ${
             activeId === c.id
               ? "bg-[var(--soft)] text-[var(--primary)] dark:bg-[var(--soft)] dark:text-[var(--primary)]"
               : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -347,7 +347,7 @@ export function ChatPanel({
                   onClick={(e) => startRename(c, e)}
                   title="Rename conversation"
                   aria-label="Rename conversation"
-                  className="grid h-6 w-6 place-items-center rounded text-slate-300 opacity-0 hover:text-[var(--primary)] group-hover:opacity-100 dark:text-slate-500 dark:hover:text-[var(--primary)]"
+                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-slate-300 opacity-0 transition-opacity hover:text-[var(--primary)] focus-visible:opacity-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:text-[var(--primary)]"
                 >
                   <IconPencil size={13} />
                 </button>
@@ -355,7 +355,7 @@ export function ChatPanel({
                   onClick={(e) => removeConversation(c.id, e)}
                   title="Delete conversation"
                   aria-label="Delete conversation"
-                  className="grid h-6 w-6 place-items-center rounded text-slate-300 opacity-0 hover:text-red-600 group-hover:opacity-100 dark:text-slate-500"
+                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-slate-300 opacity-0 transition-opacity hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-slate-500"
                 >
                   <IconX size={14} />
                 </button>
@@ -402,8 +402,8 @@ export function ChatPanel({
       {/* conversation drawer (mobile) */}
       {convOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setConvOpen(false)} />
-          <div className="absolute left-0 top-0 flex h-full w-72 max-w-[80%] flex-col bg-white p-3 shadow-xl dark:bg-slate-900">
+          <div className="fade-in absolute inset-0 bg-black/40" onClick={() => setConvOpen(false)} />
+          <div className="drawer-in absolute left-0 top-0 flex h-full w-72 max-w-[80%] flex-col bg-white p-3 shadow-xl dark:bg-slate-900">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">Conversations</span>
               <button
@@ -464,7 +464,7 @@ export function ChatPanel({
                 {modelOpen && (
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setModelOpen(false)} />
-                    <div role="menu" className="glass-strong absolute right-0 z-20 mt-1.5 w-60 overflow-hidden rounded-xl py-1">
+                    <div role="menu" className="glass-strong pop-in absolute right-0 z-20 mt-1.5 w-60 overflow-hidden rounded-xl py-1">
                       {models.map((m) => (
                         <button
                           key={m.id}
@@ -498,7 +498,7 @@ export function ChatPanel({
             {toolsOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setToolsOpen(false)} />
-                <div role="menu" className="glass-strong absolute right-0 z-20 mt-1.5 w-48 overflow-hidden rounded-xl py-1">
+                <div role="menu" className="glass-strong pop-in absolute right-0 z-20 mt-1.5 w-48 overflow-hidden rounded-xl py-1">
                   {tools.map(({ label, icon: Icon, fn }) => (
                     <button
                       key={label}

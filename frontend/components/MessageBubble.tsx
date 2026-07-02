@@ -66,7 +66,7 @@ export function MessageBubble({
 
   if (isUser) {
     return (
-      <div className="flex justify-end">
+      <div className="msg-in flex justify-end">
         <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[var(--btn)] px-4 py-2.5 text-sm leading-relaxed text-[var(--on-btn)] shadow-md shadow-black/15">
           {message.content}
         </div>
@@ -75,7 +75,7 @@ export function MessageBubble({
   }
 
   return (
-    <div className="flex justify-start">
+    <div className="msg-in flex justify-start">
       <div className="max-w-[85%] space-y-3">
         <div className="rounded-2xl rounded-bl-sm border border-slate-200/80 bg-white/85 px-4 py-3 text-sm leading-relaxed text-slate-800 shadow-sm backdrop-blur-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100">
           {message.streaming && !message.content ? (
@@ -123,13 +123,15 @@ export function MessageBubble({
 
         {citations.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            {citations.map((c) => {
+            {citations.map((c, i) => {
               const used = c.used !== false; // older messages have no flag -> treat as used
               return (
                 <button
                   key={c.tag}
                   onClick={() => onCitation(c)}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white/70 px-2 py-1 text-xs text-slate-600 backdrop-blur-sm transition-colors hover:border-[var(--hairline)] hover:bg-[var(--soft)] hover:text-[var(--primary)] dark:border-slate-700 dark:bg-slate-700/50 dark:text-slate-300 dark:hover:text-[var(--primary)] ${
+                  // Chips cascade in one after another once the answer settles.
+                  style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
+                  className={`msg-in inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white/70 px-2 py-1 text-xs text-slate-600 backdrop-blur-sm transition-colors hover:border-[var(--hairline)] hover:bg-[var(--soft)] hover:text-[var(--primary)] dark:border-slate-700 dark:bg-slate-700/50 dark:text-slate-300 dark:hover:text-[var(--primary)] ${
                     used ? "" : "opacity-50"
                   }`}
                   title={used ? c.snippet : "Retrieved but not cited in the answer"}

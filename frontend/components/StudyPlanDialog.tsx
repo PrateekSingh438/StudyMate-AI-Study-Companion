@@ -2,6 +2,7 @@
 // Study plan: generate a day-by-day revision schedule from the KB's notes + exams,
 // front-loading the highest-yield topics. Shows the plan as a list of day cards.
 import { useState } from "react";
+import { useEscapeKey } from "@/lib/hooks";
 import * as api from "@/lib/api";
 import { StudyPlanDay } from "@/lib/api";
 import { Button, Input, Spinner } from "./ui";
@@ -25,6 +26,8 @@ export function StudyPlanDialog({
   const [overview, setOverview] = useState("");
   const [plan, setPlan] = useState<StudyPlanDay[] | null>(null);
 
+  useEscapeKey(open, onClose);
+
   if (!open) return null;
 
   async function generate() {
@@ -47,9 +50,12 @@ export function StudyPlanDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Study plan"
         className="animate-rise flex max-h-[88vh] w-full max-w-2xl flex-col rounded-2xl border border-white/50 bg-white/90 shadow-2xl backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/85"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">

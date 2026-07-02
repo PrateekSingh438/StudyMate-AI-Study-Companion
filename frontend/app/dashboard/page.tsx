@@ -180,8 +180,20 @@ export default function DashboardPage() {
         {error && <p className="mb-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>}
 
         {fetching ? (
-          <div className="grid place-items-center py-16">
-            <Spinner />
+          // Skeleton cards mirror the loaded grid so content doesn't jump in.
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="glass rounded-2xl p-5">
+                <div className="mb-3 flex items-center gap-2.5">
+                  <div className="skeleton h-10 w-10" />
+                  <div className="skeleton h-5 w-32" />
+                </div>
+                <div className="skeleton h-3 w-24" />
+                <div className="mt-5 border-t border-(--hairline) pt-3">
+                  <div className="skeleton h-4 w-28" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : kbs.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center dark:border-slate-700">

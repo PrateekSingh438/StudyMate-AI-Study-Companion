@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import * as api from "@/lib/api";
 import { Citation } from "@/lib/api";
+import { useEscapeKey } from "@/lib/hooks";
 import { Badge, Spinner } from "./ui";
 import { IconX } from "./icons";
 
@@ -22,6 +23,7 @@ export function CitationDrawer({
   const open = !!citation;
   const [img, setImg] = useState<string | null>(null);
   const [loadingImg, setLoadingImg] = useState(false);
+  useEscapeKey(open, onClose);
 
   useEffect(() => {
     setImg(null);
@@ -50,7 +52,8 @@ export function CitationDrawer({
         }`}
       />
       <aside
-        className={`fixed right-0 top-0 z-40 flex h-full w-full max-w-md flex-col border-l border-white/40 bg-white/90 shadow-2xl backdrop-blur-xl transition-transform dark:border-slate-700/60 dark:bg-slate-900/85 ${
+        aria-label="Source detail"
+        className={`fixed right-0 top-0 z-40 flex h-full w-full max-w-md flex-col border-l border-white/40 bg-white/90 shadow-2xl backdrop-blur-xl transition-transform duration-300 ease-out dark:border-slate-700/60 dark:bg-slate-900/85 ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >

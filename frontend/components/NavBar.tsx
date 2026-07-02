@@ -33,21 +33,25 @@ export function NavBar() {
               StudyMate
             </span>
           </Link>
-          <nav className="hidden items-center gap-1 sm:flex">
+          {/* On phones the links collapse to icon-only (with aria-labels) instead
+              of disappearing — Benchmark used to be unreachable on mobile. */}
+          <nav className="flex items-center gap-1">
             {links.map(({ href, label, icon: Icon }) => {
               const active = pathname === href || pathname.startsWith(href + "/");
               return (
                 <Link
                   key={href}
                   href={href}
-                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors ${
+                  aria-label={label}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3 ${
                     active
                       ? "bg-[var(--soft)] text-[var(--primary)] ring-1 ring-inset ring-[var(--hairline)] dark:text-[var(--primary)]"
                       : "text-slate-600 hover:bg-slate-900/5 dark:text-slate-400 dark:hover:bg-white/10"
                   }`}
                 >
                   <Icon size={16} />
-                  {label}
+                  <span className="hidden sm:inline">{label}</span>
                 </Link>
               );
             })}
@@ -57,6 +61,7 @@ export function NavBar() {
           <button
             onClick={toggle}
             title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-slate-500 transition-colors hover:bg-slate-900/5 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
           >
             {theme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
@@ -91,6 +96,7 @@ export function NavBar() {
               window.location.href = "/login";
             }}
             title="Log out"
+            aria-label="Log out"
             className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400"
           >
             <IconLogOut size={18} />

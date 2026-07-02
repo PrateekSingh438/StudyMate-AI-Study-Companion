@@ -2,6 +2,7 @@
 // Modal dialog to generate practice questions for a topic. Calls /practice and
 // shows the grounded question/answer list returned by the model.
 import { useState } from "react";
+import { useEscapeKey } from "@/lib/hooks";
 import * as api from "@/lib/api";
 import { Button, Input, Spinner } from "./ui";
 import { IconSparkles, IconX } from "./icons";
@@ -23,6 +24,8 @@ export function PracticeDialog({
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEscapeKey(open, onClose);
+
   if (!open) return null;
 
   async function generate() {
@@ -41,9 +44,12 @@ export function PracticeDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Practice questions"
         className="animate-rise flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-white/50 bg-white/90 shadow-2xl backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/85"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
