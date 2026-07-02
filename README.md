@@ -1,95 +1,90 @@
 # StudyMate — AI Study Companion
 
-StudyMate is a full-stack **Retrieval-Augmented Generation (RAG)** web app for students. You create a knowledge base per course, upload your **notes and previous-year question papers** (PDFs or photos), and then ask questions. Every answer is grounded in **only your uploaded material**, cites the **exact source file and page**, links concepts to **related past exam questions**, and refuses to guess when the answer isn't in your documents.
+A full-stack **Retrieval-Augmented Generation** app for students: upload course notes and past exam papers, then ask questions and get answers grounded **only in your own material** — with citations to the exact source page, links to related past exam questions, and an honest *"not found"* instead of a hallucination.
 
-The retrieval pipeline is written as plain, readable Python (**no LangChain / LlamaIndex**), so every step — chunking, hybrid search, reranking, prompt building, generation — is fully explainable and measurable.
+The retrieval pipeline is hand-built in plain Python (**no LangChain / LlamaIndex**): every stage — chunking, hybrid search, reranking, verification — is explicit, measurable, and ablatable.
 
-**Live demo:** https://studymatewc.vercel.app · **API docs:** https://32Prateek321-studymate-api.hf.space/docs · **Retrieval benchmark:** https://studymatewc.vercel.app/benchmark
+**Live demo:** https://studymatewc.vercel.app · **API docs:** https://32Prateek321-studymate-api.hf.space/docs · **Benchmark:** https://studymatewc.vercel.app/benchmark
 
-> The backend runs on a free tier that sleeps when idle, so the first request after a nap can take ~30–60s to wake (the app shows a "waking up" banner). Give it a moment.
+> The backend runs on a free tier that sleeps when idle; the first request after a nap can take ~30–60s (the app shows a "waking up" banner).
 
----
+## Why
+
+Generic chatbots answer exam questions from *their* training data, not *your* syllabus — and they guess when they don't know. StudyMate constrains the model to your uploaded documents, measures its own retrieval quality on a labeled test set, and fact-checks each answer against the sources before trusting it.
 
 ## Features
 
-- **Grounded, cited chat** — answers come only from your documents, with clickable `[S1]` citations to the exact source page, and a strict *"I couldn't find this in your uploaded documents"* response instead of hallucinating.
-- **Hybrid retrieval + reranking** — dense embeddings (`bge-small`) fused with **BM25** keyword search via **Reciprocal Rank Fusion**, then a **cross-encoder reranker** reorders the top candidates. Measured to lift MRR 0.88 → 0.97 (see the benchmark page).
-- **OCR for scans and photos** — image-only PDFs and uploaded photos (JPG/PNG/WEBP) are run through OCR (PyMuPDF render + RapidOCR) so handwritten/scanned exam papers become searchable.
-- **Streaming chat** — answers stream token-by-token over Server-Sent Events, with a **Stop** button, **multi-turn memory** (follow-ups like "explain that again" resolve), Markdown + LaTeX (KaTeX) rendering, and copy buttons.
-- **Study tools** — generate practice questions, take scored multiple-choice **quizzes**, get a day-by-day **study plan**, see **key topics** ranked by how heavily they're tested, and **exam insights** mining your past papers for high-yield topics.
-- **Progress tracking** — streaks, badges, quiz history, and weakest topics on your profile/dashboard.
-- **Model picker** — switch between Llama 3.1 8B (fast) and Llama 3.3 70B (higher quality) per chat, via Groq.
-- **Auth** — email/password (JWT) and Google OAuth sign-in.
-- **Production hardening** — per-IP rate limiting (slowapi), upload size + OCR-page caps, cold-start model warmup, and graceful recovery of interrupted ingestions.
-- **Self-measured quality** — a public `/benchmark` page reports recall@k, hit-rate@k, and MRR from an offline ablation, explained in plain language.
-- **Polish** — dark mode, mobile-friendly workspace, OG link previews, toasts, and a live visitor/usage counter.
+- **Grounded, cited chat** — answers stream token-by-token (SSE) with clickable `[S1]` citations that open the highlighted source PDF page; anything not in your documents gets a deterministic refusal.
+- **Hybrid retrieval + reranking** — dense `bge-small` embeddings fused with keyword search via **Reciprocal Rank Fusion**, then a **cross-encoder** reranks a wide candidate pool. Measured: reranking lifts **MRR 0.73 → 0.96** at a **0.98 hit-rate@3**.
+- **Agentic answer loop** — an adaptive router skips retrieval for small talk; an empty search triggers one bounded LLM query rewrite before giving up; a **verifier pass** checks every claim against the sources and rewrites the draft if a claim fails, surfaced as a per-answer trust badge.
+- **OCR ingestion** — scanned PDFs and photos of notes are rendered (PyMuPDF) and OCR'd (RapidOCR), so image-only exam papers become searchable.
+- **Study tools** — practice questions, scored quizzes, day-by-day study plans, key-topic rankings, and exam insights mined from past papers.
+- **Observability** — every query emits a JSON trace (stage timings, candidate counts, score floors) on the `rag.trace` logger.
+- **Production hardening** — JWT + Google OAuth, per-IP rate limiting, upload/OCR caps, model warmup, ingestion crash recovery.
 
----
-
-## Tech stack
+## Tech Stack
 
 | Layer | Tools |
 |---|---|
-| **Frontend** | Next.js 16 (App Router), TypeScript, Tailwind CSS v4, react-markdown + remark-gfm/remark-math + rehype-katex |
-| **Backend** | FastAPI, SQLAlchemy, Pydantic, slowapi (rate limiting), python-jose (JWT), passlib/bcrypt |
-| **Retrieval / ML** | `sentence-transformers` — `BAAI/bge-small-en-v1.5` embeddings + `cross-encoder/ms-marco-MiniLM-L-6-v2` reranker · `rank-bm25` · pypdf + PyMuPDF + RapidOCR (OCR) |
-| **LLM** | Groq — Llama 3.1 8B / Llama 3.3 70B |
-| **Data** | PostgreSQL + **pgvector** (vectors, metadata, and raw file bytes all in Postgres) |
-| **Infra** | Docker · backend on Hugging Face Spaces · frontend on Vercel · database on Neon |
+| Frontend | Next.js 16 (App Router), TypeScript, Tailwind CSS v4, react-markdown + KaTeX |
+| Backend | FastAPI, SQLAlchemy, Pydantic, slowapi, python-jose |
+| Retrieval / ML | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), rank-bm25, pypdf, PyMuPDF, RapidOCR |
+| LLM | Groq — Llama 3.1 8B / Llama 3.3 70B |
+| Data | PostgreSQL + pgvector (vectors, metadata, and uploaded file bytes); SQLite fallback for local dev |
+| Infra | Docker · Hugging Face Spaces (API) · Vercel (frontend) · Neon (Postgres) |
 
----
+## System Architecture
 
-## Architecture
-
-```
-Browser ── Next.js (Vercel) ──HTTP / SSE──▶ FastAPI (Hugging Face Spaces, Docker)
-                                               │
-   routers: auth · knowledge_bases · documents · chat · practice · quiz · insights · stats · models
-                                               │
-   RAG core (plain Python, no LangChain):
-     loader (pypdf + PyMuPDF/RapidOCR OCR) ─▶ chunker (overlapping word windows)
-     retriever ─▶ hybrid search (dense bge-small + BM25, fused with RRF)
-               ─▶ cross-encoder reranker ─▶ generator (grounded prompt + [S1] citations)
-               ─▶ llm (Groq, streamed tokens)
-                                               │
-                         PostgreSQL + pgvector (Neon)
-   users · knowledge_bases · documents · conversations · messages · quiz_attempts
-   chunks (embeddings + metadata) · document_files (raw uploaded bytes)
+```mermaid
+flowchart LR
+    B[Browser] -->|HTTP / SSE| F[Next.js<br/>Vercel]
+    F -->|REST + SSE| A[FastAPI<br/>HF Spaces, Docker]
+    A --> R[RAG core<br/>plain Python]
+    R -->|embed / rerank| M[sentence-transformers<br/>in-process]
+    R -->|generate| G[Groq<br/>Llama 3.1 / 3.3]
+    A --> P[(PostgreSQL + pgvector<br/>Neon)]
+    P --- P1[users · KBs · documents<br/>conversations · chunks + vectors<br/>raw file bytes]
 ```
 
-**Why everything lives in Postgres:** vectors (`chunks` via pgvector) and uploaded files (`document_files`) are stored in the same persistent database as the metadata. Earlier these lived on the container's ephemeral disk and were wiped on every rebuild, which left "ready" documents pointing at nothing. Consolidating into Postgres removes that data-sync failure mode and keeps retrieval consistent across restarts.
+Everything persistent — vectors, metadata, and uploaded file bytes — lives in Postgres, so the ephemeral container disk on the free tier can be wiped without losing data.
 
----
+## Processing Pipeline
 
-## Repository structure
+**Ingestion** (background task; the upload request returns immediately):
 
-```
-backend/
-  app/
-    main.py · config.py · database.py · models.py · schemas.py · auth.py · ratelimit.py
-    routers/   auth · knowledge_bases · documents · chat · practice · quiz · insights · stats · models
-    rag/       loader · chunker · store (pgvector) · retriever · hybrid · reranker
-               generator · llm · exam_linker · exam_analysis · topic_analysis
-               practice · quiz · study_plan
-    services/  ingest_service
-    eval/      corpus.py · dataset.json · run_eval.py    # offline benchmark harness
-  tests/       make_sample_pdfs.py · fixtures/
-  Dockerfile · requirements.txt · .env.example
-frontend/
-  app/         page (landing) · login · register · dashboard · kb/[id] · profile · benchmark
-  components/  NavBar · AuthForm · DocumentsPanel · ChatPanel · MessageBubble · MarkdownMessage
-               CitationDrawer · PracticeDialog · QuizDialog · StudyPlanDialog
-               ExamInsightsDialog · StudyInsightsDialog · Toast · ServerWaking · icons · ui
-  lib/         api.ts (REST + SSE client) · auth.tsx · theme.tsx
-  Dockerfile
-docker-compose.yml
+```mermaid
+flowchart LR
+    U[Upload<br/>PDF / image] --> T{Text layer?}
+    T -->|yes| X[pypdf<br/>per-page text]
+    T -->|no / scan| O[PyMuPDF render<br/>+ RapidOCR]
+    X --> C[Sentence-aware chunker<br/>220 words, 40 overlap]
+    O --> C
+    C --> E[bge-small embeddings<br/>+ contextual doc prefix]
+    E --> V[(pgvector<br/>chunks table)]
 ```
 
----
+**Query** (every chat turn):
 
-## Quick start
+```mermaid
+flowchart TD
+    Q[Question] --> RT{Adaptive router}
+    RT -->|small talk / meta| CV[Answer from history<br/>no retrieval] --> S
+    RT -->|study question| RW[Follow-up rewrite<br/>if context-dependent]
+    RW --> H[Hybrid search: dense pgvector<br/>+ keyword FTS, fused with RRF]
+    H --> RR[Cross-encoder rerank<br/>whole pool]
+    RR --> FL{Above relevance floor?}
+    FL -->|none survive| RE[One bounded LLM<br/>query rewrite + retry]
+    RE -->|still empty| NF[Deterministic<br/>'not found']
+    FL -->|yes| DD[Diversity dedup<br/>MMR-lite]
+    DD --> GP[Grounded prompt<br/>with S1..Sk tags]
+    GP --> S[Stream tokens over SSE]
+    S --> VF[Verifier: claims vs sources<br/>one bounded revision]
+    VF --> BD[Trust badge + citations<br/>+ related exam questions]
+```
 
-### Option A — Docker (Postgres + backend + frontend, one command)
+## Installation
+
+### Option A — Docker (Postgres + backend + frontend)
 
 ```bash
 cp .env.example .env          # set GROQ_API_KEY and a long random SECRET_KEY
@@ -97,22 +92,18 @@ docker compose up --build
 # Frontend → http://localhost:3000   Backend → http://localhost:8000/docs
 ```
 
-The bundled database uses the `pgvector/pgvector:pg16` image, so the vector extension is ready out of the box. The first request downloads the embedding/reranker models into a cached volume (slow once, then fast).
+The bundled `pgvector/pgvector:pg16` image has the vector extension preinstalled. First request downloads the embedding/reranker models into a cached volume.
 
-### Option B — Local dev (run the services yourself)
+### Option B — Local dev
 
-The app needs **PostgreSQL with the `pgvector` extension** (plain SQLite won't work, because vectors are stored in Postgres). The easiest way to get one is the compose DB service:
-
-```bash
-docker compose up -d db        # Postgres 16 + pgvector on localhost:5432
-```
+Without a `DATABASE_URL`, the backend defaults to Postgres; point it at SQLite for a zero-setup local run (dense search falls back to an in-memory scan, keyword search to BM25):
 
 **Backend** (Python 3.11+):
 ```bash
 cd backend
 python -m venv .venv && .venv\Scripts\activate     # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env           # set GROQ_API_KEY; DATABASE_URL defaults to the local Postgres above
+cp .env.example .env           # set GROQ_API_KEY; optionally DATABASE_URL=sqlite:///./studymate.db
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -124,75 +115,82 @@ echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
 npm run dev                     # http://localhost:3000
 ```
 
-**Sample data:** `python -m tests.make_sample_pdfs` writes `tests/fixtures/DS_notes.pdf` and `DS_exam.pdf` to upload, or click **"Load demo"** in the app to seed a ready-made knowledge base.
+**Sample data:** `python -m tests.make_sample_pdfs` writes uploadable fixture PDFs, or click **"Try a sample course"** in the app.
 
----
-
-## Environment variables (`backend/.env`)
+## Configuration (`backend/.env`)
 
 | Key | Purpose |
 |---|---|
-| `DATABASE_URL` | `postgresql://user:pass@host:5432/db` (must have pgvector) |
-| `SECRET_KEY` | JWT signing secret (long random string) |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Token lifetime (default 10080 = 7 days) |
-| `GROQ_API_KEY` | Groq API key (free tier at console.groq.com) |
-| `GROQ_MODEL` | Default model, e.g. `llama-3.1-8b-instant` |
-| `EMBED_MODEL` / `RERANK_MODEL` | sentence-transformer model ids |
-| `UPLOAD_DIR` | Temp path for in-flight file processing |
+| `DATABASE_URL` | `postgresql://…` (pgvector) or `sqlite:///./studymate.db` for local dev |
+| `SECRET_KEY` | JWT signing secret (required against Postgres) |
+| `GROQ_API_KEY` / `GROQ_MODEL` | Groq key and default model (`llama-3.1-8b-instant`) |
+| `EMBED_MODEL` / `RERANK_MODEL` | sentence-transformers model ids |
+| `SELF_CHECK` | Toggle the post-answer verifier pass (default on) |
+| `CONTEXTUAL_EMBEDDINGS` | Prefix chunks with doc title/page before embedding (default on) |
 | `MAX_UPLOAD_MB` / `MAX_OCR_PAGES` | Upload size cap and OCR page ceiling |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | Google OAuth (optional; sign-in works without it) |
-| `FRONTEND_URL` | Where OAuth redirects back to |
-| `CORS_ORIGINS` | Comma-separated allowed origins |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | Google OAuth (optional) |
+| `FRONTEND_URL` / `CORS_ORIGINS` | OAuth redirect target and allowed origins |
 
----
+Retrieval knobs (`retrieve_candidates`, `rerank_score_floor`, `dedup_jaccard`, …) live in [`backend/app/config.py`](backend/app/config.py) with inline rationale.
 
-## How it works (the RAG pipeline)
+## Project Structure
 
-1. **Ingest** — on upload the file's bytes are saved to Postgres (`document_files`) and a `Document` row is created with status `processing`; ingestion runs as a background task so the request returns instantly. `loader` extracts text per page with pypdf; any page with no text layer (a scan) is rendered with PyMuPDF and OCR'd with RapidOCR; raw image uploads are OCR'd directly. `chunker` splits pages into overlapping word windows, and `store` embeds them with `bge-small` (normalized, so cosine = dot product) into the `chunks` table.
-2. **Retrieve** — `hybrid_search` embeds the question and runs a pgvector cosine search for dense candidates, runs BM25 over the KB's chunks for keyword candidates, and fuses the two rankings with **Reciprocal Rank Fusion**. Short follow-ups fold in the previous question so multi-turn references resolve.
-3. **Rerank** — a **cross-encoder** reads each candidate together with the question and rescores them, keeping the top few. This is the step that most improves ranking quality.
-4. **Generate** — `generator` builds a grounded prompt (use only the sources, cite `[S1]…`, otherwise say "not found") plus recent conversation turns; `llm` streams tokens from Groq over SSE.
-5. **Cite & link** — citations are returned with the answer and rendered as clickable chips that open a highlighted PDF page; a second exam-only retrieval surfaces related past questions.
-
----
-
-## Evaluation
-
-```bash
-cd backend
-python -m app.eval.run_eval        # writes app/eval/results.json
+```
+backend/
+  app/
+    main.py · config.py · database.py · models.py · schemas.py · auth.py · ratelimit.py
+    routers/   auth · knowledge_bases · documents · chat · practice · quiz · insights · stats · models
+    rag/       loader · chunker · store (pgvector) · hybrid (RRF) · reranker · retriever
+               query_router · generator · verifier · llm · exam_linker · exam_analysis
+               topic_analysis · practice · quiz · study_plan
+    services/  ingest_service
+    eval/      corpus.py · dataset.json · run_eval.py     # offline benchmark harness
+  tests/       make_sample_pdfs.py · fixtures/
+frontend/
+  app/         page (landing) · login · register · dashboard · kb/[id] · profile · benchmark
+  components/  ChatPanel · MessageBubble · MarkdownMessage · CitationDrawer · DocumentsPanel
+               PracticeDialog · QuizDialog · StudyPlanDialog · ExamInsightsDialog
+               StudyInsightsDialog · NavBar · AuthForm · Toast · ServerWaking · icons · ui · motion
+  lib/         api.ts (REST + SSE client) · auth.tsx · theme.tsx
+docker-compose.yml · deploy/
 ```
 
-Runs a `{chunk_size: 256, 512} × {reranker: on, off}` ablation over a labeled dataset (`app/eval/dataset.json`) and computes **recall@k**, **hit-rate@k**, **MRR**, and (with a Groq key) LLM-as-judge **faithfulness**.
+## Results
 
-**Measured result (k = 3, 18 questions / 9 docs):** the cross-encoder reranker lifts **MRR 0.88 → 0.97** in every configuration, and **recall@3 0.89 → 0.92** at 256-word chunks (at 512 it's already saturated at 1.0). It's a small, fixed test set — read it as directional evidence that the pipeline works. The live, plain-language version is at [`/benchmark`](https://studymatewc.vercel.app/benchmark).
+```bash
+cd backend && python -m app.eval.run_eval    # writes app/eval/results.json
+```
 
----
+The harness runs a `{chunk_size} × {reranker}` ablation over a hand-labeled dataset (86 questions, 18 documents, k = 3) and reports RAGAS-style metrics plus LLM-as-judge faithfulness:
+
+| Config | Hit-rate@3 | Recall@3 | Precision@3 | MRR | Faithfulness |
+|---|---|---|---|---|---|
+| 120 words, no reranker | 0.872 | 0.607 | 0.415 | 0.734 | 0.40 |
+| **120 words + reranker** | **0.988** | 0.711 | 0.492 | **0.959** | 0.80 |
+| 220 words, no reranker | 0.919 | 0.919 | 0.306 | 0.731 | 0.65 |
+| **220 words + reranker** | 0.977 | **0.977** | 0.326 | 0.917 | 0.78 |
+
+The cross-encoder reranker is the single highest-leverage stage: MRR rises from ~0.73 to 0.92–0.96 in every configuration. A plain-language version lives at [`/benchmark`](https://studymatewc.vercel.app/benchmark).
 
 ## Deployment
 
 | Component | Host | Notes |
 |---|---|---|
-| Frontend | **Vercel** | Auto-deploys on push to `main` (root directory `frontend/`) |
-| Backend | **Hugging Face Spaces** (Docker) | Free CPU Space; models load on startup |
-| Database | **Neon** | Serverless Postgres with pgvector enabled |
+| Frontend | Vercel | Auto-deploys on push to `main` (root directory `frontend/`) |
+| Backend | Hugging Face Spaces (Docker) | Synced from `backend/` via the flow in `deploy/` |
+| Database | Neon | Serverless Postgres with pgvector; schema migrates itself on boot |
 
-The Space's local disk is ephemeral, but because vectors and uploaded file bytes now live in Neon Postgres, **data survives rebuilds**. (The only thing that resets is the transient on-disk copy used during ingestion, which is restored from the DB on demand.)
+## Known Limitations
 
----
+- Free-tier cold start (~30–60s after idle).
+- The eval set is small (86 labeled questions) — directional evidence, not a large-scale benchmark.
+- Uploaded file bytes live in Postgres; at real scale they belong in object storage.
+- Tokens in localStorage; HttpOnly cookies would be more XSS-resistant.
 
-## Known limitations
+## Future Improvements
 
-- **Free-tier cold start** — the backend sleeps when idle; the first request can take ~30–60s.
-- **Small eval set** — the benchmark is 18 labeled questions; it demonstrates the method, not a large-scale result.
-- **File blobs in Postgres** — convenient and durable for a demo; at real scale uploaded files belong in object storage (S3/R2).
-- **Per-IP rate limiting** — protects the free LLM quota from casual abuse, but a determined client can rotate IPs; production would add per-user quotas.
-- **Token in localStorage** — simple, but an HttpOnly cookie would be more XSS-resistant.
-
-## Future work
-
-- Object storage for uploaded files; per-user usage quotas.
-- A pytest suite + CI, and request-level latency/cost instrumentation.
-- Structure-aware (semantic) chunking and re-upload de-duplication.
-- An async task queue (Celery/RQ) for ingestion at higher concurrency.
+- Object storage for uploads and per-user usage quotas.
+- pytest suite + CI, latency/cost instrumentation on top of the existing traces.
+- Query-complexity routing (multi-hop decomposition for compound questions).
+- Async task queue for ingestion at higher concurrency.
 - HttpOnly-cookie auth with refresh tokens.

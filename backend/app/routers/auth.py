@@ -1,6 +1,7 @@
 """Auth endpoints: register, login, current user, profile update, and Google
 OAuth (authorization-code flow). Google users are created with a random,
 unusable password hash and identified by their email."""
+import logging
 import os
 import shutil
 import secrets
@@ -17,6 +18,8 @@ from ..models import User, KnowledgeBase, QuizAttempt, DocumentFile
 from ..schemas import UserCreate, UserOut, Token, ProfileUpdate, ChangePassword
 from ..auth import hash_password, verify_password, create_access_token, get_current_user
 from ..rag.store import delete_collection
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -122,7 +125,7 @@ def google_callback(code: str | None = None, error: str | None = None,
                     db: Session = Depends(get_db)):
     def fail(reason: str):
         # Surface a coarse reason (never secrets) to diagnose OAuth failures.
-        print(f"[google_oauth] callback failed: {reason}")
+        logger.warning("google_oauth callback failed: %s", reason)
         return RedirectResponse(f"{settings.frontend_url}/login?error=google&reason={reason}")
 
     if error:
@@ -139,7 +142,8 @@ def google_callback(code: str | None = None, error: str | None = None,
                 "grant_type": "authorization_code",
             })
             if tok.status_code != 200:
-                print(f"[google_oauth] token exchange {tok.status_code}: {tok.text[:300]}")
+                logger.warning("google_oauth token exchange %s: %s",
+                               tok.status_code, tok.text[:300])
                 return fail(f"token_{tok.status_code}")
             access = tok.json().get("access_token")
             if not access:
