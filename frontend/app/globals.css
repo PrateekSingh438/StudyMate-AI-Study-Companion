@@ -340,6 +340,8 @@ body {
   .animate-float,
   .msg-in,
   .pop-in,
+  .dialog-in,
+  .bar-in,
   .drawer-in,
   .fade-in,
   .cite-chip::before,
@@ -419,6 +421,32 @@ body {
 }
 .fade-in {
   animation: fade-in 0.25s ease-out both;
+}
+
+/* Dialog entrance — one choreography for the four study dialogs. */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.dialog-in {
+  animation: dialog-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Benchmark bars draw themselves once — transform only. */
+@keyframes bar-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+.bar-in {
+  transform-origin: left center;
+  animation: bar-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* The citation drawer's weighty slide — the proof-of-honesty transition. */

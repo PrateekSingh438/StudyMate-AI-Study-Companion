@@ -44,19 +44,19 @@ export function PracticeDialog({
   }
 
   return (
-    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Practice questions"
-        className="animate-rise flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-white/50 bg-white/90 shadow-2xl backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/85"
+        className="dialog-in flex max-h-[85vh] w-full max-w-lg flex-col rounded-lg border border-(--hairline) bg-surface shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <div className="flex items-center justify-between border-b border-(--hairline) px-5 py-4 ">
+          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground ">
             <IconSparkles size={18} className="text-[var(--primary)]" /> Generate practice questions
           </h2>
-          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700">
+          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-(--primary-3) hover:bg-(--soft) hover:text-foreground ">
             <IconX size={16} />
           </button>
         </div>
@@ -81,15 +81,15 @@ export function PracticeDialog({
               {busy ? <Spinner className="border-white/40 border-t-white" /> : "Generate"}
             </Button>
           </div>
-          {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>}
+          {error && <p className="rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
         </div>
 
         {(busy || result) && (
-          <div className="scroll-thin flex-1 overflow-y-auto border-t border-slate-200 px-5 py-4 dark:border-slate-700">
+          <div className="scroll-thin flex-1 overflow-y-auto border-t border-(--hairline) px-5 py-4 ">
             {busy ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Generating questions from your notes…</p>
+              <p className="text-sm text-(--primary-3) ">Generating questions from your notes…</p>
             ) : (
-              <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-800 dark:text-slate-100">{result}</pre>
+              <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground ">{result}</pre>
             )}
           </div>
         )}

@@ -105,8 +105,8 @@ export function DocumentsPanel({
   return (
     <div className="flex h-full flex-col">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Documents</h2>
-        <div className="inline-flex rounded-xl border border-slate-300/70 bg-white/50 p-0.5 text-xs backdrop-blur-sm dark:border-slate-600/70 dark:bg-slate-800/40">
+        <h2 className="font-display text-sm font-semibold text-foreground ">Documents</h2>
+        <div className="inline-flex rounded-xl border border-(--hairline) bg-white/50 p-0.5 text-xs backdrop-blur-sm  ">
           {(["notes", "exam"] as const).map((t) => (
             <button
               key={t}
@@ -114,7 +114,7 @@ export function DocumentsPanel({
               className={`cursor-pointer rounded-lg px-2.5 py-1 font-medium capitalize transition-all ${
                 docType === t
                   ? "bg-[var(--btn)] text-[var(--on-btn)] shadow-sm shadow-black/15"
-                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  : "text-(--primary-3) hover:text-foreground  "
               }`}
             >
               {t}
@@ -135,7 +135,7 @@ export function DocumentsPanel({
         className={`mb-3 cursor-pointer rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm transition-colors ${
           dragOver
             ? "border-[var(--hairline)] bg-[var(--soft)]"
-            : "border-slate-300 hover:border-[var(--hairline)] hover:bg-[var(--soft)] dark:border-slate-600"
+            : "border-(--hairline) hover:border-[var(--hairline)] hover:bg-[var(--soft)] "
         }`}
       >
         <input
@@ -147,7 +147,7 @@ export function DocumentsPanel({
           onChange={(e) => upload(e.target.files)}
         />
         {uploading ? (
-          <span className="inline-flex w-full flex-col items-center gap-2 text-slate-500">
+          <span className="inline-flex w-full flex-col items-center gap-2 text-(--primary-3)">
             <span className="inline-flex items-center gap-2">
               <Spinner />
               <span className="max-w-48 truncate">
@@ -156,7 +156,7 @@ export function DocumentsPanel({
               {progress && <span className="tabular-nums">{progress.pct}%</span>}
             </span>
             {progress && (
-              <span className="h-1.5 w-full max-w-60 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+              <span className="h-1.5 w-full max-w-60 overflow-hidden rounded-full bg-(--soft) ">
                 <span
                   className="block h-full rounded-full bg-[var(--btn)] transition-[width]"
                   style={{ width: `${progress.pct}%` }}
@@ -165,42 +165,42 @@ export function DocumentsPanel({
             )}
           </span>
         ) : (
-          <span className="inline-flex flex-col items-center gap-1.5 text-slate-500">
-            <IconUpload size={22} className="text-slate-400" />
+          <span className="inline-flex flex-col items-center gap-1.5 text-(--primary-3)">
+            <IconUpload size={22} className="text-(--primary-3)" />
             <span>Drop a <span className="font-medium capitalize text-[var(--primary)]">{docType}</span> PDF or image here, or click to browse</span>
-            <span className="text-xs text-slate-400">PDF, JPG, PNG · max 25&nbsp;MB — scanned pages &amp; photos are OCR&apos;d automatically</span>
+            <span className="text-xs text-(--primary-3)">PDF, JPG, PNG · max 25&nbsp;MB — scanned pages &amp; photos are OCR&apos;d automatically</span>
           </span>
         )}
       </div>
 
-      {error && <p className="mb-2 rounded-lg bg-red-500/10 px-2 py-1 text-xs text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>}
+      {error && <p className="mb-2 rounded-lg bg-(--pen)/10 px-2 py-1 text-xs text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
 
       <div className="scroll-thin flex-1 space-y-2 overflow-y-auto">
         {docs.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-400">No documents yet.</p>
+          <p className="py-6 text-center text-xs text-(--primary-3)">No documents yet.</p>
         ) : (
           docs.map((d) => (
             <div
               key={d.id}
-              className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-white/60 px-3 py-2 backdrop-blur-sm transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50"
+              className="flex items-center justify-between rounded-xl border border-(--hairline) bg-white/60 px-3 py-2 backdrop-blur-sm transition-colors hover:border-(--primary-3)  "
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100" title={d.filename}>
+                <p className="truncate text-sm font-medium text-foreground " title={d.filename}>
                   {d.filename}
                 </p>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-(--primary-3)">
                   <span className="capitalize">{d.doc_type}</span>
                   {d.status === "ready" && ` · ${d.num_chunks} chunks`}
                 </p>
                 {d.status === "failed" && d.error && (
-                  <p className="mt-0.5 truncate text-xs text-red-500 dark:text-red-400" title={d.error}>
+                  <p className="mt-0.5 truncate text-xs text-pen " title={d.error}>
                     {d.error}
                   </p>
                 )}
               </div>
               <div className="ml-2 flex items-center gap-2">
                 {d.status === "processing" ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-amber-600">
+                  <span className="inline-flex items-center gap-1 text-xs text-(--primary-2)">
                     <Spinner className="h-3 w-3" /> processing
                   </span>
                 ) : (
@@ -218,7 +218,7 @@ export function DocumentsPanel({
                 {d.status === "ready" && (
                   <button
                     onClick={() => retry(d.id)}
-                    className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-[var(--primary)] dark:hover:bg-white/10"
+                    className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-(--primary-3) transition-colors hover:bg-btn/5 hover:text-[var(--primary)] dark:hover:bg-white/10"
                     title="Re-process (re-chunk & re-embed with current settings)"
                   >
                     <IconRefresh size={14} />
@@ -226,7 +226,7 @@ export function DocumentsPanel({
                 )}
                 <button
                   onClick={() => remove(d.id)}
-                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-600"
+                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-(--primary-3) transition-colors hover:bg-(--pen)/10 hover:text-pen"
                   title="Delete document"
                 >
                   <IconX size={15} />

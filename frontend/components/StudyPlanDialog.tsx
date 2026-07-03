@@ -50,25 +50,25 @@ export function StudyPlanDialog({
   }
 
   return (
-    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Study plan"
-        className="animate-rise flex max-h-[88vh] w-full max-w-2xl flex-col rounded-2xl border border-white/50 bg-white/90 shadow-2xl backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/85"
+        className="dialog-in flex max-h-[88vh] w-full max-w-2xl flex-col rounded-lg border border-(--hairline) bg-surface shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <div className="flex items-center justify-between border-b border-(--hairline) px-5 py-4 ">
+          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground ">
             <IconCalendar size={18} className="text-[var(--primary)]" /> Study plan
           </h2>
-          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700">
+          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-(--primary-3) hover:bg-(--soft) hover:text-foreground ">
             <IconX size={16} />
           </button>
         </div>
 
         <div className="flex flex-wrap items-end gap-3 px-5 py-4">
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+          <label className="flex flex-col gap-1 text-xs font-medium text-(--primary-2) ">
             Days
             <Input
               type="number"
@@ -79,7 +79,7 @@ export function StudyPlanDialog({
               className="w-24"
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+          <label className="flex flex-col gap-1 text-xs font-medium text-(--primary-2) ">
             Hours / day
             <Input
               type="number"
@@ -95,23 +95,23 @@ export function StudyPlanDialog({
           </Button>
         </div>
 
-        {error && <p className="mx-5 mb-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>}
+        {error && <p className="mx-5 mb-3 rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
 
         {(busy || plan) && (
-          <div className="scroll-thin flex-1 overflow-y-auto border-t border-slate-200 px-5 py-4 dark:border-slate-700">
+          <div className="scroll-thin flex-1 overflow-y-auto border-t border-(--hairline) px-5 py-4 ">
             {busy ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Building your plan from your material…</p>
+              <p className="text-sm text-(--primary-3) ">Building your plan from your material…</p>
             ) : (
               <>
-                {overview && <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">{overview}</p>}
+                {overview && <p className="mb-4 text-sm text-(--primary-2) ">{overview}</p>}
                 <ol className="space-y-3">
                   {plan!.map((d) => (
-                    <li key={d.day} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                    <li key={d.day} className="rounded-lg border border-(--hairline) p-3 ">
                       <div className="mb-1 flex items-baseline gap-2">
                         <span className="grid h-6 min-w-6 place-items-center rounded-full bg-[var(--btn)] px-1.5 text-xs font-bold text-[var(--on-btn)]">
                           {d.day}
                         </span>
-                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{d.focus}</span>
+                        <span className="text-sm font-semibold text-foreground ">{d.focus}</span>
                       </div>
                       {d.topics.length > 0 && (
                         <div className="mb-2 flex flex-wrap gap-1.5">
@@ -122,7 +122,7 @@ export function StudyPlanDialog({
                           ))}
                         </div>
                       )}
-                      <ul className="ml-4 list-disc space-y-0.5 text-sm text-slate-600 dark:text-slate-300">
+                      <ul className="ml-4 list-disc space-y-0.5 text-sm text-(--primary-2) ">
                         {d.tasks.map((t, i) => (
                           <li key={i}>{t}</li>
                         ))}

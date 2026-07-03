@@ -18,9 +18,9 @@ interface ToastCtx {
 const Ctx = createContext<ToastCtx | null>(null);
 
 const STYLES: Record<ToastKind, string> = {
-  success: "bg-emerald-600 text-white",
-  error: "bg-red-600 text-white",
-  info: "bg-slate-800 text-white dark:bg-slate-700",
+  success: "bg-mark text-mark-ink",
+  error: "bg-pen text-background",
+  info: "bg-btn text-white ",
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {

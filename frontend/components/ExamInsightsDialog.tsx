@@ -45,22 +45,22 @@ export function ExamInsightsDialog({
   const maxCount = topics.reduce((m, t) => Math.max(m, t.count), 1);
 
   return (
-    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Exam insights"
-        className="animate-rise flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-white/50 bg-white/90 shadow-2xl backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/85"
+        className="dialog-in flex max-h-[85vh] w-full max-w-lg flex-col rounded-lg border border-(--hairline) bg-surface shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+        <div className="flex items-center justify-between border-b border-(--hairline) px-5 py-4 ">
           <div>
-            <h2 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground ">
               <IconChart size={18} className="text-[var(--primary)]" /> Exam insights
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Most frequently tested topics in your uploaded papers</p>
+            <p className="text-xs text-(--primary-3) ">Most frequently tested topics in your uploaded papers</p>
           </div>
-          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700">
+          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-(--primary-3) hover:bg-(--soft) hover:text-foreground ">
             <IconX size={16} />
           </button>
         </div>
@@ -71,31 +71,31 @@ export function ExamInsightsDialog({
               <Spinner />
             </div>
           ) : error ? (
-            <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>
+            <p className="rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>
           ) : !hasExams ? (
-            <p className="py-8 text-center text-sm text-slate-500">
+            <p className="py-8 text-center text-sm text-(--primary-3)">
               No exam papers yet. Upload PDFs with the <span className="font-medium">exam</span> type to see which
               topics come up most.
             </p>
           ) : topics.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500">Couldn&apos;t extract topics from your exams.</p>
+            <p className="py-8 text-center text-sm text-(--primary-3)">Couldn&apos;t extract topics from your exams.</p>
           ) : (
             <ol className="space-y-3">
               {topics.map((t, i) => (
                 <li key={i}>
                   <div className="mb-1 flex items-center justify-between">
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100">{t.topic}</span>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                    <span className="text-sm font-medium text-foreground ">{t.topic}</span>
+                    <span className="rounded-full bg-(--soft) px-2 py-0.5 text-xs font-semibold text-(--primary-2) ">
                       {t.count}×
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-700">
+                  <div className="h-2 w-full rounded-full bg-(--soft) ">
                     <div
-                      className="h-2 rounded-full bg-amber-500"
+                      className="h-2 rounded-full bg-(--soft)0"
                       style={{ width: `${Math.max(8, (t.count / maxCount) * 100)}%` }}
                     />
                   </div>
-                  {t.example && <p className="mt-1 text-xs italic text-slate-500">e.g. {t.example}</p>}
+                  {t.example && <p className="mt-1 text-xs italic text-(--primary-3)">e.g. {t.example}</p>}
                 </li>
               ))}
             </ol>

@@ -319,7 +319,7 @@ export function ChatPanel({
           className={`group flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-sm transition-colors duration-150 ${
             activeId === c.id
               ? "bg-[var(--soft)] text-[var(--primary)] dark:bg-[var(--soft)] dark:text-[var(--primary)]"
-              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              : "text-(--primary-2) hover:bg-(--soft)  "
           }`}
         >
           {editingId === c.id ? (
@@ -334,20 +334,20 @@ export function ChatPanel({
                 if (e.key === "Enter") commitRename();
                 if (e.key === "Escape") setEditingId(null);
               }}
-              className="w-full rounded border border-[var(--hairline)] bg-white px-1.5 py-0.5 text-sm text-slate-800 outline-none dark:border-[var(--hairline)] dark:bg-slate-900 dark:text-slate-100"
+              className="w-full rounded border border-[var(--hairline)] bg-white px-1.5 py-0.5 text-sm text-foreground outline-none dark:border-[var(--hairline)]  "
             />
           ) : (
             <>
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{c.title}</span>
-                <span className="block text-[11px] text-slate-400">{timeAgo(c.created_at)}</span>
+                <span className="block text-[11px] text-(--primary-3)">{timeAgo(c.created_at)}</span>
               </span>
               <span className="ml-1 flex shrink-0 items-center">
                 <button
                   onClick={(e) => startRename(c, e)}
                   title="Rename conversation"
                   aria-label="Rename conversation"
-                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-slate-300 opacity-0 transition-opacity hover:text-[var(--primary)] focus-visible:opacity-100 group-hover:opacity-100 dark:text-slate-500 dark:hover:text-[var(--primary)]"
+                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-(--primary-2) opacity-0 transition-opacity hover:text-[var(--primary)] focus-visible:opacity-100 group-hover:opacity-100  dark:hover:text-[var(--primary)]"
                 >
                   <IconPencil size={13} />
                 </button>
@@ -355,7 +355,7 @@ export function ChatPanel({
                   onClick={(e) => removeConversation(c.id, e)}
                   title="Delete conversation"
                   aria-label="Delete conversation"
-                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-slate-300 opacity-0 transition-opacity hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-slate-500"
+                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-(--primary-2) opacity-0 transition-opacity hover:text-pen focus-visible:opacity-100 group-hover:opacity-100 "
                 >
                   <IconX size={14} />
                 </button>
@@ -365,7 +365,7 @@ export function ChatPanel({
         </div>
       ))}
       {visibleConversations.length === 0 && (
-        <p className="px-2 py-4 text-center text-xs text-slate-400">
+        <p className="px-2 py-4 text-center text-xs text-(--primary-3)">
           {conversations.length === 0 ? "No conversations yet." : "No matches."}
         </p>
       )}
@@ -374,12 +374,12 @@ export function ChatPanel({
 
   const conversationSearch = conversations.length > 3 && (
     <div className="relative mb-2">
-      <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+      <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--primary-3)" />
       <input
         value={convFilter}
         onChange={(e) => setConvFilter(e.target.value)}
         placeholder="Search chats"
-        className="w-full rounded-lg border border-slate-200 bg-transparent py-1.5 pl-8 pr-2 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-[var(--hairline)] dark:border-slate-700 dark:text-slate-200 dark:focus:border-[var(--hairline)]"
+        className="w-full rounded-lg border border-(--hairline) bg-transparent py-1.5 pl-8 pr-2 text-sm text-(--primary-2) outline-none placeholder:text-(--primary-3) focus:border-[var(--hairline)]   dark:focus:border-[var(--hairline)]"
       />
     </div>
   );
@@ -387,7 +387,7 @@ export function ChatPanel({
   return (
     <div className="flex h-full">
       {/* conversation sidebar (desktop) */}
-      <div className="hidden w-56 shrink-0 flex-col border-r border-slate-200 dark:border-slate-700 md:flex">
+      <div className="hidden w-56 shrink-0 flex-col border-r border-(--hairline)  md:flex">
         <div className="p-3 pb-2">
           <Button onClick={newChat} className="w-full" variant="secondary" title="New chat (Ctrl+K)">
             <IconPlus size={16} /> New chat
@@ -403,13 +403,13 @@ export function ChatPanel({
       {convOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="fade-in absolute inset-0 bg-black/40" onClick={() => setConvOpen(false)} />
-          <div className="drawer-in absolute left-0 top-0 flex h-full w-72 max-w-[80%] flex-col bg-white p-3 shadow-xl dark:bg-slate-900">
+          <div className="drawer-in absolute left-0 top-0 flex h-full w-72 max-w-[80%] flex-col bg-white p-3 shadow-xl ">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">Conversations</span>
+              <span className="text-sm font-semibold text-foreground ">Conversations</span>
               <button
                 onClick={() => setConvOpen(false)}
                 aria-label="Close"
-                className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                className="grid h-7 w-7 place-items-center rounded text-(--primary-3) hover:text-foreground "
               >
                 <IconX size={18} />
               </button>
@@ -434,17 +434,17 @@ export function ChatPanel({
 
       {/* thread */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-slate-700">
+        <div className="flex items-center justify-between gap-2 border-b border-(--hairline) px-4 py-2.5 ">
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setConvOpen(true)}
               aria-label="Conversations"
               title="Conversations"
-              className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 md:hidden"
+              className="grid h-9 w-9 place-items-center rounded-lg text-(--primary-3) hover:bg-(--soft)   md:hidden"
             >
               <IconMenu size={18} />
             </button>
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Chat</h2>
+            <h2 className="font-display text-sm font-semibold text-foreground ">Chat</h2>
           </div>
           <div className="flex items-center gap-2">
             {/* Model picker */}
@@ -455,7 +455,7 @@ export function ChatPanel({
                   title="Choose the AI model"
                   aria-haspopup="menu"
                   aria-expanded={modelOpen}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-(--hairline) px-2.5 py-2 text-sm font-medium text-(--primary-2) transition-colors hover:bg-(--soft)   "
                 >
                   <IconCpu size={15} className="text-[var(--primary)]" />
                   <span className="hidden max-w-28 truncate sm:inline">{currentModel?.label || "Model"}</span>
@@ -471,12 +471,12 @@ export function ChatPanel({
                           role="menuitemradio"
                           aria-checked={m.id === model}
                           onClick={() => pickModel(m.id)}
-                          className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-700"
+                          className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-(--soft) "
                         >
                           <IconCheck size={15} className={`mt-0.5 shrink-0 ${m.id === model ? "text-[var(--primary)]" : "text-transparent"}`} />
                           <span className="min-w-0">
-                            <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{m.label}</span>
-                            <span className="block text-xs text-slate-400">{m.description}</span>
+                            <span className="block text-sm font-medium text-foreground ">{m.label}</span>
+                            <span className="block text-xs text-(--primary-3)">{m.description}</span>
                           </span>
                         </button>
                       ))}
@@ -507,7 +507,7 @@ export function ChatPanel({
                         setToolsOpen(false);
                         fn();
                       }}
-                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-(--primary-2) hover:bg-(--soft)  "
                     >
                       <Icon size={16} className="text-[var(--primary)]" /> {label}
                     </button>
@@ -526,13 +526,13 @@ export function ChatPanel({
                 <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-[var(--btn)] text-[var(--on-btn)] shadow-lg shadow-black/15 ring-1 ring-white/20">
                   <IconMessage size={26} />
                 </div>
-                <p className="font-display text-lg font-semibold text-slate-700 dark:text-slate-200">Ask a question</p>
-                <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+                <p className="font-display text-lg font-semibold text-(--primary-2) ">Ask a question</p>
+                <p className="mt-1.5 text-sm text-(--primary-3) ">
                   Answers come only from this knowledge base&apos;s documents, with citations and links to past exam questions.
                 </p>
-                <p className="mt-4 text-xs text-slate-400">
-                  Tip: press <kbd className="rounded-md border border-slate-300 bg-white/60 px-1.5 py-0.5 font-sans dark:border-slate-600 dark:bg-slate-800">/</kbd> to start typing,{" "}
-                  <kbd className="rounded-md border border-slate-300 bg-white/60 px-1.5 py-0.5 font-sans dark:border-slate-600 dark:bg-slate-800">Ctrl+K</kbd> for a new chat.
+                <p className="mt-4 text-xs text-(--primary-3)">
+                  Tip: press <kbd className="rounded-md border border-(--hairline) bg-white/60 px-1.5 py-0.5 font-sans  ">/</kbd> to start typing,{" "}
+                  <kbd className="rounded-md border border-(--hairline) bg-white/60 px-1.5 py-0.5 font-sans  ">Ctrl+K</kbd> for a new chat.
                 </p>
               </div>
             </div>
@@ -552,8 +552,8 @@ export function ChatPanel({
           )}
         </div>
 
-        <div className="border-t border-slate-200/70 p-3 dark:border-slate-700/70">
-          <div className="flex items-end gap-2 rounded-2xl border border-slate-300/80 bg-white/70 p-2 backdrop-blur-sm transition-colors focus-within:border-[var(--hairline)] focus-within:ring-2 focus-within:ring-[var(--hairline)] dark:border-slate-600/80 dark:bg-slate-800/60 dark:focus-within:ring-[var(--hairline)]">
+        <div className="border-t border-(--hairline) p-3 ">
+          <div className="flex items-end gap-2 rounded-2xl border border-(--hairline) bg-white/70 p-2 backdrop-blur-sm transition-colors focus-within:border-[var(--hairline)] focus-within:ring-2 focus-within:ring-[var(--hairline)]   dark:focus-within:ring-[var(--hairline)]">
             <textarea
               ref={textareaRef}
               value={input}
@@ -561,7 +561,7 @@ export function ChatPanel({
               onKeyDown={onKeyDown}
               rows={1}
               placeholder="Ask about your notes…"
-              className="max-h-32 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm text-slate-900 outline-none dark:text-slate-100"
+              className="max-h-32 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm text-foreground outline-none "
             />
             {sending ? (
               <Button variant="secondary" onClick={stop} title="Stop generating">

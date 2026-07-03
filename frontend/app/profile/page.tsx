@@ -121,7 +121,7 @@ export default function ProfilePage() {
     <>
       <NavBar />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 pb-24">
-        <h1 className="mb-6 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <h1 className="mb-6 font-display text-3xl font-bold tracking-tight text-foreground ">
           Profile &amp; settings
         </h1>
 
@@ -132,12 +132,12 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="group relative h-24 w-24 overflow-hidden rounded-full border border-slate-200 dark:border-slate-700"
+                className="group relative h-24 w-24 overflow-hidden rounded-full border border-(--hairline) "
                 title="Upload a new photo"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={avatarFor(name, user.email, picture)} alt="avatar" className="h-full w-full object-cover" />
-                <span className="absolute inset-0 grid place-items-center bg-slate-900/0 text-white opacity-0 transition-all group-hover:bg-slate-900/50 group-hover:opacity-100">
+                <span className="absolute inset-0 grid place-items-center bg-btn/0 text-white opacity-0 transition-all group-hover:bg-btn/50 group-hover:opacity-100">
                   <IconCamera size={22} />
                 </span>
               </button>
@@ -147,8 +147,8 @@ export default function ProfilePage() {
                 </button>
                 {picture && (
                   <>
-                    <span className="text-slate-300 dark:text-slate-600">·</span>
-                    <button onClick={() => setPicture("")} className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-red-600">
+                    <span className="text-(--primary-2) ">·</span>
+                    <button onClick={() => setPicture("")} className="inline-flex items-center gap-1 text-xs font-medium text-(--primary-3) hover:text-pen">
                       <IconTrash size={12} /> Remove
                     </button>
                   </>
@@ -188,13 +188,13 @@ export default function ProfilePage() {
                 <Stat label="Longest streak" value={stats.longest_streak} icon={IconFlame} />
                 <Stat label="Current streak" value={stats.current_streak} icon={IconFlame} />
               </div>
-              <p className="mt-3 text-xs text-slate-400">
+              <p className="mt-3 text-xs text-(--primary-3)">
                 Member since {new Date(stats.member_since).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}
               </p>
               <div className="mt-4">
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Achievements</p>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-(--primary-3)">Achievements</p>
                 {stats.badges.length === 0 ? (
-                  <p className="text-sm text-slate-500 dark:text-slate-400">No badges yet — upload docs, ask questions, and take quizzes to earn them.</p>
+                  <p className="text-sm text-(--primary-3) ">No badges yet — upload docs, ask questions, and take quizzes to earn them.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {stats.badges.map((b) => (
@@ -215,7 +215,7 @@ export default function ProfilePage() {
 
         {/* 3. Community */}
         <Section title="Community">
-          <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">You&apos;re part of a growing community of learners.</p>
+          <p className="mb-3 text-sm text-(--primary-2) ">You&apos;re part of a growing community of learners.</p>
           <div className="grid grid-cols-3 gap-3">
             <Community icon={IconUsers} label="Learners" value={site?.total_users} />
             <Community icon={IconMessage} label="Questions answered" value={site?.total_questions} />
@@ -235,10 +235,10 @@ export default function ProfilePage() {
       </main>
 
       {/* Sticky save bar */}
-      <div className="sticky bottom-0 z-10 border-t border-slate-200 bg-white/90 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
+      <div className="sticky bottom-0 z-10 border-t border-(--hairline) bg-white/90 backdrop-blur  ">
         <div className="mx-auto flex max-w-3xl items-center justify-end gap-3 px-4 py-3">
-          {saveErr && <span className="text-sm text-red-600">{saveErr}</span>}
-          {savedMsg && <span className="inline-flex items-center gap-1 text-sm text-emerald-600 dark:text-emerald-400"><IconCheck size={15} /> Saved</span>}
+          {saveErr && <span className="text-sm text-pen">{saveErr}</span>}
+          {savedMsg && <span className="inline-flex items-center gap-1 text-sm text-foreground "><IconCheck size={15} /> Saved</span>}
           <Button onClick={saveProfile} disabled={saving || !dirty}>
             {saving ? <Spinner className="border-white/40 border-t-white" /> : "Save changes"}
           </Button>
@@ -251,10 +251,10 @@ export default function ProfilePage() {
 function Section({ title, danger, children }: { title: string; danger?: boolean; children: React.ReactNode }) {
   return (
     <section className="mb-8">
-      <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide ${danger ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"}`}>
+      <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide ${danger ? "text-pen " : "text-(--primary-3) "}`}>
         {title}
       </h2>
-      <Card className={`p-5 ${danger ? "ring-1 ring-inset ring-red-400/40 dark:ring-red-500/30" : ""}`}>{children}</Card>
+      <Card className={`p-5 ${danger ? "ring-1 ring-inset ring-(--pen)/25" : ""}`}>{children}</Card>
     </section>
   );
 }
@@ -262,7 +262,7 @@ function Section({ title, danger, children }: { title: string; danger?: boolean;
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</label>
+      <label className="text-sm font-medium text-(--primary-2) ">{label}</label>
       {children}
     </div>
   );
@@ -270,9 +270,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Stat({ label, value, icon: Icon }: { label: string; value: string | number; icon?: React.ComponentType<{ size?: number; className?: string }> }) {
   return (
-    <div className="rounded-xl border border-slate-200/70 bg-white/40 p-3 backdrop-blur-sm dark:border-slate-700/60 dark:bg-white/5">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="mt-1 flex items-center gap-1.5 font-display text-xl font-bold text-slate-900 dark:text-slate-100">
+    <div className="rounded-xl border border-(--hairline) bg-white/40 p-3 backdrop-blur-sm  dark:bg-white/5">
+      <p className="text-xs font-medium uppercase tracking-wide text-(--primary-3)">{label}</p>
+      <p className="mt-1 flex items-center gap-1.5 font-display text-xl font-bold text-foreground ">
         {value}{Icon && <Icon size={18} className="text-[var(--primary)]" />}
       </p>
     </div>
@@ -281,10 +281,10 @@ function Stat({ label, value, icon: Icon }: { label: string; value: string | num
 
 function Community({ icon: Icon, label, value }: { icon: React.ComponentType<{ size?: number; className?: string }>; label: string; value: number | undefined }) {
   return (
-    <div className="rounded-xl border border-slate-200/70 bg-white/40 p-3 text-center backdrop-blur-sm dark:border-slate-700/60 dark:bg-white/5">
+    <div className="rounded-xl border border-(--hairline) bg-white/40 p-3 text-center backdrop-blur-sm  dark:bg-white/5">
       <Icon size={20} className="mx-auto mb-1.5 text-[var(--primary)]" />
-      <p className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">{value === undefined ? "—" : value.toLocaleString()}</p>
-      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="font-display text-xl font-bold text-foreground ">{value === undefined ? "—" : value.toLocaleString()}</p>
+      <p className="mt-0.5 text-xs text-(--primary-3) ">{label}</p>
     </div>
   );
 }
@@ -317,11 +317,11 @@ function ChangePasswordForm({ token }: { token: string }) {
       <Input type="password" placeholder="Current password" value={cur} onChange={(e) => setCur(e.target.value)} />
       <Input type="password" placeholder="New password" value={next} onChange={(e) => setNext(e.target.value)} />
       <Input type="password" placeholder="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-      {msg && <p className={`flex items-center gap-1 text-sm ${msg.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600"}`}>{msg.ok && <IconCheck size={15} />}{msg.text}</p>}
+      {msg && <p className={`flex items-center gap-1 text-sm ${msg.ok ? "text-foreground " : "text-pen"}`}>{msg.ok && <IconCheck size={15} />}{msg.text}</p>}
       <Button onClick={submit} disabled={busy || !cur || !next}>
         {busy ? <Spinner className="border-white/40 border-t-white" /> : <><IconLock size={16} /> Change password</>}
       </Button>
-      <p className="text-xs text-slate-400">If you signed up with Google, you don&apos;t have a password to change.</p>
+      <p className="text-xs text-(--primary-3)">If you signed up with Google, you don&apos;t have a password to change.</p>
     </div>
   );
 }
@@ -346,20 +346,20 @@ function DangerZone({ token, onDeleted }: { token: string; onDeleted: () => void
 
   return (
     <>
-      <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+      <p className="mb-3 text-sm text-(--primary-2) ">
         Permanently delete <strong>all</strong> your knowledge bases, documents, conversations, quiz history, and
         vectors. Your account stays, but this cannot be undone.
       </p>
-      {done && <p className="mb-3 text-sm text-emerald-600 dark:text-emerald-400">All your data has been deleted.</p>}
-      <Button variant="danger" className="border border-red-300 dark:border-red-800" onClick={() => setOpen(true)}>
+      {done && <p className="mb-3 text-sm text-foreground ">All your data has been deleted.</p>}
+      <Button variant="danger" className="border border-(--pen)/30 " onClick={() => setOpen(true)}>
         <IconTrash size={16} /> Delete all my data
       </Button>
 
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
-          <div onClick={(e) => e.stopPropagation()} className="animate-rise w-full max-w-md rounded-2xl border border-white/50 bg-white/90 p-6 shadow-2xl backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/85">
-            <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">Are you absolutely sure?</h3>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="animate-rise w-full max-w-md rounded-2xl border border-white/50 bg-white/90 p-6 shadow-2xl backdrop-blur-xl  ">
+            <h3 className="font-display text-lg font-semibold text-foreground ">Are you absolutely sure?</h3>
+            <p className="mt-2 text-sm text-(--primary-2) ">
               This deletes everything you&apos;ve uploaded and created. Type <strong>DELETE</strong> to confirm.
             </p>
             <Input className="mt-4" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" />
@@ -367,7 +367,7 @@ function DangerZone({ token, onDeleted }: { token: string; onDeleted: () => void
               <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
               <Button
                 variant="danger"
-                className="border border-red-300 dark:border-red-800"
+                className="border border-(--pen)/30 "
                 disabled={confirm !== "DELETE" || busy}
                 onClick={wipe}
               >

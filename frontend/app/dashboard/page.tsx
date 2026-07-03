@@ -91,10 +91,10 @@ export default function DashboardPage() {
       <NavBar />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">
         <div className="mb-6">
-          <h1 className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground ">
             Welcome back{firstName ? <>, <span className="text-gradient">{firstName}</span></> : ""}
           </h1>
-          <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-sm text-(--primary-3) ">
             Your study companion — pick up where you left off, or start a new course.
           </p>
         </div>
@@ -112,20 +112,20 @@ export default function DashboardPage() {
           <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
             {stats.recent.length > 0 && (
               <Card className="p-5">
-                <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Jump back in</h2>
+                <h2 className="mb-3 text-sm font-semibold text-foreground ">Jump back in</h2>
                 <ul className="space-y-1">
                   {stats.recent.slice(0, 5).map((r, i) => {
                     const Icon = r.kind === "quiz" ? IconClipboard : IconMessage;
                     const inner = (
-                      <span className="flex items-center gap-2.5 text-sm text-slate-600 dark:text-slate-300">
-                        <Icon size={16} className="shrink-0 text-slate-400" />
+                      <span className="flex items-center gap-2.5 text-sm text-(--primary-2) ">
+                        <Icon size={16} className="shrink-0 text-(--primary-3)" />
                         <span className="truncate">{r.title}</span>
                       </span>
                     );
                     return (
                       <li key={i}>
                         {r.kb_id ? (
-                          <Link href={`/kb/${r.kb_id}`} className="block rounded-md px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                          <Link href={`/kb/${r.kb_id}`} className="block rounded-md px-2 py-1.5 hover:bg-(--soft) ">
                             {inner}
                           </Link>
                         ) : (
@@ -139,15 +139,15 @@ export default function DashboardPage() {
             )}
             {stats.weak_topics.length > 0 && (
               <Card className="p-5">
-                <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground ">
                   <IconTarget size={16} className="text-[var(--primary)]" /> Focus areas
                 </h2>
-                <p className="mb-3 text-xs text-slate-400">Topics with your lowest quiz scores</p>
+                <p className="mb-3 text-xs text-(--primary-3)">Topics with your lowest quiz scores</p>
                 <ul className="space-y-2">
                   {stats.weak_topics.map((w, i) => (
                     <li key={i} className="flex items-center justify-between text-sm">
-                      <span className="truncate text-slate-700 dark:text-slate-200">{w.topic}</span>
-                      <span className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${w.avg_pct < 50 ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"}`}>
+                      <span className="truncate text-(--primary-2) ">{w.topic}</span>
+                      <span className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${w.avg_pct < 50 ? "bg-(--pen)/10 text-pen" : "bg-(--soft) text-(--primary-2)"}`}>
                         {w.avg_pct}%
                       </span>
                     </li>
@@ -159,7 +159,7 @@ export default function DashboardPage() {
         )}
 
         {/* Knowledge bases */}
-        <h2 className="mb-3 font-display text-xl font-semibold text-slate-900 dark:text-slate-100">Your knowledge bases</h2>
+        <h2 className="mb-3 font-display text-xl font-semibold text-foreground ">Your knowledge bases</h2>
         <Card className="mb-6 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <Input
@@ -177,58 +177,69 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        {error && <p className="mb-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>}
+        {error && <p className="mb-4 rounded-xl bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
 
         {fetching ? (
-          // Skeleton cards mirror the loaded grid so content doesn't jump in.
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="glass rounded-2xl p-5">
-                <div className="mb-3 flex items-center gap-2.5">
-                  <div className="skeleton h-10 w-10" />
-                  <div className="skeleton h-5 w-32" />
+          // Skeleton rows mirror the loaded ledger so content doesn't jump in.
+          <Card className="overflow-hidden p-0" aria-hidden>
+            <div className="divide-y divide-(--hairline)">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-4 px-5 py-3.5">
+                  <div className="skeleton h-9 w-9" />
+                  <div className="flex-1 space-y-2">
+                    <div className="skeleton h-4 w-40" />
+                    <div className="skeleton h-3 w-24" />
+                  </div>
                 </div>
-                <div className="skeleton h-3 w-24" />
-                <div className="mt-5 border-t border-(--hairline) pt-3">
-                  <div className="skeleton h-4 w-28" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : kbs.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center dark:border-slate-700">
-            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-[var(--btn)] text-[var(--on-btn)] shadow-lg shadow-black/15 ring-1 ring-white/20">
-              <IconBook size={26} />
+              ))}
             </div>
-            <p className="text-slate-600 dark:text-slate-300">No knowledge bases yet.</p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Create one above, or click <strong>Try a sample course</strong> to explore with demo content.</p>
+          </Card>
+        ) : kbs.length === 0 ? (
+          // Empty state teaches the upload flow instead of apologizing.
+          <div className="rounded-lg border border-dashed border-(--hairline) px-6 py-16 text-center">
+            <p className="font-display text-lg font-semibold text-foreground">Start your first course</p>
+            <p className="mx-auto mt-2 max-w-md text-sm text-(--primary-2)">
+              Create a knowledge base above, upload your notes and past papers as PDFs, then ask
+              questions — every answer cites the exact page it came from.
+            </p>
+            <Button variant="accent" onClick={addDemo} disabled={seeding} className="mt-5">
+              {seeding ? <Spinner /> : <><IconSparkles size={16} /> Try a sample course</>}
+            </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {kbs.map((kb, i) => (
-              <Reveal key={kb.id} delay={i * 60}>
-              <Card className="group lift flex h-full flex-col p-5">
-                <Link href={`/kb/${kb.id}`} className="flex-1">
-                  <div className="mb-2 flex items-center gap-2.5">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--btn)] text-[var(--on-btn)] shadow-md shadow-black/15 ring-1 ring-white/20 transition-transform duration-300 group-hover:scale-110">
-                      <IconBook size={19} />
+          // Filing ledger: one hairline-ruled row per knowledge base.
+          <Card className="overflow-hidden p-0">
+            <div className="divide-y divide-(--hairline)">
+              {kbs.map((kb, i) => (
+                <Reveal key={kb.id} delay={Math.min(i, 6) * 60}>
+                  <div className="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-(--soft) sm:px-5">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-btn text-on-btn">
+                      <IconBook size={17} />
                     </span>
-                    <h3 className="font-display text-lg font-semibold text-slate-900 transition-colors group-hover:text-[var(--primary)] dark:text-slate-100 dark:group-hover:text-[var(--primary)]">{kb.name}</h3>
+                    <Link href={`/kb/${kb.id}`} className="min-w-0 flex-1">
+                      <h3 className="truncate font-display text-[15px] font-semibold text-foreground">{kb.name}</h3>
+                      <p className="mt-0.5 truncate font-mono text-xs text-(--primary-3)">
+                        created {new Date(kb.created_at).toLocaleDateString()}
+                      </p>
+                    </Link>
+                    <Link
+                      href={`/kb/${kb.id}`}
+                      className="hidden items-center gap-1 text-sm font-medium text-(--primary-2) transition-colors hover:text-foreground sm:inline-flex"
+                    >
+                      Open <IconArrowRight size={15} />
+                    </Link>
+                    <button
+                      onClick={() => removeKb(kb.id)}
+                      title="Delete"
+                      className="touch-reveal grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-md text-(--primary-3) opacity-0 transition-opacity hover:bg-(--pen)/10 hover:text-pen group-hover:opacity-100"
+                    >
+                      <IconTrash size={16} />
+                    </button>
                   </div>
-                  <p className="text-xs text-slate-400">Created {new Date(kb.created_at).toLocaleDateString()}</p>
-                </Link>
-                <div className="mt-4 flex items-center justify-between border-t border-(--hairline) pt-3">
-                  <Link href={`/kb/${kb.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-[var(--primary)] transition-all hover:gap-1.5 dark:text-[var(--primary)]">
-                    Open workspace <IconArrowRight size={15} />
-                  </Link>
-                  <button onClick={() => removeKb(kb.id)} title="Delete" className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-600">
-                    <IconTrash size={16} />
-                  </button>
-                </div>
-              </Card>
-              </Reveal>
-            ))}
-          </div>
+                </Reveal>
+              ))}
+            </div>
+          </Card>
         )}
       </main>
     </>
@@ -245,14 +256,14 @@ const TINTS: Record<string, string> = {
 function StatCard({ icon: Icon, tint, label, value }: { icon: ComponentType<{ size?: number }>; tint: string; label: string; value: number }) {
   return (
     <Card className="group lift flex items-center gap-3 p-4">
-      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--on-btn)] shadow-lg ring-1 ring-white/20 transition-transform duration-300 group-hover:scale-110 ${TINTS[tint]}`}>
-        <Icon size={20} />
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-md text-[var(--on-btn)] ${TINTS[tint]}`}>
+        <Icon size={19} />
       </span>
       <div className="min-w-0">
-        <p className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
+        <p className="font-mono text-xl font-semibold text-foreground ">
           <CountUp value={value} />
         </p>
-        <p className="truncate text-xs text-slate-500 dark:text-slate-400">{label}</p>
+        <p className="truncate text-xs text-(--primary-3) ">{label}</p>
       </div>
     </Card>
   );

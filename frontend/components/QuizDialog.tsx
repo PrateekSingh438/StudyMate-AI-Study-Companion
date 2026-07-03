@@ -68,27 +68,27 @@ export function QuizDialog({
     if (!submitted) {
       return answers[qi] === oi
         ? "border-[var(--hairline)] bg-[var(--soft)] text-[var(--primary)] dark:bg-[var(--soft)] dark:text-[var(--primary)]"
-        : "border-slate-200 hover:border-[var(--hairline)] dark:border-slate-600 dark:text-slate-200";
+        : "border-(--hairline) hover:border-[var(--hairline)]  ";
     }
-    if (oi === q.answer_index) return "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200";
-    if (answers[qi] === oi) return "border-red-400 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300";
-    return "border-slate-200 opacity-70 dark:border-slate-700 dark:text-slate-300";
+    if (oi === q.answer_index) return "border-(--mark)/40 bg-(--mark)/15  ";
+    if (answers[qi] === oi) return "border-(--pen)/30 bg-(--pen)/10 text-pen  ";
+    return "border-(--hairline) opacity-70  ";
   }
 
   return (
-    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Quiz"
-        className="animate-rise flex max-h-[88vh] w-full max-w-2xl flex-col rounded-2xl border border-white/50 bg-white/90 shadow-2xl backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/85"
+        className="dialog-in flex max-h-[88vh] w-full max-w-2xl flex-col rounded-lg border border-(--hairline) bg-surface shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <div className="flex items-center justify-between border-b border-(--hairline) px-5 py-4 ">
+          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground ">
             <IconClipboard size={18} className="text-[var(--primary)]" /> Quiz
           </h2>
-          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700">
+          <button onClick={onClose} title="Close" className="grid h-8 w-8 place-items-center rounded text-(--primary-3) hover:bg-(--soft) hover:text-foreground ">
             <IconX size={16} />
           </button>
         </div>
@@ -113,14 +113,14 @@ export function QuizDialog({
               {busy ? <Spinner className="border-white/40 border-t-white" /> : questions ? "Regenerate" : "Start"}
             </Button>
           </div>
-          {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>}
+          {error && <p className="rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
         </div>
 
         {questions && (
-          <div className="scroll-thin flex-1 space-y-5 overflow-y-auto border-t border-slate-200 px-5 py-4 dark:border-slate-700">
+          <div className="scroll-thin flex-1 space-y-5 overflow-y-auto border-t border-(--hairline) px-5 py-4 ">
             {questions.map((q, qi) => (
               <div key={qi}>
-                <p className="mb-2 text-sm font-medium text-slate-900 dark:text-slate-100">
+                <p className="mb-2 text-sm font-medium text-foreground ">
                   {qi + 1}. {q.question}
                 </p>
                 <div className="space-y-1.5">
@@ -139,8 +139,8 @@ export function QuizDialog({
                   ))}
                 </div>
                 {submitted && q.explanation && (
-                  <p className="mt-1.5 flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    <IconLightbulb size={14} className="mt-0.5 shrink-0 text-amber-500" /> {q.explanation}
+                  <p className="mt-1.5 flex items-start gap-1.5 text-xs text-(--primary-3) ">
+                    <IconLightbulb size={14} className="mt-0.5 shrink-0 text-(--primary-2)" /> {q.explanation}
                   </p>
                 )}
               </div>
@@ -149,10 +149,10 @@ export function QuizDialog({
         )}
 
         {questions && (
-          <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 dark:border-slate-700">
+          <div className="flex items-center justify-between border-t border-(--hairline) px-5 py-3 ">
             {submitted ? (
               <>
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <p className="text-sm font-semibold text-foreground ">
                   Score: {score} / {questions.length}
                 </p>
                 <Button variant="secondary" onClick={() => { setSubmitted(false); setAnswers({}); }}>
@@ -161,7 +161,7 @@ export function QuizDialog({
               </>
             ) : (
               <>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-(--primary-3)">
                   {Object.keys(answers).length} / {questions.length} answered
                 </p>
                 <Button onClick={submitQuiz} disabled={!allAnswered}>

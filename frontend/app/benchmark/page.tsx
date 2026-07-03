@@ -69,10 +69,11 @@ function Bar({ value, highlight }: { value: number; highlight?: boolean }) {
     return () => cancelAnimationFrame(id);
   }, [value]);
   return (
-    <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-700">
+    <div className="h-3 w-full overflow-hidden rounded-full bg-(--soft)/70 ">
+      {/* Width is static; the draw-in is transform-only (no layout work). */}
       <div
-        className={`h-3 rounded-full transition-[width] duration-1000 ease-out ${highlight ? "bg-[var(--btn)]" : "bg-slate-400 dark:bg-slate-500"}`}
-        style={{ width: `${Math.round(w * 100)}%` }}
+        className={`h-3 origin-left rounded-full transition-transform duration-700 ease-out ${highlight ? "bg-[var(--btn)]" : "bg-(--primary-3)"}`}
+        style={{ width: `${Math.round(value * 100)}%`, transform: `scaleX(${w > 0 ? 1 : 0})` }}
       />
     </div>
   );
@@ -87,19 +88,19 @@ export default function BenchmarkPage() {
       {auth.token ? (
         <NavBar />
       ) : (
-        <header className="sticky top-0 z-30 px-3 pt-3">
-          <div className="glass-strong mx-auto flex h-14 w-full max-w-5xl items-center justify-between rounded-2xl px-3 sm:px-4">
+        <header className="sticky top-0 z-30 border-b border-(--hairline) bg-background">
+          <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-3 sm:px-4">
             <Link href="/" className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--btn)] text-[var(--on-btn)] shadow-md shadow-black/15 ring-1 ring-white/30">
-                <IconGradCap size={19} />
+              <span className="grid h-8 w-8 place-items-center rounded-md bg-[var(--btn)] text-[var(--on-btn)]">
+                <IconGradCap size={17} />
               </span>
-              <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">StudyMate</span>
+              <span className="font-display text-lg font-semibold tracking-tight text-foreground ">StudyMate</span>
             </Link>
             <div className="flex items-center gap-1.5">
-              <button onClick={toggle} aria-label="Toggle theme" className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-slate-500 transition-colors hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/10">
+              <button onClick={toggle} aria-label="Toggle theme" className="grid h-9 w-9 cursor-pointer place-items-center rounded-md text-(--primary-3) transition-colors hover:bg-(--soft)">
                 {theme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
               </button>
-              <Link href="/register" className="rounded-xl bg-[var(--btn)] px-4 py-2 text-sm font-semibold text-[var(--on-btn)] shadow-lg shadow-black/15 transition-all hover:shadow-black/15 hover:brightness-105">
+              <Link href="/register" className="rounded-md bg-[var(--btn)] px-4 py-2 text-sm font-semibold text-[var(--on-btn)] transition-opacity hover:opacity-90">
                 Get started
               </Link>
             </div>
@@ -110,17 +111,17 @@ export default function BenchmarkPage() {
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">
         <Link
           href={auth.token ? "/dashboard" : "/"}
-          className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          className="mb-4 inline-flex items-center gap-1 text-sm text-(--primary-3) hover:text-foreground "
         >
           <IconArrowLeft size={15} /> Back
         </Link>
 
         <Reveal>
           <p className="text-xs font-semibold uppercase tracking-widest text-[var(--primary)]">Measured quality</p>
-          <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-5xl">
+          <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-foreground  sm:text-5xl">
             How good is the search?
           </h1>
-          <p className="mt-3 max-w-2xl text-lg text-slate-600 dark:text-slate-300">
+          <p className="mt-3 max-w-2xl text-lg text-(--primary-2) ">
             A RAG app is only as good as its retrieval: if it pulls the wrong pages, the answer is
             wrong no matter how smart the model is. So StudyMate is measured on a fixed set of
             questions whose correct sources are known in advance. Here are the results.
@@ -136,10 +137,10 @@ export default function BenchmarkPage() {
           ].map((s, i) => (
             <Reveal key={s.l} delay={i * 90}>
               <Card className="lift p-4 text-center sm:p-5">
-                <div className="font-display text-3xl font-bold text-slate-900 dark:text-slate-100 sm:text-4xl">
+                <div className="font-display text-3xl font-bold text-foreground  sm:text-4xl">
                   <CountUp value={s.v} />%
                 </div>
-                <p className="mt-1 text-xs font-medium uppercase tracking-wide text-slate-400">{s.l}</p>
+                <p className="mt-1 text-xs font-medium uppercase tracking-wide text-(--primary-3)">{s.l}</p>
               </Card>
             </Reveal>
           ))}
@@ -160,23 +161,23 @@ export default function BenchmarkPage() {
         {/* Headline */}
         <Reveal className="mt-8">
         <Card className="overflow-hidden">
-          <div className="border-b border-(--hairline) bg-white/40 px-6 py-3 text-xs font-medium uppercase tracking-wide text-slate-500 dark:bg-white/5 dark:text-slate-400">
+          <div className="border-b border-(--hairline) bg-white/40 px-6 py-3 text-xs font-medium uppercase tracking-wide text-(--primary-3) dark:bg-white/5 ">
             Headline result
           </div>
           <div className="px-6 py-6">
-            <p className="text-lg text-slate-800 dark:text-slate-100">
+            <p className="text-lg text-foreground ">
               Adding a <strong>cross-encoder reranker</strong> raised <strong>MRR from {BENCHMARK.mrr_without} to {BENCHMARK.mrr_with}</strong> —
               it reads each candidate against the question and pushes the correct source to the top.
             </p>
             <div className="mt-5 space-y-3">
               <div>
-                <div className="mb-1 flex justify-between text-sm text-slate-500 dark:text-slate-400">
+                <div className="mb-1 flex justify-between text-sm text-(--primary-3) ">
                   <span>Without reranker</span><span>{BENCHMARK.mrr_without.toFixed(2)}</span>
                 </div>
                 <Bar value={BENCHMARK.mrr_without} />
               </div>
               <div>
-                <div className="mb-1 flex justify-between text-sm font-medium text-slate-700 dark:text-slate-200">
+                <div className="mb-1 flex justify-between text-sm font-medium text-(--primary-2) ">
                   <span>With reranker</span><span>{BENCHMARK.mrr_with.toFixed(2)}</span>
                 </div>
                 <Bar value={BENCHMARK.mrr_with} highlight />
@@ -187,7 +188,7 @@ export default function BenchmarkPage() {
         </Reveal>
 
         {/* What the metrics mean */}
-        <h2 className="mt-10 font-display text-xl font-semibold text-slate-900 dark:text-slate-100">What the numbers mean</h2>
+        <h2 className="mt-10 font-display text-xl font-semibold text-foreground ">What the numbers mean</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           {METRICS.map(({ icon: Icon, name, plain, detail }, i) => (
             <Reveal key={name} delay={i * 90}>
@@ -195,24 +196,24 @@ export default function BenchmarkPage() {
               <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl bg-[var(--btn)] text-[var(--on-btn)] shadow-md shadow-black/15 ring-1 ring-white/20 transition-transform duration-300 group-hover:scale-110">
                 <Icon size={20} />
               </div>
-              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">{name}</h3>
+              <h3 className="font-display text-sm font-semibold text-foreground ">{name}</h3>
               <p className="mt-1 text-sm font-medium text-[var(--primary)] dark:text-[var(--primary)]">{plain}</p>
-              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">{detail}</p>
+              <p className="mt-1.5 text-sm text-(--primary-3) ">{detail}</p>
             </Card>
             </Reveal>
           ))}
         </div>
 
         {/* Full results table */}
-        <h2 className="mt-10 font-display text-xl font-semibold text-slate-900 dark:text-slate-100">Full results</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        <h2 className="mt-10 font-display text-xl font-semibold text-foreground ">Full results</h2>
+        <p className="mt-1 text-sm text-(--primary-3) ">
           Every combination of chunk size and reranker, higher is better for all three.
         </p>
         <Reveal>
         <Card className="mt-4 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-400 dark:border-slate-700">
+              <tr className="border-b border-(--hairline) text-left text-xs uppercase tracking-wide text-(--primary-3) ">
                 <th className="px-4 py-3 font-medium">Configuration</th>
                 <th className="px-4 py-3 font-medium">Hit-rate@3</th>
                 <th className="px-4 py-3 font-medium">Recall@3</th>
@@ -221,13 +222,13 @@ export default function BenchmarkPage() {
             </thead>
             <tbody>
               {BENCHMARK.runs.map((r, i) => (
-                <tr key={i} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
-                  <td className="px-4 py-3 text-slate-700 dark:text-slate-200">
+                <tr key={i} className="border-b border-(--hairline) last:border-0 ">
+                  <td className="px-4 py-3 text-(--primary-2) ">
                     {r.chunk}-word chunks, {r.reranker ? "with" : "without"} reranker
                   </td>
-                  <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{r.hit.toFixed(3)}</td>
-                  <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{r.recall.toFixed(3)}</td>
-                  <td className={`px-4 py-3 tabular-nums ${r.reranker ? "font-semibold text-[var(--primary)] dark:text-[var(--primary)]" : "text-slate-600 dark:text-slate-300"}`}>
+                  <td className="px-4 py-3 tabular-nums text-(--primary-2) ">{r.hit.toFixed(3)}</td>
+                  <td className="px-4 py-3 tabular-nums text-(--primary-2) ">{r.recall.toFixed(3)}</td>
+                  <td className={`px-4 py-3 tabular-nums ${r.reranker ? "font-semibold text-[var(--primary)] dark:text-[var(--primary)]" : "text-(--primary-2) "}`}>
                     {r.mrr.toFixed(3)}
                   </td>
                 </tr>
@@ -239,8 +240,8 @@ export default function BenchmarkPage() {
 
         {/* Methodology / honesty */}
         <Reveal>
-        <Card className="mt-8 p-6 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          <h2 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">How this was measured</h2>
+        <Card className="mt-8 p-6 text-sm leading-relaxed text-(--primary-2) ">
+          <h2 className="mb-2 text-sm font-semibold text-foreground ">How this was measured</h2>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
               {BENCHMARK.num_questions} hand-labeled questions across {BENCHMARK.num_documents} documents, each tagged
@@ -256,15 +257,15 @@ export default function BenchmarkPage() {
               the pipeline works, not as a leaderboard. It is a static offline snapshot, not your live documents.
             </li>
           </ul>
-          <p className="mt-3 text-slate-400">
-            Reproduce with <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-slate-700 dark:text-slate-200">python -m app.eval.run_eval</code>.
+          <p className="mt-3 text-(--primary-3)">
+            Reproduce with <code className="rounded bg-(--soft) px-1.5 py-0.5 text-(--primary-2)  ">python -m app.eval.run_eval</code>.
           </p>
         </Card>
         </Reveal>
 
         {!auth.token && (
           <div className="mt-10 text-center">
-            <Link href="/register" className="inline-flex items-center gap-2 rounded-xl bg-[var(--btn)] px-6 py-3 text-sm font-semibold text-[var(--on-btn)] shadow-lg shadow-black/15 transition-all hover:-translate-y-0.5 hover:shadow-black/15 hover:brightness-105">
+            <Link href="/register" className="inline-flex items-center gap-2 rounded-md bg-[var(--btn)] px-6 py-3 text-sm font-semibold text-[var(--on-btn)] transition-transform hover:-translate-y-0.5">
               Try StudyMate <IconArrowRight size={16} />
             </Link>
           </div>

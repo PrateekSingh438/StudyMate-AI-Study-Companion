@@ -22,14 +22,14 @@ export function NavBar() {
   ];
 
   return (
-    <header className="sticky top-0 z-30 px-3 pt-3">
-      <div className="glass-strong mx-auto flex h-14 max-w-7xl items-center justify-between rounded-2xl px-2.5 sm:px-4">
+    <header className="sticky top-0 z-30 border-b border-(--hairline) bg-background">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-3 sm:px-4">
         <div className="flex items-center gap-5">
           <Link href="/dashboard" className="group flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-btn text-on-btn shadow-md shadow-black/15 ring-1 ring-white/30 transition-transform group-hover:scale-110">
-              <StudyMateMark size={19} />
+            <span className="grid h-8 w-8 place-items-center rounded-md bg-btn text-on-btn">
+              <StudyMateMark size={17} />
             </span>
-            <span className="font-serif text-[15px] font-bold tracking-tight text-foreground">
+            <span className="font-display text-[15px] font-semibold tracking-tight text-foreground">
               StudyMate
             </span>
           </Link>
@@ -44,10 +44,12 @@ export function NavBar() {
                   href={href}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3 ${
+                  // Active link: a short marker underline sitting on the nav's
+                  // bottom rule — the highlighter marks where you are.
+                  className={`flex h-14 items-center gap-1.5 px-2.5 text-sm font-medium transition-colors sm:px-3 ${
                     active
-                      ? "bg-soft text-primary ring-1 ring-inset ring-hairline"
-                      : "text-primary-3 hover:bg-primary/5 dark:hover:bg-white/10"
+                      ? "text-foreground shadow-[inset_0_-2px_0_var(--mark)]"
+                      : "text-primary-3 hover:text-foreground"
                   }`}
                 >
                   <Icon size={16} />
@@ -62,13 +64,13 @@ export function NavBar() {
             onClick={toggle}
             title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-primary-3 transition-colors hover:bg-primary/5 dark:hover:bg-white/10"
+            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-primary-3 transition-colors hover:bg-(--soft)"
           >
             {theme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
           </button>
           <Link
             href="/profile"
-            className="flex items-center gap-2 rounded-xl py-1 pl-1 pr-2.5 transition-colors hover:bg-primary/5 dark:hover:bg-white/10"
+            className="flex items-center gap-2 rounded-xl py-1 pl-1 pr-2.5 transition-colors hover:bg-(--soft)"
             title="Profile & settings"
           >
             {user?.picture ? (
@@ -79,7 +81,7 @@ export function NavBar() {
                 className="h-7 w-7 rounded-full object-cover ring-1 ring-hairline"
               />
             ) : (
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-btn text-xs font-semibold text-on-btn ring-1 ring-white/30">
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-btn text-xs font-semibold text-on-btn ring-1 ring-hairline">
                 {initials}
               </span>
             )}
@@ -97,7 +99,7 @@ export function NavBar() {
             }}
             title="Log out"
             aria-label="Log out"
-            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-primary-3 transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-primary-3 transition-colors hover:bg-(--pen)/10 hover:text-pen "
           >
             <IconLogOut size={18} />
           </button>

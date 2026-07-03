@@ -67,17 +67,17 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <Link href="/" className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--btn)] text-[var(--on-btn)] shadow-lg shadow-black/15 ring-1 ring-white/30">
             <StudyMateMark size={24} />
           </Link>
-          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
+          <h1 className="font-display text-2xl font-bold text-foreground ">
             {isLogin ? "Welcome back" : "Create your account"}
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-(--primary-3) ">
             {isLogin ? "Sign in to your StudyMate workspace" : "Start building your study knowledge bases"}
           </p>
         </div>
 
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="auth-email" className="text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
+            <label htmlFor="auth-email" className="text-sm font-medium text-(--primary-2) ">Email</label>
             <Input
               id="auth-email"
               type="email"
@@ -89,7 +89,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="auth-password" className="text-sm font-medium text-slate-700 dark:text-slate-300">Password</label>
+            <label htmlFor="auth-password" className="text-sm font-medium text-(--primary-2) ">Password</label>
             <Input
               id="auth-password"
               type="password"
@@ -103,7 +103,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </div>
 
           {error && (
-            <p aria-live="polite" className="msg-in rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-600 ring-1 ring-inset ring-red-500/20 dark:text-red-300">{error}</p>
+            <p aria-live="polite" className="msg-in rounded-xl bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>
           )}
 
           <Button type="submit" disabled={busy} className="mt-1 w-full">
@@ -111,15 +111,15 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </Button>
         </form>
 
-        <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
-          <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+        <div className="my-4 flex items-center gap-3 text-xs text-(--primary-3)">
+          <span className="h-px flex-1 bg-(--soft) " />
           or
-          <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+          <span className="h-px flex-1 bg-(--soft) " />
         </div>
 
         <a
           href={googleLoginUrl()}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300/70 bg-white/70 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-sm transition-colors hover:bg-white dark:border-slate-600/70 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-(--hairline) bg-white/70 px-4 py-2.5 text-sm font-medium text-(--primary-2) backdrop-blur-sm transition-colors hover:bg-white    "
         >
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
             <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.71-1.57 2.68-3.89 2.68-6.62z" />
@@ -130,7 +130,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           Continue with Google
         </a>
 
-        <p className="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-6 text-center text-sm text-(--primary-3) ">
           {isLogin ? "New to StudyMate? " : "Already have an account? "}
           <Link href={isLogin ? "/register" : "/login"} className="font-medium text-[var(--primary)] hover:underline">
             {isLogin ? "Create an account" : "Sign in"}
