@@ -267,8 +267,8 @@ function Hero() {
           >
             <span className="font-semibold text-[var(--lp-fg)]">98% hit@3</span>
             <span className="hidden h-3 w-px bg-[var(--lp-hair)] sm:inline-block" />
-            <span className="font-semibold text-[var(--lp-fg)]">0.92 MRR</span>
-            <span className="hidden sm:inline">· on a held-out test set</span>
+            <span className="font-semibold text-[var(--lp-fg)]">0.96 MRR</span>
+            <span className="hidden sm:inline">· on an 86-question held-out set</span>
             <span aria-hidden className="transition-transform group-hover:translate-x-0.5">›</span>
           </Link>
         </motion.div>
@@ -336,8 +336,8 @@ function Pipeline() {
   const steps = [
     { icon: <IconUpload size={22} />, t: "Upload", d: "Notes & past papers" },
     { icon: <IconCamera size={22} />, t: "OCR", d: "Read scanned pages" },
-    { icon: <IconFile size={22} />, t: "Chunk", d: "Split into passages" },
-    { icon: <IconSparkles size={22} />, t: "Embed", d: "Index for search" },
+    { icon: <IconFile size={22} />, t: "Chunk", d: "Whole-sentence passages" },
+    { icon: <IconSparkles size={22} />, t: "Search", d: "Meaning + keywords, fused" },
     { icon: <IconTarget size={22} />, t: "Rerank", d: "Surface the best sources" },
     { icon: <IconShieldCheck size={22} />, t: "Answer", d: "Cited & self-checked" },
   ];
@@ -630,7 +630,8 @@ function BentoGrid() {
               Cited answers from your own notes.
             </h3>
             <p className="mt-3 max-w-md text-[16px] leading-relaxed text-white/75">
-              Ask in plain English. Every claim links back to the exact page — and if it isn&apos;t in your material, StudyMate says so.
+              Ask in plain English. Every claim links back to the exact page — and when a search
+              comes up empty, StudyMate rephrases and retries before honestly saying &quot;not found&quot;.
             </p>
             <span className="mt-5 inline-flex items-center gap-1.5 text-[15px] font-medium text-white">
               Start free <span aria-hidden className="transition-transform group-hover:translate-x-1">›</span>
@@ -654,9 +655,9 @@ function BentoGrid() {
               <CountUp value={98} />%<span className="ml-1.5 align-middle text-[15px] font-medium text-[var(--lp-muted)]">hit@3</span>
             </span>
             <span className="text-[clamp(2rem,5vw,3rem)] font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">
-              0.92<span className="ml-1.5 align-middle text-[15px] font-medium text-[var(--lp-muted)]">MRR</span>
+              0.96<span className="ml-1.5 align-middle text-[15px] font-medium text-[var(--lp-muted)]">MRR</span>
             </span>
-            <span className="text-[15px] text-[var(--lp-muted)]">measured on a held-out test set</span>
+            <span className="text-[15px] text-[var(--lp-muted)]">measured on an 86-question held-out set</span>
           </div>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--lp-hair)] bg-[var(--lp-soft)] px-4 py-2 text-[14px] font-medium text-[var(--lp-fg)] transition-colors group-hover:bg-[var(--lp-bubble)] group-hover:text-[var(--lp-bubble-fg)]">
             See the benchmark <span aria-hidden className="transition-transform group-hover:translate-x-1">›</span>

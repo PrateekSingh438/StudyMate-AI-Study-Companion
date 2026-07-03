@@ -36,7 +36,7 @@ function CodeBlock({ children }: { children: ReactNode }) {
         onClick={copy}
         title="Copy code"
         aria-label="Copy code"
-        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-md bg-slate-700/80 text-slate-200 opacity-0 transition-opacity hover:bg-slate-600 group-hover/code:opacity-100"
+        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-md bg-white/10 text-white/80 opacity-0 transition-opacity hover:bg-white/20 group-hover/code:opacity-100"
       >
         <IconCopy size={14} />
       </button>
@@ -71,7 +71,7 @@ export function MarkdownMessage({
                 return (
                   <button
                     onClick={() => onCitation(cit)}
-                    className="mx-0.5 inline-flex items-center rounded bg-[var(--soft)] px-1.5 py-0.5 align-baseline text-xs font-semibold text-[var(--primary)] no-underline hover:bg-[var(--soft)] dark:bg-[var(--soft)] dark:text-[var(--primary)] dark:hover:bg-[var(--soft)]"
+                    className="cite-chip"
                   >
                     {children}
                   </button>

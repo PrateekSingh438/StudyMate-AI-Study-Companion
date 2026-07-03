@@ -4,62 +4,84 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ──────────────────────────────────────────────────────────────────────────
-   Design tokens — "Aurora" : a vivid, motion-rich, glassmorphic system.
-   Electric blue → cyan → violet, frosted glass surfaces floating over a slowly
-   morphing aurora mesh. Dark overrides follow.
+   Design tokens — "The Marker & The Pen".
+   The backend paints cited evidence on the user's own PDF pages in highlighter
+   yellow (PyMuPDF add_highlight_annot). That color IS the trust language:
+     · the marker (--mark)  = evidence. Only ever a field BEHIND ink, never ink.
+     · the red pen (--pen)  = doubt. Examiner's margin pen; used rarely.
+     · no color at all      = honesty ("not found" earns no decoration).
+   Ground is a cool exam-hall white / desk-lamp graphite — deliberately the
+   opposite temperature of the warm-cream academic cliché.
    ────────────────────────────────────────────────────────────────────────── */
 :root {
-  --background: #fbfbfd;
-  --foreground: #1d1d1f;
+  --background: #f2f3f0; /* cool exam-hall white */
+  --foreground: #1b1d1a; /* graphite ink */
 
-  --muted-foreground: #5c5c61;
+  --muted-foreground: #606659;
 
-  --surface: #ffffff;
-  --glass: rgba(255, 255, 255, 0.72);
-  --glass-strong: rgba(255, 255, 255, 0.86);
-  --glass-border: rgba(0, 0, 0, 0.08);
-  --hairline: rgba(0, 0, 0, 0.1);
+  --surface: #ffffff; /* the sheet answers are read on */
+  --glass: #ffffff; /* legacy name — surfaces are flat now */
+  --glass-strong: #ffffff;
+  --glass-border: rgba(27, 29, 26, 0.12);
+  --hairline: rgba(27, 29, 26, 0.12);
 
-  /* Monochrome "ink" spectrum — black/white, Apple-style. */
-  --primary: #1d1d1f;
-  --primary-2: #424245;
-  --primary-3: #6e6e73;
+  /* Ink steps for secondary text */
+  --primary: #1b1d1a;
+  --primary-2: #43483f;
+  --primary-3: #7c8274;
 
-  /* Primary action surface + its text, and a neutral soft fill. */
-  --btn: #1d1d1f;
-  --on-btn: #ffffff;
-  --soft: rgba(0, 0, 0, 0.05);
+  --btn: #1b1d1a;
+  --on-btn: #f7f8f5;
+  --soft: rgba(27, 29, 26, 0.05);
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -14px rgba(0, 0, 0, 0.18);
-  --shadow-md: 0 18px 48px -18px rgba(0, 0, 0, 0.22), 0 4px 12px -4px rgba(15, 23, 42, 0.1);
-  --glow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 10px 30px -8px rgba(0, 0, 0, 0.16);
-  --glow-strong: 0 0 30px -2px rgba(0, 0, 0, 0.2), 0 0 60px -10px rgba(0, 0, 0, 0.12);
+  /* The marker: PyMuPDF highlight yellow. Never used as text color. */
+  --mark: #f9e04a;
+  --mark-ink: #1b1d1a; /* ink drawn over a marker swipe, both themes */
+  /* The examiner's red pen: unverified claims, failures, destructive actions. */
+  --pen: #c0392b;
+
+  /* Legacy trust names, kept so untouched components stay in the family:
+     verified text renders as marker-dark ochre, warnings as the pen. */
+  --accent-verified: #6c5f00;
+  --accent-warning: #c0392b;
+
+  --shadow-sm: 0 1px 2px rgba(27, 29, 26, 0.05);
+  --shadow-md: 0 14px 34px -16px rgba(27, 29, 26, 0.25);
+  --glow: 0 0 0 1px var(--hairline);
+  --glow-strong: 0 0 0 1px var(--hairline), var(--shadow-md);
 }
 
 .dark {
-  --background: #000000;
-  --foreground: #f5f5f7;
+  --background: #161815; /* desk-lamp graphite */
+  --foreground: #ebede8;
 
-  --muted-foreground: #86868b;
+  --muted-foreground: #9ba194;
 
-  --surface: #1d1d1f;
-  --glass: rgba(29, 29, 31, 0.6);
-  --glass-strong: rgba(29, 29, 31, 0.82);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --hairline: rgba(255, 255, 255, 0.1);
+  --surface: #1e211d;
+  --glass: #1e211d;
+  --glass-strong: #1e211d;
+  --glass-border: rgba(235, 237, 232, 0.1);
+  --hairline: rgba(235, 237, 232, 0.1);
 
-  --primary: #f5f5f7;
-  --primary-2: #d2d2d7;
-  --primary-3: #86868b;
+  --primary: #ebede8;
+  --primary-2: #c6cbbf;
+  --primary-3: #878d80;
 
-  --btn: #f5f5f7;
-  --on-btn: #000000;
-  --soft: rgba(255, 255, 255, 0.08);
+  --btn: #ebede8;
+  --on-btn: #161815;
+  --soft: rgba(235, 237, 232, 0.06);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 14px 40px -18px rgba(0, 0, 0, 0.7);
-  --shadow-md: 0 26px 60px -22px rgba(0, 0, 0, 0.75), 0 0 30px -12px rgba(0, 0, 0, 0.5);
-  --glow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 36px -8px rgba(0, 0, 0, 0.6);
-  --glow-strong: 0 0 36px -2px rgba(255, 255, 255, 0.14), 0 0 70px -12px rgba(0, 0, 0, 0.5);
+  --mark: #f2d93b;
+  --mark-ink: #161815;
+  --pen: #f0796c;
+
+  --accent-verified: #f2d93b;
+  --accent-warning: #f0796c;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 18px 44px -18px rgba(0, 0, 0, 0.6);
+  --glow: 0 0 0 1px var(--hairline);
+  --glow-strong: 0 0 0 1px var(--hairline), var(--shadow-md);
 }
 
 @theme inline {
@@ -67,52 +89,62 @@
   --color-foreground: var(--foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-sora);
+  --color-surface: var(--surface);
+  --color-mark: var(--mark);
+  --color-mark-ink: var(--mark-ink);
+  --color-pen: var(--pen);
+  --color-accent-verified: var(--accent-verified);
+  --color-accent-warning: var(--accent-warning);
+  --font-sans: var(--font-schibsted);
+  --font-mono: var(--font-plex-mono);
+  --font-display: var(--font-schibsted);
+  --font-serif: var(--font-stix);
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
-   Apple-style landing palette (used by app/page.tsx). Monochrome; flips with the
-   app's .dark theme so the landing supports both light and dark mode.
+   Landing page tokens. Same system, flips with .dark.
    ────────────────────────────────────────────────────────────────────────── */
 .lp {
-  --lp-bg: #fbfbfd;
-  --lp-bg-alt: #f2f2f4;
+  --lp-bg: #f2f3f0;
+  --lp-bg-alt: #eaece7;
   --lp-card: #ffffff;
-  --lp-card-2: #f4f4f6;
-  --lp-fg: #1d1d1f;
-  --lp-muted: #5c5c61;
-  --lp-eyebrow: #6e6e73;
-  --lp-hair: rgba(0, 0, 0, 0.1);
-  --lp-soft: rgba(0, 0, 0, 0.05);
-  --lp-bubble: #1d1d1f;
-  --lp-bubble-fg: #ffffff;
-  --lp-btn: #1d1d1f;
-  --lp-btn-fg: #ffffff;
-  --lp-glow: rgba(0, 0, 0, 0.06);
-  --lp-glow-solid: #1d1d1f;
-  --lp-scan: rgba(0, 0, 0, 0.22);
-  --lp-nav: rgba(251, 251, 253, 0.72);
+  --lp-card-2: #f7f8f5;
+  --lp-fg: #1b1d1a;
+  --lp-muted: #606659;
+  --lp-eyebrow: #7c8274;
+  --lp-hair: rgba(27, 29, 26, 0.12);
+  --lp-soft: rgba(27, 29, 26, 0.05);
+  --lp-bubble: #1b1d1a;
+  --lp-bubble-fg: #f2f3f0;
+  --lp-btn: #1b1d1a;
+  --lp-btn-fg: #f2f3f0;
+  --lp-glow: rgba(249, 224, 74, 0.2);
+  --lp-glow-solid: #f9e04a;
+  --lp-scan: rgba(27, 29, 26, 0.16);
+  --lp-nav: rgba(242, 243, 240, 0.85);
+  --lp-verified: #6c5f00;
+  --lp-warning: #c0392b;
 }
 .dark .lp {
-  --lp-bg: #000000;
-  --lp-bg-alt: #0a0a0c;
-  --lp-card: #1d1d1f;
-  --lp-card-2: #0a0a0c;
-  --lp-fg: #f5f5f7;
-  --lp-muted: #86868b;
-  --lp-eyebrow: #a1a1a6;
-  --lp-hair: rgba(255, 255, 255, 0.1);
-  --lp-soft: rgba(255, 255, 255, 0.04);
-  --lp-bubble: #f5f5f7;
-  --lp-bubble-fg: #000000;
-  --lp-btn: #f5f5f7;
-  --lp-btn-fg: #000000;
-  --lp-glow: rgba(255, 255, 255, 0.1);
-  --lp-glow-solid: #ffffff;
-  --lp-scan: rgba(255, 255, 255, 0.33);
-  --lp-nav: rgba(0, 0, 0, 0.6);
+  --lp-bg: #161815;
+  --lp-bg-alt: #121411;
+  --lp-card: #1e211d;
+  --lp-card-2: #181b17;
+  --lp-fg: #ebede8;
+  --lp-muted: #9ba194;
+  --lp-eyebrow: #b4baac;
+  --lp-hair: rgba(235, 237, 232, 0.1);
+  --lp-soft: rgba(235, 237, 232, 0.05);
+  --lp-bubble: #ebede8;
+  --lp-bubble-fg: #161815;
+  --lp-btn: #ebede8;
+  --lp-btn-fg: #161815;
+  --lp-glow: rgba(242, 217, 59, 0.12);
+  --lp-glow-solid: #f2d93b;
+  --lp-scan: rgba(235, 237, 232, 0.18);
+  --lp-nav: rgba(22, 24, 21, 0.85);
+  --lp-verified: #f2d93b;
+  --lp-warning: #f0796c;
 }
 
 html {
@@ -131,156 +163,134 @@ body {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, Arial, sans-serif;
+  font-family: var(--font-schibsted), ui-sans-serif, system-ui, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* ──────────────────────────────────────────────────────────────────────────
-   Aurora mesh — fixed, slowly morphing blobs (blue · cyan · violet · indigo).
-   Rendered once in the root layout. Motion disabled for reduced-motion.
-   ────────────────────────────────────────────────────────────────────────── */
+/* The aurora is retired; the mount point in layout may linger in old builds. */
 .aurora {
-  position: fixed;
-  inset: -20%;
-  z-index: -10;
-  overflow: hidden;
-  pointer-events: none;
-}
-.aurora > span {
-  position: absolute;
-  display: block;
-  border-radius: 9999px;
-  filter: blur(80px);
-  will-change: transform;
-  opacity: 0.85;
-}
-.aurora .b1 {
-  width: 46rem;
-  height: 46rem;
-  top: -8rem;
-  left: -6rem;
-  background: radial-gradient(circle at center, rgba(120, 120, 128, 0.16), transparent 66%);
-  animation: drift1 22s ease-in-out infinite alternate;
-}
-.aurora .b2 {
-  width: 40rem;
-  height: 40rem;
-  top: -4rem;
-  right: -8rem;
-  background: radial-gradient(circle at center, rgba(142, 142, 147, 0.14), transparent 66%);
-  animation: drift2 27s ease-in-out infinite alternate;
-}
-.aurora .b3 {
-  width: 42rem;
-  height: 42rem;
-  bottom: -12rem;
-  left: 28%;
-  background: radial-gradient(circle at center, rgba(99, 99, 102, 0.16), transparent 66%);
-  animation: drift3 31s ease-in-out infinite alternate;
-}
-.aurora .b4 {
-  width: 32rem;
-  height: 32rem;
-  bottom: 6rem;
-  right: 14%;
-  background: radial-gradient(circle at center, rgba(142, 142, 147, 0.12), transparent 68%);
-  animation: drift1 35s ease-in-out infinite alternate-reverse;
-}
-.dark .aurora > span {
-  opacity: 0.6;
-}
-@keyframes drift1 {
-  to {
-    transform: translate(8rem, 5rem) scale(1.18) rotate(8deg);
-  }
-}
-@keyframes drift2 {
-  to {
-    transform: translate(-7rem, 6rem) scale(1.12) rotate(-6deg);
-  }
-}
-@keyframes drift3 {
-  to {
-    transform: translate(-5rem, -7rem) scale(1.22) rotate(5deg);
-  }
+  display: none;
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
-   Glass surfaces & helpers.
+   Surfaces. Flat planes + hairline rules — the glass names are kept so every
+   component that says `glass` gets the new flat sheet without edits.
    ────────────────────────────────────────────────────────────────────────── */
-.glass {
-  background: var(--glass);
-  backdrop-filter: blur(16px) saturate(170%);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-sm);
-}
+.glass,
 .glass-strong {
-  background: var(--glass-strong);
-  backdrop-filter: blur(22px) saturate(190%);
-  -webkit-backdrop-filter: blur(22px) saturate(190%);
-  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  border: 1px solid var(--hairline);
   box-shadow: var(--shadow-sm);
 }
 
-/* Interactive card: rises, lifts and gains a colored glow on hover. */
+/* Interactive card: a quiet lift — ink border, small rise, no glow. */
 .lift {
-  transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 .lift:hover {
-  transform: translateY(-5px) scale(1.012);
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--foreground) 35%, transparent);
   box-shadow: var(--shadow-md);
-  border-color: rgba(120, 120, 128, 0.45);
 }
 
-/* Animated brand gradient text. */
+/* Legacy "gradient text" callsites now render as a marker swipe under ink —
+   every formerly-gradient word becomes a highlighted word. */
 .text-gradient {
-  background-image: linear-gradient(110deg, var(--foreground), var(--primary-3) 50%, var(--foreground));
-  background-size: 250% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: textshine 7s linear infinite;
-}
-@keyframes textshine {
-  to {
-    background-position: 250% center;
-  }
+  color: var(--foreground);
+  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 72% / 100% 34%;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
-/* Glows. */
 .glow {
   box-shadow: var(--glow);
 }
 .animate-glow {
-  animation: pulseglow 3.2s ease-in-out infinite;
+  box-shadow: var(--glow);
 }
-@keyframes pulseglow {
-  0%,
-  100% {
-    box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.3);
+
+/* Sheen is retired: buttons don't glint in this system. */
+.sheen::after {
+  content: none;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   The marker — the signature. A swipe of highlighter draws itself left-to-
+   right behind ink text. Used by citation chips, the verified badge, and the
+   cold-start progress. Transform-only; skew gives it a hand-pulled edge.
+   ────────────────────────────────────────────────────────────────────────── */
+@keyframes mark-swipe {
+  from {
+    transform: scaleX(0) skewX(-10deg);
   }
-  50% {
-    box-shadow: 0 12px 40px -6px rgba(0, 0, 0, 0.4), 0 0 28px -6px rgba(120, 120, 128, 0.4);
+  to {
+    transform: scaleX(1) skewX(-10deg);
   }
 }
 
-/* Moving sheen for gradient buttons. */
-.sheen {
+/* Inline citation chip: a miniature highlight over a mono [S1] tag. */
+.cite-chip {
   position: relative;
-  overflow: hidden;
+  display: inline-block;
+  isolation: isolate;
+  margin: 0 0.14em;
+  padding: 0.06em 0.42em;
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 0.74em;
+  font-weight: 600;
+  color: var(--mark-ink);
+  cursor: pointer;
+  vertical-align: baseline;
+  white-space: nowrap;
 }
-.sheen::after {
+.cite-chip::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.4) 50%, transparent 65%);
-  transform: translateX(-160%);
-  transition: transform 0.7s ease;
-  pointer-events: none;
+  z-index: -1;
+  border-radius: 0.3em;
+  background: var(--mark);
+  transform-origin: left center;
+  animation: mark-swipe 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.sheen:hover::after {
-  transform: translateX(160%);
+.cite-chip:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Trust badge / any label revealed by a marker pass. */
+.mark-swipe {
+  position: relative;
+  isolation: isolate;
+  color: var(--mark-ink);
+}
+.mark-swipe::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 0.3em;
+  background: var(--mark);
+  transform-origin: left center;
+  animation: mark-swipe 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* A pen note: the examiner's margin voice for unverified claims. */
+.pen-note {
+  border-left: 2px solid var(--pen);
+  color: var(--pen);
+  background: color-mix(in srgb, var(--pen) 8%, transparent);
+}
+
+/* Ruled transcript: answers hang off a margin rule like exam-paper entries.
+   The rule runs marker-yellow while the answer is still streaming. */
+.rule-entry {
+  border-left: 2px solid var(--hairline);
+  transition: border-color 0.5s ease;
+}
+.rule-entry.streaming {
+  border-left-color: var(--mark);
 }
 
 /* Entrance + scroll reveal. */
@@ -308,7 +318,7 @@ body {
   transform: none;
 }
 
-/* Gentle float for hero decorations. */
+/* Gentle float for decorations (kept for landing). */
 @keyframes floaty {
   0%,
   100% {
@@ -326,21 +336,21 @@ body {
   html {
     scroll-behavior: auto;
   }
-  .aurora > span,
   .animate-rise,
   .animate-float,
-  .animate-glow,
-  .text-gradient,
   .msg-in,
   .pop-in,
   .drawer-in,
   .fade-in,
+  .cite-chip::before,
+  .mark-swipe::before,
   .skeleton::after {
     animation: none !important;
   }
   .lift,
   .reveal,
-  .sheen::after {
+  .rule-entry,
+  .drawer-slide {
     transition: none !important;
   }
   .lift:hover {
@@ -353,16 +363,14 @@ body {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
-   Micro-interactions: message/menu/drawer/toast entrances + skeleton shimmer.
-   All ease-out, 150-350ms, transform/opacity only (GPU-friendly, no layout
-   properties), consistent cubic-bezier(0.2,0.7,0.2,1) easing, and disabled
-   under prefers-reduced-motion below. No colors, sizes or layout change.
+   Micro-interactions. All 150–380ms, transform/opacity only, one easing
+   family. Chat entrances stay nearly invisible — the drama lives in the
+   marker and the drawer.
    ────────────────────────────────────────────────────────────────────────── */
-/* Chat message / toast entrance — quick fade + rise as it lands. */
 @keyframes msg-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -370,10 +378,10 @@ body {
   }
 }
 .msg-in {
-  animation: msg-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: msg-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-/* Dropdown/popover entrance — scale from its anchor, Apple-menu style. */
+/* Dropdown/popover entrance — scale from its anchor. */
 @keyframes pop-in {
   from {
     opacity: 0;
@@ -389,7 +397,7 @@ body {
   animation: pop-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-/* Slide-over drawer (mobile conversation list) + backdrop/overlay fade. */
+/* Slide-over drawer (mobile conversation list) + overlay fade. */
 @keyframes drawer-in {
   from {
     transform: translateX(-100%);
@@ -413,11 +421,16 @@ body {
   animation: fade-in 0.25s ease-out both;
 }
 
-/* Skeleton shimmer — reserves space while content loads (no layout jump). */
+/* The citation drawer's weighty slide — the proof-of-honesty transition. */
+.drawer-slide {
+  transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Skeleton shimmer — reserves space while content loads. */
 .skeleton {
   position: relative;
   overflow: hidden;
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   background: var(--soft);
 }
 .skeleton::after {
@@ -429,7 +442,7 @@ body {
   animation: shimmer 1.6s ease-in-out infinite;
 }
 .dark .skeleton::after {
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
 }
 @keyframes shimmer {
   to {
@@ -437,23 +450,22 @@ body {
   }
 }
 
-/* Hover-revealed row actions (rename/delete) are invisible on touch screens,
-   where hover doesn't exist — keep them softly visible on coarse pointers. */
+/* Hover-revealed row actions stay softly visible on touch screens. */
 @media (pointer: coarse) {
   .touch-reveal {
     opacity: 0.55 !important;
   }
 }
 
-/* Keyboard focus indicator for plain buttons/links that don't define their own
-   (the Button primitive sets outline-none and draws a ring instead). */
+/* Keyboard focus: ink outline with a marker halo — visible in both themes. */
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--primary-3);
+  outline: 2px solid var(--foreground);
   outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--mark) 55%, transparent);
 }
 
-/* Blinking cursor for the streaming assistant message. */
+/* Streaming cursor: the marker's chisel tip with an ink baseline. */
 @keyframes blink {
   0%,
   100% {
@@ -464,33 +476,42 @@ a:focus-visible {
   }
 }
 .streaming-cursor::after {
-  content: "▍";
-  margin-left: 1px;
-  color: var(--primary);
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--mark);
+  box-shadow: inset 0 -2px 0 var(--foreground);
+  border-radius: 1px;
   animation: blink 1s step-end infinite;
 }
 
 /* Thin, unobtrusive scrollbars for panels. */
 .scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 25%, transparent) transparent;
 }
 .scroll-thin::-webkit-scrollbar {
   width: 8px;
 }
 .scroll-thin::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: color-mix(in srgb, var(--foreground) 25%, transparent);
   border-radius: 9999px;
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
-   Markdown answer styling (Tailwind preflight strips defaults, so restore them
-   scoped to .md). Used by MarkdownMessage for rendered chat answers.
+   Markdown answers (.md) — the reading column. Set in STIX Two Text, which is
+   designed for scientific publishing and harmonizes with KaTeX, so formulas
+   sit in the prose instead of on top of it. All colors via tokens: dark mode
+   needs no overrides.
    ────────────────────────────────────────────────────────────────────────── */
 .md {
-  font-size: 0.875rem;
-  line-height: 1.65;
-  color: #1e293b;
+  font-family: var(--font-stix), "STIX Two Text", Georgia, serif;
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  color: var(--foreground);
 }
 .md > :first-child {
   margin-top: 0;
@@ -519,10 +540,11 @@ a:focus-visible {
 .md h2,
 .md h3,
 .md h4 {
-  font-family: var(--font-sora), var(--font-geist-sans), sans-serif;
-  font-weight: 600;
+  font-family: var(--font-schibsted), ui-sans-serif, sans-serif;
+  font-weight: 700;
   line-height: 1.3;
-  margin: 0.8rem 0 0.4rem;
+  margin: 0.9rem 0 0.45rem;
+  color: var(--foreground);
 }
 .md h1 {
   font-size: 1.15rem;
@@ -531,39 +553,39 @@ a:focus-visible {
   font-size: 1.05rem;
 }
 .md h3 {
-  font-size: 0.95rem;
+  font-size: 0.98rem;
 }
 .md strong {
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--foreground);
 }
 .md em {
   font-style: italic;
 }
+/* Links are underlined ink — no colored text; the marker never writes. */
 .md a {
-  color: #1d1d1f;
+  color: var(--foreground);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.md a:hover {
-  color: #6e6e73;
-}
 .md li::marker {
-  color: #94a3b8;
+  color: var(--primary-3);
 }
 .md code {
-  background: #eef1f6;
+  background: var(--soft);
   padding: 0.1rem 0.35rem;
   border-radius: 0.3rem;
-  font-size: 0.85em;
-  border: 1px solid #e2e8f0;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.82em;
+  border: 1px solid var(--hairline);
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  color: var(--primary-2);
 }
 .md pre {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: #14160f;
+  color: #e8eadf;
   padding: 0.85rem 1rem;
-  border-radius: 0.6rem;
-  border: 1px solid #1e293b;
+  border-radius: 0.5rem;
+  border: 1px solid var(--hairline);
   overflow-x: auto;
   margin: 0.65rem 0;
   line-height: 1.55;
@@ -573,17 +595,18 @@ a:focus-visible {
   padding: 0;
   border: 0;
   color: inherit;
-  font-size: 0.85em;
+  font-size: 0.82em;
 }
+/* Blockquotes read as quoted source material: a faint marker wash. */
 .md blockquote {
-  border-left: 3px solid #86868b;
-  background: #f2f2f4;
+  border-left: 3px solid var(--mark);
+  background: color-mix(in srgb, var(--mark) 10%, transparent);
   padding: 0.4rem 0.85rem;
-  border-radius: 0 0.4rem 0.4rem 0;
-  color: #475569;
+  border-radius: 0 0.3rem 0.3rem 0;
+  color: var(--primary-2);
   margin: 0.65rem 0;
 }
-/* Tables render in a rounded, scrollable frame with a tinted header row. */
+/* Tables render in a ruled, scrollable frame; figures belong to the mono. */
 .md table {
   display: block;
   width: max-content;
@@ -592,74 +615,28 @@ a:focus-visible {
   border-collapse: collapse;
   margin: 0.65rem 0;
   font-size: 0.85em;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.5rem;
+  border: 1px solid var(--hairline);
+  border-radius: 0.4rem;
 }
 .md thead {
-  background: #f1f5f9;
+  background: var(--soft);
 }
 .md th,
 .md td {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--hairline);
   padding: 0.4rem 0.7rem;
   text-align: left;
 }
 .md th {
+  font-family: var(--font-schibsted), ui-sans-serif, sans-serif;
   font-weight: 600;
-  color: #334155;
+  color: var(--primary-2);
 }
 .md tbody tr:nth-child(even) {
-  background: #f8fafc;
+  background: var(--soft);
 }
 .md hr {
   border: 0;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--hairline);
   margin: 0.9rem 0;
-}
-
-/* Dark-mode tweaks for rendered markdown. */
-.dark .md {
-  color: #cbd5e1;
-}
-.dark .md a {
-  color: #f5f5f7;
-}
-.dark .md a:hover {
-  color: #86868b;
-}
-.dark .md code {
-  background: #1e293b;
-  border-color: #334155;
-  color: #e2e8f0;
-}
-.dark .md pre {
-  background: #020617;
-  border-color: #1e293b;
-}
-.dark .md blockquote {
-  border-left-color: #6e6e73;
-  background: rgba(255, 255, 255, 0.06);
-  color: #94a3b8;
-}
-.dark .md table {
-  border-color: #334155;
-}
-.dark .md thead {
-  background: #1e293b;
-}
-.dark .md th {
-  color: #e2e8f0;
-}
-.dark .md th,
-.dark .md td {
-  border-color: #334155;
-}
-.dark .md tbody tr:nth-child(even) {
-  background: #0f172a66;
-}
-.dark .scroll-thin {
-  scrollbar-color: #475569 transparent;
-}
-.dark .scroll-thin::-webkit-scrollbar-thumb {
-  background: #475569;
 }

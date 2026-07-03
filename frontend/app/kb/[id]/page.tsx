@@ -57,17 +57,17 @@ export default function KBWorkspacePage() {
       <NavBar />
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-4">
         <div className="mb-3 flex items-center gap-2 text-sm">
-          <Link href="/dashboard" className="inline-flex items-center gap-1 text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-slate-200">
+          <Link href="/dashboard" className="inline-flex items-center gap-1 text-(--primary-3) transition-colors hover:text-foreground">
             <IconArrowLeft size={15} /> Dashboard
           </Link>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <h1 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+          <span className="text-(--primary-3)">/</span>
+          <h1 className="font-display font-semibold text-foreground">
             {notFound ? "Not found" : kb?.name || "…"}
           </h1>
         </div>
 
         {notFound ? (
-          <Card className="grid place-items-center py-20 text-slate-500">
+          <Card className="grid place-items-center py-20 text-muted-foreground">
             This knowledge base does not exist or is not yours.
           </Card>
         ) : (
@@ -81,7 +81,7 @@ export default function KBWorkspacePage() {
                   className={`cursor-pointer rounded-lg px-4 py-1.5 font-medium transition-all ${
                     mobileTab === t
                       ? "bg-[var(--btn)] text-[var(--on-btn)] shadow-sm shadow-black/15"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                      : "text-(--primary-2) hover:text-foreground"
                   }`}
                 >
                   {t === "docs" ? "Documents" : "Chat"}
