@@ -24,21 +24,56 @@ const EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 /* Editorial eyebrow label (uppercase, tracked) — used above every section title. */
 const EYEBROW = "text-[12px] font-semibold uppercase tracking-[0.2em] text-[var(--lp-eyebrow)]";
 
-/* Fade + rise into view on scroll (Apple's signature reveal). */
+/* Fade + rise into view on scroll. SSR-safe: the server HTML renders fully
+   visible (no opacity-0 blank while JS loads); after hydration, only sections
+   still below the fold get hidden and animate in when scrolled to. */
 function Rise({ children, y = 60, delay = 0, className = "", amount = 0.4 }: {
   children: ReactNode; y?: number; delay?: number; className?: string; amount?: number;
 }) {
   const reduce = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<"ssr" | "hidden" | "in">("ssr");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reduce) {
+      setState("in");
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    // Already on screen at hydration: leave it visible, skip the entrance.
+    if (r.top < window.innerHeight && r.bottom > 0) {
+      setState("in");
+      return;
+    }
+    setState("hidden");
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es[0]?.isIntersecting) {
+          setState("in");
+          io.disconnect();
+        }
+      },
+      { threshold: Math.min(amount, 0.35) },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [reduce, amount]);
   return (
-    <motion.div
+    <div
+      ref={ref}
       className={className}
-      initial={reduce ? false : { opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount }}
-      transition={{ duration: 0.9, ease: EASE, delay }}
+      style={
+        state === "ssr"
+          ? undefined
+          : {
+              opacity: state === "hidden" ? 0 : 1,
+              transform: state === "hidden" ? `translateY(${y}px)` : "none",
+              transition: `opacity 0.9s cubic-bezier(0.16,1,0.3,1) ${delay}s, transform 0.9s cubic-bezier(0.16,1,0.3,1) ${delay}s`,
+            }
+      }
     >
       {children}
-    </motion.div>
+    </div>
   );
 }
 
@@ -103,13 +138,13 @@ function AnswerMockup() {
         <div className="max-w-[90%] space-y-3">
           <div className="rounded-2xl rounded-bl-md border border-[var(--lp-hair)] bg-[var(--lp-soft)] px-4 py-3 text-[15px] leading-relaxed text-[var(--lp-fg)]">
             A deadlock needs four conditions to hold at once — mutual exclusion, hold-and-wait, no
-            preemption, and circular wait <span className="font-semibold">[S1]</span>. Break any one to
-            prevent it: request all resources up front to kill hold-and-wait <span className="font-semibold">[S2]</span>.
+            preemption, and circular wait <span className="mx-0.5 rounded-[0.25em] bg-[var(--mark)] px-1 font-mono text-[12px] font-semibold text-[var(--mark-ink)]">[S1]</span>. Break any one to
+            prevent it: request all resources up front to kill hold-and-wait <span className="mx-0.5 rounded-[0.25em] bg-[var(--mark)] px-1 font-mono text-[12px] font-semibold text-[var(--mark-ink)]">[S2]</span>.
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--lp-soft)] px-2.5 py-1 text-xs text-[var(--lp-muted)] ring-1 ring-inset ring-[var(--lp-hair)]">
+            <span className="inline-flex items-center gap-1.5 rounded-[0.3em] bg-[var(--mark)] px-2.5 py-1 text-xs font-medium text-[var(--mark-ink)]">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
-              Self-checked against sources
+              Verified against your sources
             </span>
             <span className="rounded-full bg-[var(--lp-soft)] px-2.5 py-1 text-xs text-[var(--lp-muted)] ring-1 ring-inset ring-[var(--lp-hair)]"><span className="font-semibold text-[var(--lp-fg)]">S1</span> os-notes.pdf · p12</span>
             <span className="rounded-full bg-[var(--lp-soft)] px-2.5 py-1 text-xs text-[var(--lp-muted)] ring-1 ring-inset ring-[var(--lp-hair)]"><span className="font-semibold text-[var(--lp-fg)]">S2</span> 2023-endsem.pdf · p3</span>
@@ -185,7 +220,7 @@ function Nav() {
   return (
     <motion.header
       className="fixed inset-x-0 top-0 z-50 border-b border-[var(--lp-hair)] bg-[var(--lp-nav)] backdrop-blur-xl backdrop-saturate-150"
-      initial={reduce ? false : { opacity: 0, y: -12 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: EASE }}
     >
@@ -242,7 +277,9 @@ function Hero() {
 
   return (
     <section ref={ref} className="relative flex min-h-screen flex-col items-center justify-center px-5 pt-20 text-center">
-      <motion.div variants={stagger} initial={reduce ? false : "hidden"} animate="show" style={reduce ? undefined : { y, opacity: fade }} className="flex flex-col items-center">
+      {/* initial={false}: the hero must be readable in the SSR HTML itself —
+          no hidden-until-hydration stagger on the most important content. */}
+      <motion.div variants={stagger} initial={false} animate="show" style={reduce ? undefined : { y, opacity: fade }} className="flex flex-col items-center">
         <motion.p variants={item} className={`mb-5 ${EYEBROW}`}>
           AI study companion
         </motion.p>
@@ -277,7 +314,7 @@ function Hero() {
       {/* Hero mockup emerging from darkness */}
       <motion.div
         className="relative mt-16 w-full max-w-3xl"
-        initial={reduce ? false : { opacity: 0, scale: 0.92, filter: "blur(14px)" }}
+        initial={false}
         animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
         transition={{ duration: 1.1, ease: EASE, delay: 0.9 }}
       >
