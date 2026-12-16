@@ -1,5 +1,7 @@
 # StudyMate — AI Study Companion
 
+[Project progress and next phase](progress.md) · [Architecture review](StudyMate-Architecture-Review.md)
+
 A full-stack **Retrieval-Augmented Generation** app for students: upload course notes and past exam papers, then ask questions and get answers grounded **only in your own material** — with citations to the exact source page, links to related past exam questions, and an honest *"not found"* instead of a hallucination.
 
 The retrieval pipeline is hand-built in plain Python (**no LangChain / LlamaIndex**): every stage — chunking, hybrid search, reranking, verification — is explicit, measurable, and ablatable.
