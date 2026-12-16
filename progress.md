@@ -27,8 +27,9 @@ Resume `feat/phase-3-graph-foundation` from verified local and remote Phase 2 ti
 - [x] Confirm Phase 2 remote base, implementation and local baseline. 50 fast tests passed and 71 cached model windows passed. Actions API returned 404.
 - [x] Fence chat admission and publication in SQL. The two new contract tests failed before implementation. 13 focused tests passed with the new ledger in `e0b430f`. API integration and concurrency checks follow.
 - [x] Add per-stage and per-turn metering, rolling SQL provider limits and one guarded transient retry. Historical reranking reproduced .988/.959 and .977/.917 offline.
-- [ ] Bound direct and graph execution and preserve SSE v1. Exercise every ceiling and replay seeded cases offline.
-- [ ] Compare frozen retrieval results, rerun all local suites, document recovery and verify remote SHA. Keep graph off by default. No Azure, live inference, checkpoints or deployment.
+- [x] Bound direct and graph execution and preserve SSE v1. Three API and tool cases failed before wiring dispatch. Seed 438 replay and synthetic cycle, scope, disconnect and revision tests passed. Local fast 69 and PostgreSQL 7 passed including 100 two-writer interleavings. Frontend lint, TypeScript, 7 tests and build passed.
+- [x] Compare frozen retrieval results. All historical and SQL file ranks matched Phase 2, including 86/86 SQL candidate hits and 84/86 hit@3.
+- [ ] Rerun final suites, document recovery and verify remote SHA. Keep graph off by default. No Azure, live inference, checkpoints or deployment.
 
 ## Phase 2 implementation checklist
 

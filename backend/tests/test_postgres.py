@@ -188,3 +188,76 @@ def test_filtered_ann_recall(pg, monkeypatch):
             served.append(len(expected.intersection(int(h["id"]) for h in hits)) / 40)
     print("Mean overlap@40, HNSW and served", np.mean(raw), np.mean(served))
     assert np.mean(served) >= 0.95
+
+
+@pytest.mark.contracts
+def test_chat_publication_interleavings(pg, monkeypatch):
+    """100 two-writer races. A lost lease or a replay must never add a second pair."""
+    from threading import Barrier
+    from app.models import ChatRun, Message, Conversation
+    from app.services import chat_runs as runs
+    from app.schemas import ChatRequest
+
+    with SessionLocal.begin() as db:
+        user = User(email="owner@example.org", hashed_password="unused")
+        course = KnowledgeBase(name="Synthetic", owner=user)
+        db.add(course)
+        db.flush()
+        uid, kb = user.id, course.id
+    # Isolate the lease race from the independently tested 20/minute quota.
+    monkeypatch.setattr(runs, "charge_in", lambda *a: None)
+
+    def race(a, b):
+        barrier = Barrier(2)
+
+        def enter(fn):
+            barrier.wait(timeout=5)
+            try:
+                return fn()
+            except HTTPException as exc:
+                assert exc.status_code == 409
+                return None
+
+        return list(pool.map(enter, (a, b)))
+
+    def publish():
+        return runs.publish(turn, "Hi", "Hello", [], [], None, "conversational", {})
+
+    with ThreadPoolExecutor(2) as pool:
+        for i in range(100):
+            body = ChatRequest(question="Hi", request_id=uuid4().hex)
+            def start():
+                return runs.admit(uid, 0, kb, body)
+
+            admissions = race(start, start)
+            assert sorted(a.status for a in admissions) == ["active", "new"]
+            turn = next(a for a in admissions if a.status == "new")
+            cid = turn.scope.conversation_id
+            if i % 4 == 0:
+                first, second = race(publish, publish)
+                assert (first is None) != (second is None)
+            elif i % 4 == 1:
+                race(publish, lambda: runs.finish(turn, "cancelled"))
+            elif i % 4 == 2:
+                with SessionLocal.begin() as db:
+                    db.get(ChatRun, turn.run_id).lease_until = runs.now() - timedelta(seconds=2)
+                fresh = ChatRequest(question="Hi", conversation_id=cid)
+                def replace():
+                    return runs.admit(uid, 0, kb, fresh)
+                stale, current = race(publish, replace)
+                assert stale is None and current.status == "new"
+                runs.finish(current, "cancelled")
+            else:
+                other = ChatRequest(question="Hi", conversation_id=cid)
+                with pytest.raises(HTTPException) as busy:
+                    runs.admit(uid, 0, kb, other)
+                assert busy.value.status_code == 409
+                publish()
+                assert runs.replay(start())[0].content == "Hello"
+            with SessionLocal() as db:
+                run = db.get(ChatRun, turn.run_id)
+                assert run.status in {"cancelled", "expired", "completed"}
+                msgs = db.query(Message).filter_by(conversation_id=cid).order_by(Message.id)
+                assert [m.role for m in msgs] == (["user", "assistant"] if run.status == "completed" else [])
+        with SessionLocal() as db:
+            assert db.query(Conversation).count() == 100

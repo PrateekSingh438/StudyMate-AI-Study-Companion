@@ -4,7 +4,7 @@ import pytest
 
 from app.rag import chunker, hybrid, retriever, store
 from app.rag.query_router import route
-from app.routers import chat
+from app.agent import nodes as chat
 
 pytestmark = [pytest.mark.fast, pytest.mark.retrieval]
 
@@ -38,8 +38,12 @@ def test_routes(monkeypatch):
     assert route("Recap our chat!") == route("Hi") == "conversational"
     monkeypatch.setattr(chat, "chat", lambda *a, **kw: "rewritten")
     prior = [SimpleNamespace(role="user", content="Define BFS")]
-    assert chat._retrieval_query("Explain hashing", prior) == "Explain hashing"
-    assert chat._retrieval_query("Explain that", prior) == "rewritten"
+    from app.agent.budgets import Budget
+    c = chat.Context(SimpleNamespace(history=prior), "Explain hashing", None, Budget(), None)
+    assert chat.choose(c)["next_node"] == "search" and c.query == "Explain hashing"
+    c = chat.Context(SimpleNamespace(history=prior), "Explain that", None, Budget(), None)
+    assert chat.choose(c)["next_node"] == "rewrite"
+    assert chat.rewrite(c)["next_node"] == "search" and c.query == "rewritten"
 
 
 def test_sparse(monkeypatch):

@@ -4,7 +4,7 @@ import pytest
 
 from app.database import SessionLocal
 from app.models import Conversation, Message
-from app.routers import chat
+from app.agent import nodes as chat
 
 pytestmark = pytest.mark.fast
 
@@ -58,10 +58,18 @@ def test_recheck(monkeypatch, second, expected):
 
     monkeypatch.setattr(chat, "self_check", verify)
     monkeypatch.setattr(chat, "revise_answer", lambda *a, **kw: "revision [S1]")
-    answer, verification = chat.checked_answer("topic", [{}], "draft [S1]", None)
+    from app.agent.budgets import Budget
+    c = chat.Context(None, "topic", None, Budget(), None, hits=[{"metadata": {"source_file": "a"}, "text": "a"}],
+                     answer="draft [S1]")
+    assert chat.verify(c)["next_node"] == "revise"
+    assert chat.revise(c)["next_node"] == "validate"
+    assert chat.validate(c)["next_node"] == "verify"
+    chat.verify(c)
+    answer, verification = c.answer, c.verification
     assert answer == "revision [S1]" and verification["revised"]
     assert verification["verdict"] == expected
-    assert chat.checked_answer("topic", [{}], "text [S9]", None)[1]["verdict"] != "pass"
+    c.answer = "text [S9]"
+    assert chat.validate(c)["next_node"] == "safe" and c.verification["verdict"] != "pass"
 
 
 def test_conversation_changed_midstream(client, owner, course, monkeypatch):
@@ -110,8 +118,7 @@ def test_evidence_reload(client, owner, course, monkeypatch):
         db.add(Chunk(doc_id=doc.id, kb_id=course, chunk_index=0, source_file=doc.filename,
                      text="Nodes", doc_type="exam", page=7))
     hits = store.get_chunks(course)
-    monkeypatch.setattr(chat, "retrieve_with_retry", lambda *a, **kw: (hits, {"final_query": "trees"}))
-    monkeypatch.setattr("app.rag.exam_linker.retrieve", lambda *a, **kw: hits)
+    monkeypatch.setattr("app.rag.retriever.retrieve", lambda *a, **kw: hits)
     monkeypatch.setattr(chat, "chat_stream", lambda *a, **kw: iter(["Nodes [S1]"]))
     monkeypatch.setattr(chat, "self_check", lambda *a: dict(verdict="pass", unsupported=[]))
     done = send(client, owner, course, question="Explain trees")

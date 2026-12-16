@@ -88,3 +88,38 @@ def test_rolling_limits(client, monkeypatch):
     with pytest.raises(HTTPException):
         reserve_provider(10, now=121)
     reserve_provider(100, now=86461)
+
+
+def test_no_midstream_retry(client, monkeypatch):
+    from app.agent.budgets import Budget
+    class Broken:
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            self.closed = True
+        def __iter__(self):
+            yield Obj(choices=[Obj(delta=Obj(content="partial"), finish_reason=None)])
+            raise TimeoutError()
+    broken = Broken()
+    monkeypatch.setattr(llm, "_client", lambda: Obj(chat=Obj(completions=Obj(create=lambda **kw: broken))))
+    b = Budget()
+    with b.stage("draft", checking=True):
+        stream = llm.chat_stream([])
+        assert next(stream) == "partial"
+        with pytest.raises(llm.ProviderError):
+            next(stream)
+    assert b.used["calls"] == 1 and b.used["generated"] == 650
+    assert broken.closed
+
+
+def test_stage_deadline_and_cancel_signal():
+    from app.agent.budgets import Budget, Exhausted
+    clock = [0]
+    b = Budget(clock=lambda: clock[0])
+    with pytest.raises(Exhausted):
+        with b.stage("search") as allowed:
+            assert allowed == 8
+            clock[0] = 8
+    b.cancelled.set()
+    with pytest.raises(Exhausted):
+        b.reserve(10, 100)
