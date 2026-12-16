@@ -17,7 +17,7 @@ cross-encoder reranker + RapidOCR). The free CPU Space (16 GB RAM) is enough to
 host it for a low-traffic demo.
 
 > **How to use this file:** the contents of the project's `backend/` folder
-> (`Dockerfile`, `requirements.txt`, `app/`) become the Space repo. Replace the
+> (`Dockerfile`, `requirements*.txt`, `alembic.ini`, `migrations/`, `app/`) become the Space repo. Replace the
 > Space's auto-generated `README.md` with THIS file (keep the YAML front matter —
 > `sdk: docker` and `app_port: 8000` are what make it work).
 
@@ -26,7 +26,8 @@ host it for a low-traffic demo.
 | Name | Example | Notes |
 |---|---|---|
 | `DATABASE_URL` | `postgresql://user:pass@ep-xxx.neon.tech/db?sslmode=require` | Neon Postgres |
-| `SECRET_KEY` | long random string | JWT signing |
+| `SECRET_KEY` | 32 random bytes as hex | JWT signing |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | Maximum 60 |
 | `GROQ_API_KEY` | `gsk_...` | LLM (free tier) |
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | |
 | `FRONTEND_URL` | `https://your-app.vercel.app` | post-login redirect |
