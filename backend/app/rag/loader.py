@@ -12,6 +12,7 @@ cost.
 """
 import os
 from pypdf import PdfReader
+from PIL import Image
 from ..config import settings
 
 # A page with fewer than this many characters of extracted text is treated as
@@ -39,15 +40,12 @@ def _ocr_decoded(img) -> str:
 def _ocr_image_file(path: str) -> str:
     """OCR a raw image file (jpg/png/...). Reads bytes then decodes so non-ASCII
     paths work; returns "" if the file isn't a decodable image."""
-    import cv2
     import numpy as np
 
-    with open(path, "rb") as f:
-        data = f.read()
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    if img is None:
-        return ""
-    return _ocr_decoded(img)
+    with Image.open(path) as image:
+        if image.width * image.height > settings.max_pixels or image.format not in ("JPEG", "PNG", "WEBP"):
+            raise ValueError("Unsupported image")
+        return _ocr_decoded(np.asarray(image.convert("RGB"))[:, :, ::-1].copy())
 
 
 def _ocr_pages(path: str, page_numbers):
@@ -60,7 +58,9 @@ def _ocr_pages(path: str, page_numbers):
     doc = fitz.open(path)
     try:
         for pno in page_numbers:
-            pix = doc[pno - 1].get_pixmap(dpi=200)  # higher dpi -> better OCR
+            page = doc[pno - 1]
+            check_pixels(page.rect, 200)
+            pix = page.get_pixmap(dpi=200)  # higher dpi -> better OCR
             img = cv2.imdecode(np.frombuffer(pix.tobytes("png"), np.uint8), cv2.IMREAD_COLOR)
             out[pno] = _ocr_decoded(img)
     finally:
@@ -68,18 +68,31 @@ def _ocr_pages(path: str, page_numbers):
     return out
 
 
+def check_pixels(rect, dpi):
+    if (rect.width * dpi / 72 + 1) * (rect.height * dpi / 72 + 1) > settings.max_pixels:
+        raise ValueError("Page too large")
+
+
 def extract_pages(path: str):
     # Raw image upload (e.g. a photo of notes) -> OCR directly as a single page.
     if os.path.splitext(path)[1].lower() in _IMAGE_EXTS:
-        return [{"page": 1, "text": _ocr_image_file(path)}]
+        return [{"page": 1, "text": _ocr_image_file(path)}], 0
 
     reader = PdfReader(path)
-    pages = [{"page": i + 1, "text": (pg.extract_text() or "")}
-             for i, pg in enumerate(reader.pages)]
+    if len(reader.pages) > settings.max_pages or reader.is_encrypted:
+        raise ValueError("Unsupported PDF")
+    pages, total = [], 0
+    for i, pg in enumerate(reader.pages):
+        text = pg.extract_text() or ""
+        total += len(text)
+        if total > settings.max_text_chars:
+            raise ValueError("Text limit exceeded")
+        pages.append({"page": i + 1, "text": text})
 
     # Pages with no real text layer -> OCR fallback (scanned documents). OCR is
     # expensive, so bound how many pages we render+recognize per document.
     needs_ocr = [p["page"] for p in pages if len(p["text"].strip()) < _MIN_CHARS]
+    skipped = max(0, len(needs_ocr) - settings.max_ocr_pages)
     needs_ocr = needs_ocr[:settings.max_ocr_pages]
     if needs_ocr:
         ocr_text = _ocr_pages(path, needs_ocr)
@@ -87,4 +100,4 @@ def extract_pages(path: str):
             recovered = ocr_text.get(p["page"], "")
             if recovered.strip():
                 p["text"] = recovered
-    return pages
+    return pages, skipped

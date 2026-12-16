@@ -1,43 +1,80 @@
-"""Run after a file is saved. Chunk + embed + store, then update DB status.
-Called as a FastAPI BackgroundTask so the upload request returns immediately.
-On failure the document keeps a human-readable `error` so the UI can say WHY
-instead of just showing a "failed" badge."""
+"""The document is its own durable job. Only the current lease may publish."""
 import logging
-from ..rag.loader import extract_pages
-from ..rag.chunker import chunk_document
-from ..rag.store import add_chunks
+from datetime import datetime, timedelta
+from pathlib import Path
+from threading import BoundedSemaphore
+from uuid import uuid4
+
+from sqlalchemy import or_, update
+
+from ..config import settings
 from ..database import SessionLocal
-from ..models import Document
+from ..models import Chunk, Document
+from ..rag.chunker import chunk_document
+from ..rag.store import build_chunks
+from .decode import decode
+from .purge import drain_cleanup, original
 
 logger = logging.getLogger(__name__)
+_slots = BoundedSemaphore(2)
+DEMO = b"STUDYMATE-DEMO:"
 
 
-def _mark_failed(db, doc_id: int, reason: str):
-    doc = db.get(Document, doc_id)
-    if doc:
-        doc.num_chunks, doc.status = 0, "failed"
-        doc.error = reason[:300]
-        db.commit()
+def available(now):
+    return or_(Document.lease_until.is_(None), Document.lease_until <= now)
 
 
-def ingest_document(doc_id: int, path: str, kb_id: int, source_file: str, doc_type: str):
-    db = SessionLocal()
-    try:
-        pages = extract_pages(path)
-        chunks = chunk_document(pages, source_file, doc_type)
-        if not chunks:
-            # No extractable text (e.g. a scanned/image-only or empty PDF). Mark
-            # failed cleanly rather than attempting an empty vector insert.
-            _mark_failed(db, doc_id,
-                         "No readable text found — the pages may be blank or the "
-                         "scan too low-quality for OCR.")
+def ingest_document(doc_id, generation):
+    with _slots:
+        _run(doc_id, generation)
+
+
+def _run(doc_id, generation):
+    now, claim = datetime.utcnow(), uuid4().hex
+    job = update(Document).where(Document.id == doc_id, Document.status == "processing",
+                                 Document.generation == generation)
+    with SessionLocal.begin() as db:
+        result = db.execute(job.where(available(now)).values(
+            claim=claim, lease_until=now + timedelta(minutes=15), attempts=Document.attempts + 1))
+        if result.rowcount != 1:
             return
-        add_chunks(kb_id, doc_id, chunks)
         doc = db.get(Document, doc_id)
-        doc.num_chunks, doc.status, doc.error = len(chunks), "ready", None
-        db.commit()
-    except Exception as e:
-        logger.exception("Ingestion failed for document %s (%s)", doc_id, source_file)
-        _mark_failed(db, doc_id, f"Processing error: {e}")
-    finally:
-        db.close()
+        kb_id, name, kind, attempts = doc.kb_id, doc.filename, doc.doc_type, doc.attempts
+        data = original(db, doc)
+
+    owned = job.where(Document.claim == claim)
+    reason = "Processing failed. Check the file and try again."
+    try:
+        if attempts > 3 or not data or len(data) > settings.max_upload_mb * 1024 * 1024:
+            raise ValueError()
+        if data.startswith(DEMO):
+            pages, skipped = [{"page": 1, "text": data[len(DEMO):].decode()}], 0
+        else:
+            pages, skipped = decode(data, Path(name).suffix.lower())
+        chunks = chunk_document(pages, name, kind)
+        if not chunks:
+            reason = "No readable text found. Try a clearer scan."
+            raise ValueError()
+        rows = build_chunks(kb_id, doc_id, chunks)
+        with SessionLocal.begin() as db:
+            result = db.execute(owned.where(Document.lease_until > datetime.utcnow()).values(
+                status="ready", claim=None, lease_until=None, error=None,
+                num_chunks=len(rows), skipped_pages=skipped))
+            if result.rowcount == 1:
+                db.query(Chunk).filter_by(doc_id=doc_id, kb_id=kb_id).delete()
+                db.add_all(rows)
+    except Exception:
+        logger.warning("Document indexing failed for job %s", claim)
+        # The publishing transaction already rolled back. Retain previous vectors.
+        with SessionLocal.begin() as db:
+            db.execute(owned.values(status="failed", claim=None, lease_until=None, error=reason))
+
+
+def recover():
+    drain_cleanup()
+    with SessionLocal() as db:
+        jobs = (db.query(Document.id, Document.generation).filter(
+            Document.status == "processing", available(datetime.utcnow()))
+            .order_by(Document.id).limit(10).all())
+    for job in jobs:
+        ingest_document(*job)

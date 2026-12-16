@@ -12,7 +12,7 @@ function opens its own short-lived session since callers don't pass one in."""
 import json
 import re
 import numpy as np
-from sqlalchemy import select, delete as sa_delete, func, text as sa_text
+from sqlalchemy import select, func, text as sa_text
 from .providers import embedder
 from ..config import settings
 from ..database import SessionLocal, is_postgres
@@ -55,22 +55,18 @@ def _meta(c: Chunk) -> dict:
             "page": c.page, "chunk_index": c.chunk_index, "doc_id": c.doc_id}
 
 
-def add_chunks(kb_id: int, doc_id: int, chunks):
-    # Embed the contextualized text (doc title + page + chunk); store raw text.
+def build_chunks(kb_id: int, doc_id: int, chunks):
     embeddings = embed([contextual_text(c["text"], c["metadata"]) for c in chunks])
-    db = SessionLocal()
-    try:
-        for c, emb in zip(chunks, embeddings):
-            m = c["metadata"]
-            db.add(Chunk(
-                chunk_uid=f"{doc_id}_{m['chunk_index']}",
-                kb_id=kb_id, doc_id=doc_id, text=c["text"],
-                source_file=m["source_file"], doc_type=m["doc_type"],
-                page=m["page"], chunk_index=m["chunk_index"], embedding=emb,
-            ))
-        db.commit()
-    finally:
-        db.close()
+    rows = []
+    for c, emb in zip(chunks, embeddings, strict=True):
+        m = c["metadata"]
+        rows.append(Chunk(
+            chunk_uid=f"{doc_id}_{m['chunk_index']}",
+            kb_id=kb_id, doc_id=doc_id, text=c["text"],
+            source_file=m["source_file"], doc_type=m["doc_type"],
+            page=m["page"], chunk_index=m["chunk_index"], embedding=emb,
+        ))
+    return rows
 
 
 def _as_vec(embedding) -> np.ndarray:
@@ -157,24 +153,5 @@ def get_chunks(kb_id: int, doc_type=None, limit=None):
             stmt = stmt.limit(limit)
         return [{"id": c.chunk_uid, "text": c.text, "metadata": _meta(c)}
                 for c in db.execute(stmt).scalars().all()]
-    finally:
-        db.close()
-
-
-def delete_document(kb_id: int, doc_id: int):
-    db = SessionLocal()
-    try:
-        db.execute(sa_delete(Chunk).where(Chunk.kb_id == kb_id, Chunk.doc_id == doc_id))
-        db.commit()
-    finally:
-        db.close()
-
-
-def delete_collection(kb_id: int):
-    """Drop all of a knowledge base's chunks (used when a KB is deleted)."""
-    db = SessionLocal()
-    try:
-        db.execute(sa_delete(Chunk).where(Chunk.kb_id == kb_id))
-        db.commit()
     finally:
         db.close()

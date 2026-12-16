@@ -1,9 +1,4 @@
-"""FastAPI application entrypoint. Creates the app, enables CORS for the Next.js
-frontend, initializes the database on startup, and mounts the feature routers.
-
-On startup it also (a) flips any documents left mid-ingestion by a previous
-process back to "failed" so they can be retried, and (b) warms the embedding and
-reranker models in a background thread so the first real request isn't slow."""
+"""StudyMate API lifecycle and error boundaries."""
 import logging
 import threading
 from contextlib import asynccontextmanager
@@ -11,10 +6,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
-from sqlalchemy import func
+from fastapi.responses import JSONResponse
 from .config import settings
-from .database import init_db, is_postgres, SessionLocal
-from .models import Document, Chunk
+from .database import init_db
+from .rag.llm import ProviderError
+from .services.ingest_service import recover
 
 logger = logging.getLogger(__name__)
 
@@ -30,20 +26,6 @@ if not _trace_logger.handlers:
     _trace_logger.setLevel(logging.INFO)
     _trace_logger.propagate = False
 
-# JWTs signed with a known default key are forgeable by anyone who reads the
-# repo. Refuse to start against a real (Postgres) database without a real key;
-# SQLite is treated as throwaway local dev and only warned about.
-_PLACEHOLDER_KEYS = {"", "change-me", "replace-with-a-long-random-string"}
-
-
-def _check_secret_key() -> None:
-    if settings.secret_key not in _PLACEHOLDER_KEYS:
-        return
-    if is_postgres():
-        raise RuntimeError(
-            "SECRET_KEY is unset or a placeholder. Set a long random SECRET_KEY "
-            "in backend/.env (e.g. `openssl rand -hex 32`) before starting.")
-    logger.warning("SECRET_KEY is a placeholder — fine for local SQLite dev only.")
 from .ratelimit import limiter
 from .routers import auth as auth_router
 from .routers import knowledge_bases as kb_router
@@ -56,63 +38,36 @@ from .routers import stats as stats_router
 from .routers import models as models_router
 
 
-def _recover_stuck_documents() -> None:
-    """Background ingestion runs in-process, so a restart leaves any in-flight
-    document stuck on "processing" forever. Flip those to "failed" so the UI
-    offers a Retry instead of an endless spinner."""
-    db = SessionLocal()
-    try:
-        stuck = db.query(Document).filter_by(status="processing").all()
-        for d in stuck:
-            d.status = "failed"
-            d.error = "Processing was interrupted by a server restart — retry."
-        if stuck:
-            db.commit()
-            logger.info("Recovered %d document(s) stuck in 'processing'", len(stuck))
-    except Exception:
-        logger.exception("Failed to recover stuck documents")
-    finally:
-        db.close()
+def _check_secret_key():
+    key = settings.secret_key.strip()
+    if len(key) < 32 or len(set(key)) < 8 or key.lower().startswith(("change-me", "replace-with")):
+        raise RuntimeError("Set SECRET_KEY from 32 random bytes before startup")
+    if settings.algorithm != "HS256" or not 1 <= settings.access_token_expire_minutes <= 60:
+        raise RuntimeError("Use HS256 and an access token lifetime of 1 to 60 minutes")
+    if "*" in settings.cors_origins:
+        raise RuntimeError("List explicit frontend origins")
 
 
-def _reconcile_documents() -> None:
-    """A document marked "ready" but with no vectors in the DB is an orphan — e.g.
-    one ingested before vectors moved into Postgres, whose old on-disk store is
-    gone. Flip those to "failed" so the UI prompts a re-upload instead of silently
-    answering "not found"."""
-    db = SessionLocal()
-    try:
-        for doc in db.query(Document).filter_by(status="ready").all():
-            if not db.query(func.count(Chunk.id)).filter_by(doc_id=doc.id).scalar():
-                doc.status, doc.num_chunks = "failed", 0
-                doc.error = "Search data for this document was lost — retry to rebuild it."
-        db.commit()
-    except Exception:
-        logger.exception("Document/vector reconciliation failed")
-    finally:
-        db.close()
-
-
-def _warm_models() -> None:
-    """Exercise the embedder + reranker once so the first chat doesn't pay the
-    cold-start cost. Best-effort; failures here must never block the app."""
-    try:
-        from .rag.store import embed
-        from .rag.reranker import rerank
-        embed(["warmup"])
-        rerank("warmup", [{"text": "warmup"}], top_k=1)
-    except Exception:
-        logger.warning("Model warmup failed (first request will be slow)", exc_info=True)
+def _maintenance(stop):
+    while not stop.wait(30):
+        try:
+            recover()
+        except Exception:
+            logger.warning("Document recovery deferred")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _check_secret_key()
     init_db()
-    _recover_stuck_documents()
-    _reconcile_documents()
-    threading.Thread(target=_warm_models, daemon=True).start()
-    yield
+    stop = threading.Event()
+    worker = threading.Thread(target=_maintenance, args=(stop,), daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=2)
 
 
 app = FastAPI(title="StudyMate API", version="0.1.0", lifespan=lifespan)
@@ -126,8 +81,6 @@ _origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
-    # Also allow Vercel preview/production deployments without listing each one.
-    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -142,6 +95,11 @@ app.include_router(quiz_router.router)
 app.include_router(insights_router.router)
 app.include_router(stats_router.router)
 app.include_router(models_router.router)
+
+
+@app.exception_handler(ProviderError)
+async def unavailable(request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=exc.status)
 
 
 @app.get("/health", tags=["health"])

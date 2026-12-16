@@ -1,0 +1,127 @@
+"""Exercise real locks in a new random schema on a disposable loopback service."""
+import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from threading import Event
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from app import database
+from app.database import SessionLocal
+from app.models import Chunk, Document, DocumentFile, KnowledgeBase, QuizAttempt, User
+from app.rag import store
+from app.ratelimit import charge
+from app.services import ingest_service as ingest
+from app.services.purge import purge_course, purge_document
+
+pytestmark = pytest.mark.postgres
+
+
+@pytest.fixture
+def pg(monkeypatch, tmp_path):
+    value = os.getenv("STUDYMATE_TEST_POSTGRES_URL")
+    if not value:
+        if os.getenv("CI"):
+            pytest.fail("Postgres service missing")
+        pytest.skip("Set STUDYMATE_TEST_POSTGRES_URL to a disposable loopback service")
+    url = make_url(value)
+    assert url.drivername == "postgresql" and url.host == "127.0.0.1"
+    assert url.database == "studymate_test" and not url.query
+    admin = create_engine(url)
+    schema = "test_" + uuid4().hex
+    with admin.begin() as conn:
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        conn.execute(CreateSchema(schema))
+    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema},public"})
+    monkeypatch.setattr(database, "engine", engine)
+    monkeypatch.setattr(ingest.settings, "upload_dir", str(tmp_path))
+    SessionLocal.configure(bind=engine)
+    try:
+        database.init_db()
+        database.init_db()
+        yield engine
+    finally:
+        SessionLocal.configure(bind=None)
+        engine.dispose()
+        with admin.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True))
+        admin.dispose()
+
+
+@pytest.fixture
+def job(pg, monkeypatch):
+    monkeypatch.setattr(store, "embed", lambda texts: [[1.] + [0.] * 383 for _ in texts])
+    with SessionLocal.begin() as db:
+        user = User(email="test@example.org", hashed_password="unused")
+        kb = KnowledgeBase(name="A", owner=user)
+        doc = Document(kb=kb, filename="demo.pdf")
+        db.add(doc)
+        db.flush()
+        db.add(DocumentFile(doc_id=doc.id, kb_id=kb.id, content=ingest.DEMO + b"Binary trees have nodes. " * 32))
+        db.add(QuizAttempt(kb_id=kb.id, user_id=user.id, score=1, total=1))
+        return doc.id, doc.generation
+
+
+@pytest.mark.parametrize("action", ["delete", "expire", "recover"])
+def test_publication_race(job, action, monkeypatch):
+    reached, release = Event(), Event()
+    build = ingest.build_chunks
+
+    def pause(*args):
+        rows = build(*args)
+        if not reached.is_set():
+            reached.set()
+            assert release.wait(15)
+            rows[0].text = "first worker"
+        return rows
+
+    monkeypatch.setattr(ingest, "build_chunks", pause)
+    with ThreadPoolExecutor(2) as pool:
+        worker = pool.submit(ingest.ingest_document, *job)
+        try:
+            assert reached.wait(10)
+            database.init_db()
+            ingest.recover()
+            with SessionLocal.begin() as db:
+                doc = db.get(Document, job[0])
+                assert doc.attempts == 1 and doc.status == "processing"
+                if action == "delete":
+                    purge_document(db, doc)
+                if action == "expire":
+                    doc.lease_until = datetime.utcnow() - timedelta(seconds=5)
+            ingest.recover()
+        finally:
+            release.set()
+        worker.result()
+    ingest.ingest_document(*job)
+    with SessionLocal.begin() as db:
+        doc = db.get(Document, job[0])
+        if action == "delete":
+            assert doc is None and db.query(Chunk).count() == 0
+        else:
+            assert doc.status == "ready" and doc.num_chunks == db.query(Chunk).count()
+            assert (db.query(Chunk).filter_by(text="first worker").count() == 1) == (action == "recover")
+            monkeypatch.setattr(store, "embed_query", lambda q: [1.] + [0.] * 383)
+            assert store.vector_search(doc.kb_id, "tree")
+        purge_course(db, db.query(KnowledgeBase).one())
+    with SessionLocal() as db:
+        assert not any(db.query(m).count() for m in (Document, Chunk, DocumentFile, QuizAttempt))
+
+
+def test_shared_counter(pg):
+    def claim(i):
+        try:
+            charge(i, "test", 2, shared_limit=4)
+            return True
+        except HTTPException as exc:
+            assert exc.status_code == 429
+            return False
+
+    with ThreadPoolExecutor(6) as pool:
+        assert sum(pool.map(claim, [1] * 8)) == 2
+        assert sum(pool.map(claim, range(2, 10))) == 2
