@@ -24,13 +24,13 @@ Phase 2 branched from 2ddb1fb. Remote main now includes Phase 1 via 2199733. The
 
 ## Phase 2 brief
 
-Five new regression tests failed before fixes, including the 260-word case.
+50 tests passed after retrieval fixes on SQLite and PostgreSQL. Five new regression tests failed before fixes, including the 260-word case.
 
 **Goal** — make retrieval changes measurable and keep every citation traceable to its source page after a chat reload.
 
 - [x] **Freeze the baseline first.** Inspect `backend/app/eval/{run_eval.py,corpus.py,dataset.json}`. Add an explicit offline mode before running the evaluator. The current runner can call Groq when a key is configured and overwrite local results. Preserve the historical corpus, labels, model revisions, settings and results.
 - [x] **Write failing retrieval tests.** Start with the 40-word overlap plus 220 compound identifiers from audit item 16. Cover token limits including source prefixes, OCR, formulas, Unicode, page boundaries and long sentences. Keep the 220-word chunk and 40-word overlap as the control.
-- [ ] **Fix retrieval and routing.** Inspect `backend/app/rag/{chunker,store,hybrid,retriever,query_router}.py` and `backend/app/routers/chat.py`. Test duplicate backfill, filtered courses, rare terms, mixed recap and study questions, and standalone follow-ups. Separate duplicate, score-floor and top-k counts.
+- [x] **Fix retrieval and routing.** Inspect `backend/app/rag/{chunker,store,hybrid,retriever,query_router}.py` and `backend/app/routers/chat.py`. Test duplicate backfill, filtered courses, rare terms, mixed recap and study questions, and standalone follow-ups. Separate duplicate, score-floor and top-k counts.
 - [ ] **Preserve evidence.** Version the index and message metadata with additive migrations and legacy readers. Keep document, page, source version, citation mapping and exam links through reload. Test deleted sources and wrong-owner access. Preserve existing SSE token and done events. Reuse the Phase 1 revision recheck and neutral verification state.
 - [ ] **Measure both paths.** Compare the frozen historical suite with the application’s hybrid retrieval on disposable PostgreSQL with pgvector and full-text search. Record exact-search reference results, retrieval failures, sample counts, latency and configuration. Have `frontend/app/benchmark/page.tsx` display a versioned result artifact with provenance. Keep the old index available for rollback.
 

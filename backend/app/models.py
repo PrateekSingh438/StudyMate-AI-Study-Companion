@@ -49,6 +49,8 @@ class Document(Base):
     __tablename__ = "documents"
     id = Column(Integer, primary_key=True)
     __table_args__ = (UniqueConstraint("id", "kb_id"),)
+    active_index = Column(Integer, nullable=False, server_default="1")
+    source_version = Column(String, default=lambda: uuid4().hex)
     generation = Column(String, default=lambda: uuid4().hex)
     claim = Column(String)
     lease_until = Column(DateTime)
@@ -83,6 +85,7 @@ class Message(Base):
     role = Column(String)                            # "user" | "assistant"
     content = Column(Text)
     citations = Column(Text, default="[]")           # JSON string
+    evidence = Column(Text)
     verification = Column(Text, nullable=True)       # self-check verdict, JSON string
     created_at = Column(DateTime, default=datetime.utcnow)
     conversation = relationship("Conversation", back_populates="messages")
@@ -112,9 +115,10 @@ class Chunk(Base):
     __tablename__ = "chunks"
     __table_args__ = (
         ForeignKeyConstraint(["doc_id", "kb_id"], ["documents.id", "documents.kb_id"]),
-        UniqueConstraint("doc_id", "chunk_index"),
+        UniqueConstraint("doc_id", "index_version", "chunk_index"),
     )
     id = Column(Integer, primary_key=True)
+    index_version = Column(Integer, nullable=False, server_default="1")
     chunk_uid = Column(String, index=True)
     kb_id = Column(Integer, index=True, nullable=False)
     doc_id = Column(Integer, index=True, nullable=False)

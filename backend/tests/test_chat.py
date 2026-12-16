@@ -94,3 +94,38 @@ def test_insights_cache_scoped_to_document_version(client, owner, course, monkey
         db.add(Document(filename="exam.pdf", kb_id=course))
     assert client.get(f"/kb/{course}/exam-analysis", headers=owner).is_success
     assert calls == [course, course]
+
+
+@pytest.mark.retrieval
+def test_evidence_reload(client, owner, course, monkeypatch):
+    from app.models import Chunk, Document
+    from app.rag import store
+    from app.services.purge import purge_document
+
+    with SessionLocal.begin() as db:
+        doc = Document(kb_id=course, filename="exam.pdf")
+        db.add(doc)
+        db.flush()
+        doc_id = doc.id
+        db.add(Chunk(doc_id=doc.id, kb_id=course, chunk_index=0, source_file=doc.filename,
+                     text="Nodes", doc_type="exam", page=7))
+    hits = store.get_chunks(course)
+    monkeypatch.setattr(chat, "retrieve_with_retry", lambda *a, **kw: (hits, {"final_query": "trees"}))
+    monkeypatch.setattr("app.rag.exam_linker.retrieve", lambda *a, **kw: hits)
+    monkeypatch.setattr(chat, "chat_stream", lambda *a, **kw: iter(["Nodes [S1]"]))
+    monkeypatch.setattr(chat, "self_check", lambda *a: dict(verdict="pass", unsupported=[]))
+    done = send(client, owner, course, question="Explain trees")
+    url = f"/chat/conversations/{done['conversation_id']}"
+    saved = client.get(url, headers=owner).json()["messages"][-1]
+    for field in ("citations", "exam_links"):
+        assert saved[field] == done[field]
+        assert saved[field][0]["page"] == 7 and saved[field][0]["available"]
+    assert saved["verification"]["verdict"] == "pass"
+    token = client.post("/auth/register", json=dict(email="other@example.org",
+                        password="different-password")).json()["access_token"]
+    assert client.get(url, headers={"Authorization": "Bearer " + token}).status_code == 404
+    with SessionLocal.begin() as db:
+        purge_document(db, db.get(Document, doc_id))
+    saved = client.get(url, headers=owner).json()["messages"][-1]
+    assert not saved["exam_links"][0]["available"]
+    assert saved["verification"]["verdict"] == "unavailable"

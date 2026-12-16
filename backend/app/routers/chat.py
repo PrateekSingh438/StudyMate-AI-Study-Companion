@@ -160,7 +160,7 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
         citations = citations_from_hits(hits)
         messages = build_messages(question, hits, history=history)
 
-    def persist(full, cites, verification):
+    def persist(full, cites, verification, exam_links):
         with SessionLocal.begin() as s:
             owner = s.query(User).filter_by(id=owner_id, session_version=version).first()
             if not owner:
@@ -177,8 +177,10 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
                 s.flush()
             if not regenerate:
                 s.add(Message(conversation_id=conv.id, role="user", content=question))
+            validate_sources(s, kb_id, cites, exam_links, verification)
             answer = Message(conversation_id=conv.id, role="assistant", run_id=run_id,
                              content=full, citations=json.dumps(cites),
+                             evidence=json.dumps({"version": 1, "exam_links": exam_links}),
                              verification=json.dumps(verification) if verification else None)
             s.add(answer)
             s.flush()
@@ -228,7 +230,7 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
         if from_thread.run(request.is_disconnected):
             return
         try:
-            cid, answer_id = persist(full, cites, verification)
+            cid, answer_id = persist(full, cites, verification, exam_links)
         except Exception:
             logger.warning("Chat commit declined")
             yield failure("Answer could not be saved. Reload the conversation and try again.")
@@ -254,6 +256,35 @@ def list_conversations(kb_id: int, db: Session = Depends(get_db),
             .all())
 
 
+def validate_sources(db, kb_id, citations, links, verification):
+    from ..models import Chunk, Document
+
+    for item in citations + links:
+        version = item.get("source_version")
+        valid = bool(version and db.query(Chunk.id).join(Document, Document.id == Chunk.doc_id)
+                     .filter(Document.kb_id == kb_id, Document.source_version == version,
+                             Chunk.kb_id == kb_id, Chunk.doc_id == item.get("doc_id"),
+                             Chunk.index_version == item.get("index_version"),
+                             Chunk.chunk_index == item.get("chunk_index"),
+                             Chunk.page == item.get("page"), Chunk.source_file == item.get("source_file"))
+                     .first())
+        item["available"] = valid
+        if not valid and item in citations and item.get("used", True) and verification:
+            if verification.get("verdict") == "pass":
+                verification["verdict"] = "unavailable"
+
+
+def history_message(db, kb_id, message):
+    evidence = json.loads(message.evidence or "{}")
+    links = evidence.get("exam_links", []) if evidence.get("version") == 1 else []
+    citations = json.loads(message.citations or "[]")
+    verification = json.loads(message.verification or "null")
+    validate_sources(db, kb_id, citations, links, verification)
+    return MessageOut(id=message.id, role=message.role, content=message.content,
+                      citations=citations, exam_links=links, verification=verification,
+                      created_at=message.created_at)
+
+
 @router.get("/conversations/{conv_id}", response_model=ConversationDetail)
 def get_conversation(conv_id: int, db: Session = Depends(get_db),
                      user: User = Depends(get_current_user)):
@@ -264,10 +295,7 @@ def get_conversation(conv_id: int, db: Session = Depends(get_db),
             .all())
     return ConversationDetail(
         id=conv.id, title=conv.title, created_at=conv.created_at,
-        messages=[MessageOut(id=m.id, role=m.role, content=m.content,
-                             citations=json.loads(m.citations or "[]"),
-                             verification=json.loads(m.verification) if m.verification else None,
-                             created_at=m.created_at) for m in msgs],
+        messages=[history_message(db, conv.kb_id, m) for m in msgs],
     )
 
 

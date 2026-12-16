@@ -33,7 +33,14 @@ export interface Doc {
   skipped_pages: number;
   created_at: string;
 }
-export interface Citation {
+interface SourceVersion {
+  source_version?: string;
+  index_version?: number;
+  chunk_index?: number;
+  available?: boolean;
+}
+
+export interface Citation extends SourceVersion {
   tag: string;
   source_file: string;
   page: number | null;
@@ -52,16 +59,20 @@ export async function fetchDocumentPageImage(
   docId: number,
   page: number,
   q?: string,
+  source_version?: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   const res = await fetch(`${API}/kb/${kbId}/documents/${docId}/page/${page}`, {
     method: "POST",
-    body: JSON.stringify({ snippet: q ?? "" }),
+    signal,
+    body: JSON.stringify({ snippet: q ?? "", source_version }),
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error(`page ${res.status}`);
   return URL.createObjectURL(await res.blob());
 }
-export interface ExamLink {
+export interface ExamLink extends SourceVersion {
+  doc_id?: number;
   source_file: string;
   page: number | null;
   snippet: string;

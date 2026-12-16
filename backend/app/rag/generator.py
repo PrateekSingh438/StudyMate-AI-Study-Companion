@@ -43,7 +43,8 @@ def citations_from_hits(hits):
     cites = []
     for i, h in enumerate(hits, 1):
         m = h["metadata"]
-        cites.append({"tag": f"S{i}", "source_file": m["source_file"],
+        cites.append({"source_version": m.get("source_version"), "index_version": m.get("index_version"),
+                      "chunk_index": m.get("chunk_index"), "tag": f"S{i}", "source_file": m["source_file"],
                       "page": m.get("page"), "doc_type": m.get("doc_type"),
                       "doc_id": m.get("doc_id"), "snippet": h["text"][:300]})
     return cites

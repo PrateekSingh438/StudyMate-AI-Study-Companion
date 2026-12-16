@@ -23,14 +23,16 @@ export function CitationDrawer({
   const open = !!citation;
   const [preview, setPreview] = useState<{ source: Citation; url: string | null } | null>(null);
   const img = preview?.source === citation ? preview.url : null;
-  const loadingImg = citation?.doc_id != null && citation.page != null && preview?.source !== citation;
+  const loadingImg = citation?.available && citation.doc_id != null && citation.page != null && preview?.source !== citation;
   useEscapeKey(open, onClose);
 
   useEffect(() => {
-    if (!citation || citation.doc_id == null || citation.page == null) return;
+    if (!citation?.available || citation.doc_id == null || citation.page == null) return;
+    const request = new AbortController();
     let active = true;
     let url: string | null = null;
-    api.fetchDocumentPageImage(token, kbId, citation.doc_id, citation.page, citation.snippet)
+    api.fetchDocumentPageImage(token, kbId, citation.doc_id, citation.page, citation.snippet,
+                               citation.source_version, request.signal)
       .then((result) => {
         if (!active) return URL.revokeObjectURL(result);
         url = result;
@@ -41,6 +43,7 @@ export function CitationDrawer({
       });
     return () => {
       active = false;
+      request.abort();
       if (url) {
         URL.revokeObjectURL(url);
         setPreview((current) => current?.url === url ? null : current);
@@ -93,6 +96,7 @@ export function CitationDrawer({
               </div>
 
               {/* PDF page preview with highlight, when available */}
+              {!citation.available && <p>Source version unavailable. Showing the saved excerpt.</p>}
               {loadingImg && (
                 <div className="grid h-40 place-items-center rounded-lg border border-(--glass-border)">
                   <Spinner />

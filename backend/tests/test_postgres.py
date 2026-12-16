@@ -125,3 +125,25 @@ def test_shared_counter(pg):
     with ThreadPoolExecutor(6) as pool:
         assert sum(pool.map(claim, [1] * 8)) == 2
         assert sum(pool.map(claim, range(2, 10))) == 2
+
+
+@pytest.mark.retrieval
+def test_filtered_versions(job, monkeypatch):
+    monkeypatch.setattr(store, "embed_query", lambda q: [1.] + [0.] * 383)
+    with SessionLocal.begin() as db:
+        doc = db.get(Document, job[0])
+        other = Document(kb=KnowledgeBase(name="Other"), filename="other.pdf")
+        db.add(other)
+        db.flush()
+        for item in [doc, other]:
+            db.add(Chunk(doc_id=item.id, kb_id=item.kb_id, text="Ω42", chunk_index=0,
+                         chunk_uid=str(item.id), embedding=[1.] + [0.] * 383, doc_type="exam"))
+        course = doc.kb_id
+    assert len(store.keyword_search(course, "Ω42", doc_type="exam")) == 1
+    ingest.ingest_document(*job)
+    assert not store.keyword_search(course, "Ω42")
+    assert not store.vector_search(course, "Ω42", doc_type="exam")
+    assert store.vector_search(course, "trees")[0]["metadata"]["index_version"] == 2
+    with SessionLocal.begin() as db:
+        db.get(Document, job[0]).active_index = 1
+    assert len(store.get_chunks(course)) == len(store.keyword_search(course, "Ω42")) == 1
