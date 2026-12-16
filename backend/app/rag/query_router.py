@@ -21,9 +21,10 @@ _SMALL_TALK = re.compile(
 
 # Meta-questions about the conversation, not the study material.
 _META = re.compile(
-    r"\b(summari[sz]e|recap|repeat|list)\b.{0,40}\b(our|this|the)\s+"
-    r"(chat|conversation|discussion)\b|"
-    r"\bwhat (did|have) (we|you) (discuss|talk|say|cover)", re.I)
+    r"(?:please )?(?:(?:summari[sz]e|recap|repeat|list) "
+    r"(?:(?:our|this|the) (?:chat|conversation|discussion)|what we discussed)"
+    r"|what (?:did|have) (?:we|you) (?:discuss|talk about|say|cover)(?:ed)?)"
+    r"(?: so far)?[.!?]*", re.I)
 
 CONVERSATIONAL_SYSTEM = (
     "You are StudyMate, a friendly study assistant. The student is making small "
@@ -39,6 +40,6 @@ def route(question: str) -> str:
     q = question.strip()
     if _SMALL_TALK.match(q):
         return "conversational"
-    if _META.search(q):
+    if _META.fullmatch(q):
         return "conversational"
     return "retrieval"

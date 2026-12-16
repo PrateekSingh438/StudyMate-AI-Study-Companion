@@ -32,29 +32,25 @@ trace_logger = logging.getLogger("rag.trace")
 
 
 def _tokens(text: str) -> set:
-    return set(re.findall(r"[a-z0-9]+", text.lower()))
+    return set(re.findall(r"[^\W_]+", text.lower()))
 
 
 def _select_diverse(hits, top_k):
-    """MMR-lite: walk the reranked list (best first) and keep a chunk only if it
-    isn't a near-duplicate of one already kept (word-overlap Jaccard above
-    settings.dedup_jaccard). If diversity leaves us short of top_k, backfill with
-    the highest-scoring skipped chunks so the prompt still gets top_k sources."""
-    kept, kept_tokens, skipped = [], [], []
+    """Never backfill a short list with repeated evidence."""
+    kept, kept_tokens = [], []
     for h in hits:
         toks = _tokens(h["text"])
         is_dup = any(
-            (len(toks & kt) / len(toks | kt) if (toks or kt) else 0.0) > settings.dedup_jaccard
+            (len(toks & kt) / len(toks | kt) if (toks or kt) else 1.0) > settings.dedup_jaccard
             for kt in kept_tokens
         )
         if is_dup:
-            skipped.append(h)
             continue
         kept.append(h)
         kept_tokens.append(toks)
         if len(kept) == top_k:
             return kept
-    return (kept + skipped)[:top_k]
+    return kept
 
 
 def retrieve(kb_id, query, top_n=None, top_k=None, use_reranker=True, doc_type=None, use_hybrid=True):
@@ -80,8 +76,10 @@ def retrieve(kb_id, query, top_n=None, top_k=None, use_reranker=True, doc_type=N
     trace["rerank_ms"] = round((time.perf_counter() - t1) * 1000)
     survived = [h for h in ranked if h["rerank_score"] >= settings.rerank_score_floor]
     trace["floor_dropped"] = len(ranked) - len(survived)
-    final = _select_diverse(survived, top_k)
-    trace["dedup_dropped"] = len(survived) - len(final) if len(survived) > top_k else 0
+    unique = _select_diverse(survived, len(survived))
+    final = unique[:top_k]
+    trace.update(unique=len(unique), dedup_dropped=len(survived) - len(unique),
+                 top_k_dropped=len(unique) - len(final), backfilled=0)
     trace["returned"] = len(final)
     if final:
         trace["top_score"] = round(final[0]["rerank_score"], 3)

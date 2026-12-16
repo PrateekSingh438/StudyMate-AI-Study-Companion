@@ -37,7 +37,7 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 _TAG_RE = re.compile(r"\s*\[S\d+\]")
 # Words that signal the question leans on conversation context.
 _REFERENTIAL = re.compile(
-    r"\b(that|this|it|these|those|above|previous|last|again|more|same|elaborate)\b", re.I)
+    r"\b(that|this|it|these|those|above|previous|same)\b", re.I)
 
 _REWRITE_SYSTEM = (
     "Rewrite the student's follow-up message as ONE standalone search query about "
@@ -63,7 +63,7 @@ def _retrieval_query(question: str, prior: list) -> str:
     fails. Standalone questions pass through untouched."""
     if not prior:
         return question
-    if len(question.split()) > 12 and not _REFERENTIAL.search(question):
+    if not _REFERENTIAL.search(question) and question.lower().strip(" .!?") not in {"more", "elaborate", "explain again"}:
         return question
     last_user = next((m.content for m in reversed(prior) if m.role == "user"), None)
     if not last_user:

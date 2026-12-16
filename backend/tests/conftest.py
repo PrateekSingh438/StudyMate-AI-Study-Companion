@@ -68,3 +68,17 @@ def owner(client):
 @pytest.fixture
 def course(client, owner):
     return client.post("/kb", headers=owner, json={"name": "Algorithms"}).json()["id"]
+
+
+@pytest.fixture(autouse=True)
+def synthetic_windows(monkeypatch):
+    from app.rag import chunker
+
+    class CharacterTokenizer:
+        def encode(self, text, add_special_tokens=True):
+            return range(len(text) + 2 * add_special_tokens)
+
+        def num_special_tokens_to_add(self, pair):
+            return 3
+
+    monkeypatch.setattr(chunker, "tokenizers", lambda: (CharacterTokenizer(), CharacterTokenizer()))

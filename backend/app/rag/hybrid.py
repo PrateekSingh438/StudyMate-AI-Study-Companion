@@ -19,7 +19,7 @@ _RRF_K = 60  # standard RRF constant
 
 
 def _tok(text: str):
-    return re.findall(r"[a-z0-9]+", text.lower())
+    return re.findall(r"[^\W_]+", text.lower())
 
 
 def _rrf(rankings):
@@ -40,7 +40,10 @@ def _sparse_search(kb_id, query, top_n, doc_type):
     chunks = get_chunks(kb_id, doc_type=doc_type)
     if not chunks:
         return []
-    bm25 = BM25Okapi([_tok(c["text"]) for c in chunks])
+    corpus = [_tok(c["text"]) for c in chunks]
+    if not any(corpus) or not _tok(query):
+        return []
+    bm25 = BM25Okapi(corpus)
     scores = bm25.get_scores(_tok(query))
     order = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)[:top_n]
     return [{"id": chunks[i]["id"], "text": chunks[i]["text"],

@@ -39,7 +39,7 @@ def contextual_text(text: str, metadata: dict) -> str:
     citations and the prompt are unaffected. Queries are embedded bare."""
     if not settings.contextual_embeddings:
         return text
-    title = metadata["source_file"].rsplit(".", 1)[0].replace("_", " ").strip()
+    title = metadata["source_file"].rsplit(".", 1)[0].replace("_", " ").strip()[:80]
     page = metadata.get("page")
     prefix = f"{title}, page {page}. " if page else f"{title}. "
     return prefix + text
@@ -122,7 +122,7 @@ def keyword_search(kb_id: int, query: str, top_n=10, doc_type=None):
     database._ensure_text_index). Terms are OR'd so a long natural-language
     question still matches chunks containing any keyword, like BM25 would.
     Returns [] for queries that reduce to stopwords."""
-    terms = " | ".join(set(re.findall(r"[a-z0-9]+", query.lower())))
+    terms = " | ".join(sorted(set(re.findall(r"[^\W_]+", query.lower())))[:128])
     if not terms:
         return []
     db = SessionLocal()
@@ -133,7 +133,7 @@ def keyword_search(kb_id: int, query: str, top_n=10, doc_type=None):
         stmt = select(Chunk, rank).where(Chunk.kb_id == kb_id, tsv.op("@@")(tsq))
         if doc_type:
             stmt = stmt.where(Chunk.doc_type == doc_type)
-        stmt = stmt.order_by(rank.desc()).limit(top_n)
+        stmt = stmt.order_by(rank.desc(), Chunk.id).limit(top_n)
         return [{"id": c.chunk_uid, "text": c.text, "metadata": _meta(c),
                  "score": float(r)}
                 for c, r in db.execute(stmt).all()]
