@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=["historical"], required=True)
+    parser.add_argument("--suite", choices=["historical", "hybrid"], required=True)
     parser.add_argument("--offline", action="store_true", required=True)
     args = parser.parse_args()
     os.environ.update(STUDYMATE_ENV_FILE="", DATABASE_URL="sqlite://", GROQ_API_KEY="",
@@ -144,14 +144,15 @@ def publish(suite):
                 "retrieve_top_k", "rerank_score_floor", "dedup_jaccard"):
         if getattr(settings, key) != type(settings).model_fields[key].default:
             raise ValueError(f"Restore default {key}")
+    from .sql_suite import measure
     result = dict(version=1, suite=suite, hashes=hashes, k=3, candidates=TOP_N,
                   commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                   generated_at=datetime.now(timezone.utc).isoformat(), platform=platform.system(),
                   threads=2, python=platform.python_version(), documents=len(CORPUS),
                   num_questions=len(load_dataset()), embed=settings.embed_model, embed_rev=EMBED_REV,
                   rerank=settings.rerank_model, rerank_rev=RERANK_REV, overlap=40,
-                  contextual=True, prompt=None, judge=None, runs=run())
-    with open(f"{suite}-v1-{result['commit'][:8]}.json", "x") as out:
+                  contextual=True, prompt=None, judge=None, runs=run() if suite == "historical" else measure(load_dataset()))
+    with open(f"{suite}-v1-{result['commit'][:8]}-{datetime.now().strftime('%H%M%S')}.json", "x") as out:
         json.dump(result, out, indent=2)
 
 
