@@ -1,4 +1,4 @@
-# Backend image: FastAPI + the RAG stack (sentence-transformers, chromadb).
+# Backend image: FastAPI + the RAG stack (sentence-transformers, pgvector).
 # The embedding/reranker models download on first use into the HF cache, which
 # docker-compose mounts as a volume so they persist across restarts.
 FROM python:3.11-slim
@@ -13,10 +13,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python deps first for better layer caching.
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements*.txt ./
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
+    && pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+COPY migrations ./migrations
+COPY alembic.ini .
 
 # Model/HF caches and data go to writable dirs (Hugging Face Spaces runs the
 # container as a non-root user, so /app may be read-only — these default to /tmp
@@ -25,4 +28,4 @@ COPY app ./app
 ENV PORT=8000
 
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --no-access-log --host 0.0.0.0 --port ${PORT:-8000}"]
