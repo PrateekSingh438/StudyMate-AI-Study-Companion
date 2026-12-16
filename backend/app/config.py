@@ -8,11 +8,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     database_url: str = "postgresql://postgres:postgres@localhost:5432/studymate"
-    secret_key: str = "change-me"
+    secret_key: str = ""
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 10080
+    access_token_expire_minutes: int = 30
     groq_api_key: str = ""
-    groq_model: str = "llama-3.1-8b-instant"  # higher free-tier limits; 70b for more quality
+    groq_model: str = "openai/gpt-oss-20b"
     embed_model: str = "BAAI/bge-small-en-v1.5"
     rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     # Reranked hits scoring below this are dropped (ms-marco cross-encoders give
@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Upload guards: reject oversized files outright, and cap how many pages get
     # the expensive OCR fallback (text-layer pages are cheap and stay uncapped).
     max_upload_mb: int = 25
+    max_pages: int = 300
+    max_pixels: int = 12_000_000
+    max_text_chars: int = 1_000_000
     max_ocr_pages: int = 100
 
     # Google OAuth (optional — Google login is enabled only when these are set).

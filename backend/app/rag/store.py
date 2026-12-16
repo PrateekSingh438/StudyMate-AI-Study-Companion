@@ -13,12 +13,11 @@ import json
 import re
 import numpy as np
 from sqlalchemy import select, delete as sa_delete, func, text as sa_text
-from sentence_transformers import SentenceTransformer
+from .providers import embedder
 from ..config import settings
 from ..database import SessionLocal, is_postgres
 from ..models import Chunk
 
-_embedder = SentenceTransformer(settings.embed_model)
 
 # bge-*-v1.5 models are trained with an instruction prefix on the QUERY side of
 # short-query -> passage retrieval (passages are embedded bare). Skipping it
@@ -27,7 +26,7 @@ _QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
 def embed(texts):
-    return _embedder.encode(texts, normalize_embeddings=True).tolist()
+    return embedder().encode(texts, normalize_embeddings=True).tolist()
 
 
 def contextual_text(text: str, metadata: dict) -> str:
@@ -48,7 +47,7 @@ def contextual_text(text: str, metadata: dict) -> str:
 
 def embed_query(query: str):
     prefix = _QUERY_PREFIX if "bge" in settings.embed_model.lower() else ""
-    return _embedder.encode([prefix + query], normalize_embeddings=True).tolist()[0]
+    return embedder().encode([prefix + query], normalize_embeddings=True).tolist()[0]
 
 
 def _meta(c: Chunk) -> dict:

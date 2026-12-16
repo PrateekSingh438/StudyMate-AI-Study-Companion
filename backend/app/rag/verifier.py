@@ -7,12 +7,17 @@ call only when needed; the loop never iterates further, so latency and free-tier
 cost stay bounded. Runs after the tokens have streamed, so it never delays the
 first token — the corrected text, when there is one, replaces the draft in the
 final metadata event."""
-import json
-import logging
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
 from .llm import chat
 from .generator import SYSTEM_PROMPT, NOT_FOUND_ANSWER
 
-logger = logging.getLogger(__name__)
+class Verdict(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    verdict: Literal["pass", "fail"]
+    unsupported: list[str]
 
 _CHECK_SYSTEM = (
     "You are a strict fact-checker for a study assistant. You are given SOURCES "
@@ -29,19 +34,19 @@ def _sources(hits) -> str:
 
 
 def self_check(answer: str, hits) -> dict:
-    """Returns {"verdict": "pass"|"fail", "unsupported": [...], "revised": False}.
-    Raises on LLM/JSON failure — callers treat that as "check unavailable"."""
     raw = chat(
         [{"role": "system", "content": _CHECK_SYSTEM},
          {"role": "user", "content": f"SOURCES:\n{_sources(hits)}\n\nANSWER:\n{answer}"}],
         temperature=0.0, max_tokens=400, response_format={"type": "json_object"})
-    data = json.loads(raw)
-    verdict = "pass" if str(data.get("verdict", "pass")).lower() == "pass" else "fail"
-    unsupported = [str(c)[:200] for c in (data.get("unsupported") or []) if str(c).strip()][:5]
-    if verdict == "fail" and not unsupported:
-        # A fail with no named claims isn't actionable; don't trigger a revision.
-        verdict = "pass"
-    return {"verdict": verdict, "unsupported": unsupported, "revised": False}
+    try:
+        result = Verdict.model_validate_json(raw)
+    except ValidationError:
+        return {"verdict": "unavailable", "unsupported": [], "revised": False}
+    verdict = result.verdict
+    if verdict == "pass" and result.unsupported:
+        verdict = "unavailable"
+    claims = [c[:200] for c in result.unsupported if c.strip()][:5]
+    return {"verdict": verdict, "unsupported": claims, "revised": False}
 
 
 def revise_answer(question: str, hits, draft: str, unsupported: list, model=None) -> str:

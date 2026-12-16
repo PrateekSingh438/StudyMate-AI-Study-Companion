@@ -28,7 +28,7 @@ host it for a low-traffic demo.
 | `DATABASE_URL` | `postgresql://user:pass@ep-xxx.neon.tech/db?sslmode=require` | Neon Postgres |
 | `SECRET_KEY` | long random string | JWT signing |
 | `GROQ_API_KEY` | `gsk_...` | LLM (free tier) |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | |
 | `FRONTEND_URL` | `https://your-app.vercel.app` | post-login redirect |
 | `CORS_ORIGINS` | `https://your-app.vercel.app` | allowed API origins |
 | `UPLOAD_DIR` | `/tmp/uploads` | writable on Spaces |

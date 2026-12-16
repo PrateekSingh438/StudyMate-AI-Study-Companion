@@ -24,10 +24,10 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/studymate
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-prod}
-      ACCESS_TOKEN_EXPIRE_MINUTES: 10080
+      SECRET_KEY: ${SECRET_KEY:?Set a random signing key}
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       EMBED_MODEL: BAAI/bge-small-en-v1.5
       RERANK_MODEL: cross-encoder/ms-marco-MiniLM-L-6-v2
       UPLOAD_DIR: /app/uploads

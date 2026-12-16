@@ -29,7 +29,7 @@ Generic chatbots answer exam questions from *their* training data, not *your* sy
 | Frontend | Next.js 16 (App Router), TypeScript, Tailwind CSS v4, react-markdown + KaTeX |
 | Backend | FastAPI, SQLAlchemy, Pydantic, slowapi, python-jose |
 | Retrieval / ML | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), rank-bm25, pypdf, PyMuPDF, RapidOCR |
-| LLM | Groq — Llama 3.1 8B / Llama 3.3 70B |
+| LLM | Groq — GPT-OSS 20B / 120B |
 | Data | PostgreSQL + pgvector (vectors, metadata, and uploaded file bytes); SQLite fallback for local dev |
 | Infra | Docker · Hugging Face Spaces (API) · Vercel (frontend) · Neon (Postgres) |
 
@@ -122,8 +122,8 @@ npm run dev                     # http://localhost:3000
 | Key | Purpose |
 |---|---|
 | `DATABASE_URL` | `postgresql://…` (pgvector) or `sqlite:///./studymate.db` for local dev |
-| `SECRET_KEY` | JWT signing secret (required against Postgres) |
-| `GROQ_API_KEY` / `GROQ_MODEL` | Groq key and default model (`llama-3.1-8b-instant`) |
+| `SECRET_KEY` | JWT signing secret (required in all environments) |
+| `GROQ_API_KEY` / `GROQ_MODEL` | Groq key and default model (`openai/gpt-oss-20b`) |
 | `EMBED_MODEL` / `RERANK_MODEL` | sentence-transformers model ids |
 | `SELF_CHECK` | Toggle the post-answer verifier pass (default on) |
 | `CONTEXTUAL_EMBEDDINGS` | Prefix chunks with doc title/page before embedding (default on) |

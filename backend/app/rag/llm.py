@@ -1,51 +1,84 @@
-"""Groq LLM client. chat() for one-shot calls (eval, practice questions),
-chat_stream() yields tokens for the streaming chat endpoint.
+"""Groq catalog and bounded client shared by chat and structured study tools."""
+from functools import lru_cache
 
-The model id and key come from settings, so the provider/model are swappable via
-.env without touching call sites. Callers may also pass an explicit `model` to
-override per request (used by the in-app model picker), validated against
-AVAILABLE_MODELS so only known Groq models are ever sent."""
 from groq import Groq
+
 from ..config import settings
 
-_client = Groq(api_key=settings.groq_api_key)
-
-# Models the user can pick in the UI. First entry is the implicit fallback.
-# 8B has the largest free-tier budget; 70B trades speed for answer quality.
+DEFAULT_MODEL = "openai/gpt-oss-20b"
+RETIRED = {"llama-3.1-8b-instant", "llama-3.3-70b-versatile"}
 AVAILABLE_MODELS = [
-    {"id": "llama-3.1-8b-instant", "label": "Llama 3.1 8B",
-     "description": "Fast · largest free-tier budget"},
-    {"id": "llama-3.3-70b-versatile", "label": "Llama 3.3 70B",
-     "description": "Higher quality · slower, smaller budget"},
+    {"id": DEFAULT_MODEL, "label": "GPT-OSS 20B", "description": "Faster answers",
+     "capabilities": ["chat", "stream", "json"]},
+    {"id": "openai/gpt-oss-120b", "label": "GPT-OSS 120B", "description": "Larger model",
+     "capabilities": ["chat", "stream", "json"]},
 ]
-_ALLOWED = {m["id"] for m in AVAILABLE_MODELS}
+_CAPS = {entry["id"]: entry["capabilities"] for entry in AVAILABLE_MODELS}
 
 
-def resolve_model(model: str | None) -> str:
-    """Pick a valid model id: an allowed override, else the configured default,
-    else the first model in the catalog. Guards against arbitrary input."""
-    if model and model in _ALLOWED:
-        return model
-    if settings.groq_model in _ALLOWED:
-        return settings.groq_model
-    return AVAILABLE_MODELS[0]["id"]
+class ProviderError(Exception):
+    def __init__(self, status=503):
+        self.status = status
+        super().__init__({429: "Model quota reached. Try again later.",
+                          422: "Unsupported model or request format."}.get(
+                              status, "Generation unavailable. Try again later."))
+
+
+def resolve_model(model: str | None, capability="chat") -> str:
+    if model is None or model in RETIRED:
+        model = settings.groq_model if settings.groq_model in _CAPS else DEFAULT_MODEL
+    if capability not in _CAPS.get(model, ()):
+        raise ProviderError(422)
+    return model
+
+
+@lru_cache
+def _client():
+    if not settings.groq_api_key:
+        raise ProviderError()
+    return Groq(api_key=settings.groq_api_key, timeout=35, max_retries=0)
+
+
+def _create(messages, temperature, max_tokens, model, stream=False, response_format=None):
+    mode = "stream" if stream else "json" if response_format else "chat"
+    kwargs = dict(model=resolve_model(model, mode), messages=messages, stream=stream,
+                  temperature=temperature, max_completion_tokens=max_tokens + 256,
+                  reasoning_effort="low", include_reasoning=False)
+    if response_format:
+        kwargs["response_format"] = response_format
+    try:
+        return _client().chat.completions.create(**kwargs)
+    except Exception as exc:
+        raise ProviderError(429 if getattr(exc, "status_code", None) == 429 else 503) from None
 
 
 def chat(messages, temperature=0.2, max_tokens=1024, response_format=None,
          model: str | None = None) -> str:
-    kwargs = dict(model=resolve_model(model), messages=messages,
-                  temperature=temperature, max_tokens=max_tokens)
-    if response_format:  # e.g. {"type": "json_object"} for structured output
-        kwargs["response_format"] = response_format
-    r = _client.chat.completions.create(**kwargs)
-    return r.choices[0].message.content
+    result = _create(messages, temperature, max_tokens, model, response_format=response_format)
+    if result.choices:
+        choice = result.choices[0]
+        if choice.finish_reason == "stop" and (choice.message.content or "").strip():
+            return choice.message.content
+    raise ProviderError()
 
 
 def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = None):
-    stream = _client.chat.completions.create(model=resolve_model(model),
-                                             messages=messages, temperature=temperature,
-                                             max_tokens=max_tokens, stream=True)
-    for chunk in stream:
-        delta = chunk.choices[0].delta.content
-        if delta:
-            yield delta
+    stream = _create(messages, temperature, max_tokens, model, stream=True)
+    content = finished = False
+    try:
+        with stream:
+            for chunk in stream:
+                if not chunk.choices:
+                    continue
+                choice = chunk.choices[0]
+                delta = choice.delta.content
+                if delta:
+                    content |= bool(delta.strip())
+                    yield delta
+                if choice.finish_reason:
+                    finished = choice.finish_reason == "stop"
+                    break
+    except Exception:
+        raise ProviderError() from None
+    if not (content and finished):
+        raise ProviderError()
