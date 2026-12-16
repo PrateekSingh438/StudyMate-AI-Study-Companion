@@ -21,6 +21,7 @@ export function DocumentsPanel({
   const [docType, setDocType] = useState<"notes" | "exam">("notes");
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<{ name: string; pct: number } | null>(null);
+  const [busyDocId, setBusyDocId] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -71,6 +72,7 @@ export function DocumentsPanel({
       } finally {
         setUploading(false);
         setProgress(null);
+        if (inputRef.current) inputRef.current.value = "";
       }
     },
     [token, kbId, docType, refresh, onChange, toast],
@@ -83,22 +85,29 @@ export function DocumentsPanel({
   }
 
   async function remove(docId: number) {
+    if (busyDocId !== null) return;
+    setBusyDocId(docId);
     try {
       await api.deleteDocument(token, kbId, docId);
+      await refresh();
+      onChange?.();
     } catch {
       toast("Couldn't delete the document", "error");
-      return;
+    } finally {
+      setBusyDocId(null);
     }
-    refresh();
-    onChange?.();
   }
 
   async function retry(docId: number) {
+    if (busyDocId !== null) return;
+    setBusyDocId(docId);
     try {
       await api.retryDocument(token, kbId, docId);
       await refresh(); // status flips back to processing; poll takes over
     } catch (e) {
       setError(e instanceof Error ? e.message : "Retry failed");
+    } finally {
+      setBusyDocId(null);
     }
   }
 
@@ -209,7 +218,9 @@ export function DocumentsPanel({
                 {d.status === "failed" && (
                   <button
                     onClick={() => retry(d.id)}
-                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[var(--primary)] hover:text-[var(--primary)] dark:text-[var(--primary)]"
+                    disabled={busyDocId === d.id}
+                    aria-label={`Retry ingestion for ${d.filename}`}
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[var(--primary)] hover:text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50 dark:text-[var(--primary)]"
                     title="Retry ingestion (re-extract & re-embed this PDF)"
                   >
                     <IconRefresh size={13} /> Retry
@@ -218,7 +229,9 @@ export function DocumentsPanel({
                 {d.status === "ready" && (
                   <button
                     onClick={() => retry(d.id)}
-                    className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-(--primary-3) transition-colors hover:bg-btn/5 hover:text-[var(--primary)] dark:hover:bg-white/10"
+                    disabled={busyDocId === d.id}
+                    aria-label={`Re-process ${d.filename}`}
+                    className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-(--primary-3) transition-colors hover:bg-btn/5 hover:text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10"
                     title="Re-process (re-chunk & re-embed with current settings)"
                   >
                     <IconRefresh size={14} />
@@ -226,7 +239,9 @@ export function DocumentsPanel({
                 )}
                 <button
                   onClick={() => remove(d.id)}
-                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-(--primary-3) transition-colors hover:bg-(--pen)/10 hover:text-pen"
+                  disabled={busyDocId === d.id}
+                  aria-label={`Delete ${d.filename}`}
+                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-(--primary-3) transition-colors hover:bg-(--pen)/10 hover:text-pen disabled:cursor-not-allowed disabled:opacity-50"
                   title="Delete document"
                 >
                   <IconX size={15} />
