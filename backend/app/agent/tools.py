@@ -1,4 +1,5 @@
 """Closed arguments and source checks. Tool callers never choose their scope."""
+from threading import BoundedSemaphore
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -9,7 +10,10 @@ from ..database import SessionLocal
 from ..models import Chunk, Document
 from ..rag import retriever
 from ..services.chat_runs import Turn, authorize
-from .budgets import Budget
+from .budgets import Budget, Exhausted, current_stage
+
+# Keep the slot until native inference actually returns, even after a caller timeout.
+_cpu = BoundedSemaphore(1)
 
 
 class Strict(BaseModel):
@@ -60,11 +64,19 @@ def search(turn: Turn, budget: Budget, task: Task, args: Search):
     """Do one retrieval only. Verify active SQL rows before exposing any text."""
     budget.take("tools")
     budget.take("searches")
-    authorize(turn)
     kb = turn.scope.kb_id
     kind = {"retrieve_evidence": None, "search_notes": "notes", "search_exam_papers": "exam"}[task.operation]
     n = min(max(1, settings.retrieve_candidates), budget.limits["candidates"])
-    hits = retriever.retrieve(kb, args.query, top_n=n, top_k=args.k, use_reranker=True, doc_type=kind)
+    stage = current_stage.get()
+    if not stage or not _cpu.acquire(timeout=stage.remaining()):
+        raise Exhausted("CPU capacity")
+    try:
+        authorize(turn)
+        stage.remaining()
+        hits = retriever.retrieve(kb, args.query, top_n=n, top_k=args.k, use_reranker=True, doc_type=kind)
+        stage.remaining()
+    finally:
+        _cpu.release()
     if len(hits) > args.k:
         raise ValueError("Too many results")
     refs = [Ref.model_validate(h["metadata"]) for h in hits]

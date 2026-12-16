@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
-from time import monotonic
+from time import monotonic, time
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from ..auth import owned_kb
 from ..database import SessionLocal
 from ..models import ChatRun, Conversation, Document, Message, User
-from ..ratelimit import charge_in
+from ..ratelimit import charge_in, provider_admission, release_check
 from ..schemas import ChatRequest
 from .evidence import history_message, validate_sources
 
@@ -25,6 +25,7 @@ class Scope:
     kb_id: int
     conversation_id: int
     course_version: str
+    auth_expires: int | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,11 @@ class Turn:
 
 def now():
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _check_expiry(auth_expires):
+    if auth_expires is not None and time() >= auth_expires:
+        raise HTTPException(401, "Session expired")
 
 
 def _timeouts(db):
@@ -63,7 +69,7 @@ def _version(db, kb_id, lock=False):
     return sha256(repr((docs.with_for_update() if lock else docs).all()).encode()).hexdigest()
 
 
-def _existing(db, owner_id, version, kb_id, key, digest):
+def _existing(db, owner_id, version, kb_id, key, digest, auth_expires):
     run = db.query(ChatRun).filter_by(owner_id=owner_id, request_id=key).with_for_update().first()
     if run is None:
         return None
@@ -71,11 +77,12 @@ def _existing(db, owner_id, version, kb_id, key, digest):
         raise HTTPException(409, "Request ID already used with different content")
     if run.status == "active" and run.lease_until <= now():
         run.status = "expired"
-    scope = Scope(owner_id, version, kb_id, run.conversation_id, _version(db, kb_id))
+    scope = Scope(owner_id, version, kb_id, run.conversation_id, _version(db, kb_id), auth_expires)
     return Turn(scope, run.id, key, run.graph, run.status)
 
 
-def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest) -> Turn:
+def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth_expires=None) -> Turn:
+    _check_expiry(auth_expires)
     started = monotonic()
     key = payload.request_id or payload.run_id or uuid4().hex
     body = payload.model_dump(exclude={"run_id", "request_id"})
@@ -84,11 +91,11 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest) -> Turn
         with SessionLocal.begin() as db:
             _timeouts(db)
             kb = _course(db, owner_id, version, kb_id, lock=True)
-            previous = _existing(db, owner_id, version, kb_id, key, digest)
+            previous = _existing(db, owner_id, version, kb_id, key, digest, auth_expires)
             if previous:
                 return previous
             # Pre-ledger v1 messages have no digest to verify a replay against.
-            legacy = (db.query(Message.id).join(Conversation).join(Conversation.kb)
+            legacy = (db.query(Message.id).join(Conversation)
                       .filter(Message.run_id == key, Conversation.kb_id == kb_id).first())
             if legacy:
                 raise HTTPException(409, "Request already saved")
@@ -114,13 +121,14 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest) -> Turn
                 prior = prior[:-2]
             for message in prior:
                 db.expunge(message)
-            scope = Scope(owner_id, version, kb_id, conv.id, _version(db, kb_id))
+            scope = Scope(owner_id, version, kb_id, conv.id, _version(db, kb_id), auth_expires)
             turn = Turn(scope, uuid4().hex, key, kb.graph_enabled, "new", tuple(prior[-6:]), monotonic())
             db.add(ChatRun(id=turn.run_id, owner_id=owner_id, kb_id=kb_id, conversation_id=conv.id,
                            request_id=key, digest=digest, status="active", graph=turn.graph,
                            expected_latest=latest, target_id=latest if payload.regenerate else None,
                            lease_until=now() + timedelta(seconds=40)))
             db.flush()
+            provider_admission(db)
             charge_in(db, owner_id)
             if monotonic() - started >= 3:
                 raise HTTPException(503, "Chat admission timed out")
@@ -129,7 +137,7 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest) -> Turn
         with SessionLocal.begin() as db:
             _timeouts(db)
             _course(db, owner_id, version, kb_id)
-            previous = _existing(db, owner_id, version, kb_id, key, digest)
+            previous = _existing(db, owner_id, version, kb_id, key, digest, auth_expires)
             if previous:
                 return previous
         raise HTTPException(409, "Conversation busy. Reload before retrying.") from None
@@ -137,6 +145,7 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest) -> Turn
 
 def _check(db, turn, lock=False):
     s = turn.scope
+    _check_expiry(s.auth_expires)
     _timeouts(db)
     _course(db, s.owner_id, s.auth_version, s.kb_id, lock)
     query = db.query(ChatRun).filter_by(id=turn.run_id, owner_id=s.owner_id, kb_id=s.kb_id,
@@ -159,12 +168,14 @@ def finish(turn, status, usage=None):
         raise ValueError(status)
     with SessionLocal.begin() as db:
         _timeouts(db)
+        release_check(db, turn.run_id)
         db.query(ChatRun).filter_by(id=turn.run_id, owner_id=turn.scope.owner_id,
                                     status="active").update(dict(status=status, usage=json.dumps(usage)))
 
 
 def replay(turn):
     s = turn.scope
+    _check_expiry(s.auth_expires)
     with SessionLocal() as db:
         _timeouts(db)
         _course(db, s.owner_id, s.auth_version, s.kb_id)
@@ -180,8 +191,10 @@ def replay(turn):
         return saved, run.route
 
 
-def publish(turn, question, content, cites, links, verification, route, usage):
+def publish(turn, question, content, cites, links, verification, route, usage, cancelled=None):
+    deadline = min(turn.started + 40, monotonic() + 3)
     s = turn.scope
+    _check_expiry(s.auth_expires)
     for attempt in range(2):
         try:
             with SessionLocal.begin() as db:
@@ -209,6 +222,12 @@ def publish(turn, question, content, cites, links, verification, route, usage):
                                                              usage=json.dumps(usage)))
                 if updated != 1:
                     raise HTTPException(409, "Lost publication lease")
+                release_check(db, turn.run_id)
+                _check_expiry(s.auth_expires)
+                if cancelled is not None and cancelled.is_set():
+                    raise HTTPException(409, "Cancelled before publication")
+                if monotonic() >= deadline:
+                    raise HTTPException(503, "Publication timed out")
                 return answer.id
         except OperationalError:
             # The server might have committed before losing the acknowledgement.
@@ -217,5 +236,5 @@ def publish(turn, question, content, cites, links, verification, route, usage):
                                                        conversation_id=s.conversation_id).scalar()
                 if saved:
                     return replay(turn)[0].id
-            if attempt or monotonic() - turn.started >= 39:
+            if attempt or monotonic() >= deadline:
                 raise

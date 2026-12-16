@@ -27,11 +27,14 @@ def _sources(hits) -> str:
     return "\n\n".join(f"[S{i}] {h['text']}" for i, h in enumerate(hits, 1))
 
 
+def check_messages(answer, hits):
+    return [{"role": "system", "content": _CHECK_SYSTEM},
+            {"role": "user", "content": f"SOURCES:\n{_sources(hits)}\n\nANSWER:\n{answer}"}]
+
+
 def self_check(answer: str, hits) -> dict:
-    raw = chat(
-        [{"role": "system", "content": _CHECK_SYSTEM},
-         {"role": "user", "content": f"SOURCES:\n{_sources(hits)}\n\nANSWER:\n{answer}"}],
-        temperature=0.0, max_tokens=400, response_format={"type": "json_object"})
+    raw = chat(check_messages(answer, hits), temperature=0.0, max_tokens=400,
+               response_format={"type": "json_object"})
     try:
         result = Verdict.model_validate_json(raw)
     except ValidationError:

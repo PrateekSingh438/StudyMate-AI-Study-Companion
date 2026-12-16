@@ -6,6 +6,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langsmith import tracing_context
 
+from ..config import settings
 from ..services.chat_runs import authorize
 from .nodes import Context, NODES
 from .state import State
@@ -15,13 +16,14 @@ async def invoke(name: str, context: Context) -> State:
     budget = context.budget
     budget.take("steps")
     budget.take("nodes")
-    check = name in {"draft", "revise"} and bool(context.hits)
+    check = settings.self_check and name in {"draft", "revise"} and bool(context.hits)
     with budget.stage(name, checking=check) as seconds:
         async with asyncio.timeout(seconds):
             if name in {"route", "grade", "validate", "safe"}:
                 update = NODES[name](context)
             else:
-                await asyncio.to_thread(authorize, context.turn)
+                if name not in {"search", "exam"}:  # search authorizes after acquiring the CPU slot
+                    await asyncio.to_thread(authorize, context.turn)
                 budget.remaining()
                 update = await asyncio.to_thread(NODES[name], context)
     return {**update, "usage": dict(budget.used),

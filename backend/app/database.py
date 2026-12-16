@@ -18,7 +18,9 @@ connect_args = (
     else {}
 )
 
-engine = create_engine(settings.database_url, connect_args=connect_args, hide_parameters=True)
+pool_options = ({} if settings.database_url.startswith("sqlite") else
+                dict(pool_size=3, max_overflow=1, pool_timeout=2, pool_pre_ping=True))
+engine = create_engine(settings.database_url, connect_args=connect_args, hide_parameters=True, **pool_options)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 

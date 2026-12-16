@@ -10,10 +10,9 @@ from ..rag.generator import build_messages, citations_from_hits, NOT_FOUND_ANSWE
 from ..rag.llm import chat, chat_stream, ProviderError
 from ..rag.query_router import route, CONVERSATIONAL_SYSTEM
 from ..rag.retriever import _BROADEN_SYSTEM
-from ..rag.verifier import self_check, revise_answer
+from ..rag.verifier import check_messages, self_check, revise_answer
 from ..services.chat_runs import Turn, authorize
-from .budgets import Budget, Exhausted, input_bound
-from .state import State
+from .budgets import Budget, Exhausted, input_bound, clip_tokens
 from .tools import Plan, Search, Task, search
 
 _TAG = re.compile(r"\[S(\d+)\]")
@@ -61,9 +60,13 @@ def _messages(c, talk):
             limit = min(limit, c.budget.limits["tokens"] - c.budget.used["tokens"] - 650 - 2500)
         empty = [dict(h, text="") for h in c.hits]
         space = limit - input_bound(build_messages(c.question, empty))
-        if space < 16 * len(c.hits):
+        if settings.self_check:
+            # Count the separate verifier template and reserve room for the whole draft.
+            space = min(space, c.budget.limits["input"] - input_bound(check_messages("", empty)) - 650)
+        per_hit = space // len(c.hits) - 4  # allow for merges at span boundaries
+        if per_hit < 16:
             raise Exhausted("question length")
-        c.hits = [dict(h, text=_clip(h["text"], space // len(c.hits))) for h in c.hits]
+        c.hits = [dict(h, text=clip_tokens(h["text"], per_hit)) for h in c.hits]
         messages = build_messages(c.question, c.hits, history=history)
     while len(messages) > 2 and input_bound(messages) > limit:
         messages.pop(1)
@@ -95,7 +98,7 @@ def rewrite(c: Context):
     system, text = _BROADEN_SYSTEM, c.query
     if c.followup:
         previous = "\n".join(f"{m['role']}: {m['content']}" for m in c.history()[-4:])
-        text = f"History:\n{_clip(previous, 900)}\nFollow-up: { _clip(c.query, 700) }"
+        text = f"History:\n{_clip(previous, 900)}\nFollow-up: {_clip(c.query, 700)}"
         system = _REWRITE
     try:
         alt = chat([{"role": "system", "content": system}, {"role": "user", "content": text}],

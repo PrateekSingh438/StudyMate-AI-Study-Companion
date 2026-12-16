@@ -82,6 +82,7 @@ def test_closed_tools_and_dag():
 
 
 def test_seeded_offline_parity(client, owner, course, evidence, monkeypatch):
+    monkeypatch.setattr(llm.settings, "provider_rpm", 30)
     rng = random.Random(438)
     calls = []
     class Stream(list):
@@ -209,3 +210,15 @@ def test_failed_revision_replaced_with_refusal(client, owner, course, evidence, 
     assert result[-1]["content"] == NOT_FOUND_ANSWER
     with SessionLocal() as db:
         assert db.query(Message).filter_by(role="assistant").one().content == NOT_FOUND_ANSWER
+
+
+def test_no_retry_after_revocation(client, owner, course, monkeypatch):
+    attempts = []
+    def fail(**kw):
+        attempts.append(1)
+        with SessionLocal.begin() as db:
+            db.get(User, 1).session_version += 1
+        raise TimeoutError()
+    monkeypatch.setattr(llm, "_client", lambda: Obj(chat=Obj(completions=Obj(create=fail))))
+    assert events(client, owner, course, question="Hi")[-1]["type"] == "error"
+    assert len(attempts) == 1

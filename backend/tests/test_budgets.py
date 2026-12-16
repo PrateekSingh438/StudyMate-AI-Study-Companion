@@ -123,3 +123,42 @@ def test_stage_deadline_and_cancel_signal():
     b.cancelled.set()
     with pytest.raises(Exhausted):
         b.reserve(10, 100)
+
+
+def test_prompt_leaves_space_for_check_and_all_five_sources():
+    from app.agent.budgets import Budget, input_bound
+    from app.agent.nodes import Context, _messages
+    from app.rag.verifier import _CHECK_SYSTEM, _sources
+    c = Context(Obj(history=()), "Trees?", None, Budget(), None)
+    c.hits = [{"metadata": {"source_file": f"{i}.pdf", "page": 1},
+               "text": "one two three " * 400} for i in range(5)]
+    messages = _messages(c, False)
+    assert input_bound(messages) <= 2200
+    assert all(h["text"] for h in c.hits)
+    check = [{"role": "system", "content": _CHECK_SYSTEM},
+             {"role": "user", "content": f"SOURCES:\n{_sources(c.hits)}\n\nANSWER:\n"}]
+    assert input_bound(check) + 650 <= 2200
+
+
+def test_verification_hold_and_admission(client, course, monkeypatch):
+    from app.ratelimit import reserve_provider, settings
+    from app.services.chat_runs import admit
+    from app.schemas import ChatRequest
+    from app.models import ChatRun, Conversation
+    from app.database import SessionLocal
+    from fastapi import HTTPException
+
+    monkeypatch.setattr(settings, "provider_rpm", 3)
+    monkeypatch.setattr(settings, "provider_tpm", 3000)
+    reserve_provider(500, hold="one", checking=2500)
+    with pytest.raises(HTTPException):
+        reserve_provider(1)
+    with pytest.raises(HTTPException) as rejected:
+        admit(1, 0, course, ChatRequest(question="Hi"))
+    assert rejected.value.status_code == 429
+    with SessionLocal() as db:
+        assert not db.query(ChatRun).count() and not db.query(Conversation).count()
+    reserve_provider(200, hold="one")
+    reserve_provider(2300)
+    with pytest.raises(HTTPException):
+        reserve_provider(1)

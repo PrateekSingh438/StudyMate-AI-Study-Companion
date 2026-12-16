@@ -17,6 +17,10 @@ COPY requirements*.txt ./
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
     && pip install --no-cache-dir -r requirements.txt
 
+# Cache the pinned GPT vocabulary at build time. Requests stay offline.
+ENV TIKTOKEN_CACHE_DIR=/app/tokenizers
+RUN python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
+
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini .

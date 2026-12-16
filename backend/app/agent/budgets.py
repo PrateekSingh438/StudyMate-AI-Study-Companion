@@ -3,6 +3,10 @@ from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import lru_cache
+from hashlib import sha256
+import os
+from pathlib import Path
 from threading import Event
 from time import monotonic
 
@@ -38,13 +42,39 @@ class Stage:
 current_stage: ContextVar[Stage | None] = ContextVar("chat_stage", default=None)
 
 
+@lru_cache
+def encoding():
+    """Only open an installed vocabulary. Never download tokenizer data at request time."""
+    directory = os.getenv("TIKTOKEN_CACHE_DIR")
+    if directory:
+        # tiktoken 0.14 cache key and SHA256 for o200k_base.
+        path = Path(directory) / "fb374d419588a4632f3f557e76b4b70aebbca790"
+        digest = "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
+        if path.is_file() and sha256(path.read_bytes()).hexdigest() == digest:
+            import tiktoken
+            return tiktoken.get_encoding("o200k_base")
+    return None
+
+
+def clip_tokens(text, capacity):
+    codec = encoding()
+    if codec:
+        return codec.decode(codec.encode_ordinary(text)[:capacity], errors="ignore")
+    return text.encode()[:capacity].decode(errors="ignore")
+
+
 def input_bound(messages):
-    # Byte fallback BPE cannot split a UTF-8 byte. Allow for chat framing.
-    return 128 + sum(16 + len(m["content"].encode()) for m in messages)
+    # Reserve chat framing. Without the offline vocabulary, UTF-8 bytes give
+    # a conservative upper bound on the number of byte-pair tokens.
+    codec = encoding()
+    encode = codec.encode_ordinary if codec else str.encode
+    return 128 + sum(16 + len(encode(m["content"])) for m in messages)
 
 
 class Budget:
-    def __init__(self, complex_turn=False, *, clock=monotonic, started=None):
+    def __init__(self, complex_turn=False, *, clock=monotonic, started=None, run_id=None, guard=None):
+        self.run_id = run_id
+        self.guard = guard
         self.limits = COMPLEX if complex_turn else SIMPLE
         self.clock = clock
         self.deadline = (clock() if started is None else started) + self.limits["seconds"]

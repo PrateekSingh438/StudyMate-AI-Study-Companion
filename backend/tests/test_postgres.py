@@ -261,3 +261,18 @@ def test_chat_publication_interleavings(pg, monkeypatch):
                 assert [m.role for m in msgs] == (["user", "assistant"] if run.status == "completed" else [])
         with SessionLocal() as db:
             assert db.query(Conversation).count() == 100
+
+
+@pytest.mark.contracts
+def test_provider_window_serializes_across_sessions(pg, monkeypatch):
+    from app.ratelimit import reserve_provider, settings
+    monkeypatch.setattr(settings, "provider_tpm", 600)
+    def attempt(i):
+        try:
+            reserve_provider(100, now=100, hold=str(i), checking=200)
+            return True
+        except HTTPException as exc:
+            assert exc.status_code == 429
+            return False
+    with ThreadPoolExecutor(6) as pool:
+        assert sum(pool.map(attempt, range(8))) == 2

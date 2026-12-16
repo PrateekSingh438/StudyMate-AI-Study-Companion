@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from jose import jwt, JWTError
 from passlib.context import CryptContext
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from .config import settings
@@ -30,7 +30,7 @@ def create_access_token(user: User) -> str:
                       settings.secret_key, algorithm=settings.algorithm)
 
 
-def get_current_user(token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
+def get_current_user(request: Request, token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
     err = HTTPException(status_code=401, detail="Invalid credentials")
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm],
@@ -42,6 +42,7 @@ def get_current_user(token: str = Depends(oauth2), db: Session = Depends(get_db)
     user = db.get(User, uid)
     if not user or user.session_version != payload.get('ver'):
         raise err
+    request.state.auth_expires = int(payload["exp"])
     return user
 
 

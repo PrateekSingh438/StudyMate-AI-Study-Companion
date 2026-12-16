@@ -47,7 +47,7 @@ def _done(turn, public_id, message_id, route, citations, links, verification, an
 
 
 async def _stream(request, turn, public_id, question, model):
-    budget = Budget(started=turn.started)
+    budget = Budget(started=turn.started, run_id=turn.run_id, guard=lambda: chat_runs.authorize(turn))
     loop = asyncio.get_running_loop()
     tokens = asyncio.Queue()
     context = Context(turn, question, model, budget,
@@ -57,7 +57,12 @@ async def _stream(request, turn, public_id, question, model):
     status = "cancelled"
     try:
         while True:
-            token = await asyncio.wait_for(tokens.get(), budget.remaining())
+            try:
+                token = await asyncio.wait_for(tokens.get(), min(.25, budget.remaining()))
+            except TimeoutError:
+                if await request.is_disconnected():
+                    return
+                continue
             if await request.is_disconnected():
                 return
             if token is None:
@@ -69,11 +74,12 @@ async def _stream(request, turn, public_id, question, model):
             async with asyncio.timeout(seconds):
                 message_id = await asyncio.to_thread(
                     chat_runs.publish, turn, question, context.answer, context.citations,
-                    context.links, context.verification, state["route"], dict(budget.used))
+                    context.links, context.verification, state["route"], dict(budget.used), budget.cancelled)
         status = "completed"
         yield _done(turn, public_id, message_id, state["route"], context.citations,
                     context.links, context.verification, context.answer, context.replaced)
     except Exception as exc:
+        budget.cancelled.set()
         status = "failed"
         logger.warning("Chat stopped run=%s reason=%s", turn.run_id, type(exc).__name__)
         message = "Answer interrupted. Reload the conversation and try again."
@@ -102,7 +108,7 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
     owner_id, version = user.id, user.session_version
     db.close()
     model = resolve_model(payload.model, "stream")
-    turn = chat_runs.admit(owner_id, version, kb_id, payload)
+    turn = chat_runs.admit(owner_id, version, kb_id, payload, auth_expires=request.state.auth_expires)
     public_id = payload.run_id or turn.request_id
     if turn.status == "new":
         stream = _stream(request, turn, public_id, payload.question, model)
@@ -119,7 +125,7 @@ def list_conversations(kb_id: int, db: Session = Depends(get_db),
                        user: User = Depends(get_current_user)):
     owned_kb(kb_id, user, db)
     return (db.query(Conversation)
-            .filter_by(kb_id=kb_id)
+            .filter(Conversation.kb_id == kb_id, Conversation.messages.any())
             .order_by(Conversation.created_at.desc())
             .all())
 

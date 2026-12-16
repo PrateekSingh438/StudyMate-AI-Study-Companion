@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     groq_api_key: str = ""
     # Local safety defaults. Operators may lower them for account-specific limits.
-    provider_rpm: int = 30
-    provider_rpd: int = 1000
+    provider_rpm: int = 10
+    provider_rpd: int = 100
     provider_tpm: int = 8000
     provider_tpd: int = 200000
     groq_model: str = "openai/gpt-oss-20b"

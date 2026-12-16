@@ -61,3 +61,58 @@ def test_disallow_revoked_session_and_foreign_course(course):
     with pytest.raises(HTTPException) as foreign:
         runs.authorize(a)
     assert foreign.value.status_code == 404
+
+
+def test_reconcile_lost_commit_ack(course):
+    from sqlalchemy import event
+    from sqlalchemy.exc import OperationalError
+    from app.services import chat_runs as runs
+
+    payload = ChatRequest(question="Hi", run_id="acknowledgement1")
+    turn = runs.admit(1, 0, course, payload)
+
+    def lost_ack(_):
+        raise OperationalError("synthetic", None, Exception("ack"))
+
+    event.listen(SessionLocal, "after_commit", lost_ack, once=True)
+    try:
+        saved = runs.publish(turn, "Hi", "Hello", [], [], None, "conversational", {})
+    finally:
+        event.remove(SessionLocal, "after_commit", lost_ack)
+    assert runs.replay(runs.admit(1, 0, course, payload))[0].id == saved
+    with SessionLocal() as db:
+        assert db.query(Message).count() == 2
+
+
+def test_owner_scoped_key_and_expired_auth(course):
+    from app.services import chat_runs as runs
+
+    with SessionLocal.begin() as db:
+        other = KnowledgeBase(name="Second", owner=User(email="second@example.org", hashed_password="x"))
+        db.add(other)
+        db.flush()
+        second = other.id
+    payload = ChatRequest(question="Hi", request_id="same_client_key1")
+    first = runs.admit(1, 0, course, payload)
+    other = runs.admit(2, 0, second, payload)
+    assert first.run_id != other.run_id
+    with pytest.raises(HTTPException) as expired:
+        runs.admit(1, 0, course, payload, auth_expires=1)
+    assert expired.value.status_code == 401
+
+
+def test_retry_after_replacement_cannot_return_another_answer(course):
+    from app.services import chat_runs as runs
+    old = ChatRequest(question="Hi", run_id="regeneration_key")
+    turn = runs.admit(1, 0, course, old)
+    answer = runs.publish(turn, "Hi", "Hello", [], [], None, "conversational", {})
+    body = ChatRequest(question="Hi", request_id="replacement_key1", regenerate=True,
+                       target_id=answer, conversation_id=turn.scope.conversation_id)
+    new = runs.admit(1, 0, course, body)
+    saved = runs.publish(new, "Hi", "New", [], [], None, "conversational", {})
+    assert runs.replay(runs.admit(1, 0, course, body))[0].id == saved
+    with pytest.raises(HTTPException) as replaced:
+        runs.replay(runs.admit(1, 0, course, old))
+    assert replaced.value.status_code == 409
+    with SessionLocal() as db:
+        assert db.query(Message).count() == 2

@@ -55,8 +55,14 @@ def _create(messages, temperature, max_tokens, model, stream=False, response_for
         if stage:
             stage.remaining()
             stage.budget.reserve(prompt, output, stage.checking)
-        receipt = reserve_provider(prompt + output)
+        if stage and stage.budget.run_id:
+            hold = stage.budget.limits["input"] + 300 if stage.checking else 0
+            receipt = reserve_provider(prompt + output, hold=stage.budget.run_id, checking=hold)
+        else:
+            receipt = reserve_provider(prompt + output)
         if stage:
+            if stage.budget.guard:
+                stage.budget.guard()
             kwargs["timeout"] = stage.remaining()
         try:
             response = _client().chat.completions.create(**kwargs)
