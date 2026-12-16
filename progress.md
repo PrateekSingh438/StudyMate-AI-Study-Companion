@@ -1,48 +1,64 @@
 # StudyMate progress and chat handoff
 
-**Updated 16 December 2026 · Phase 2 underway on feat/phase-2-retrieval**
+**Updated 16 December 2026 · Phase 2 implemented and locally verified · Hosted CI unconfirmed**
 
 ## Start here
 
-Phase 2 branched from 2ddb1fb. Remote main now includes Phase 1 via 2199733. The last verified implementation is `e43bace` on [feat/phase-1-stabilization](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-1-stabilization). At Phase 1 handoff, `main` is still at `fd78def` and lacks Phase 1. Production has not been upgraded.
+Resume [feat/phase-2-retrieval](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-2-retrieval). The last implementation commit is `8afe401`. This branch starts at the verified Phase 1 tip `2ddb1fb`, including the handoff. Remote main now contains the Phase 1 implementation through merge `2199733`. Phase 2 is unmerged and undeployed.
 
-1. Check `git status --short --branch`, `git log -5 --oneline` and the remote branches. Preserve existing edits. Check `git merge-base --is-ancestor e43bace HEAD` before building on this checkout.
-2. For Phase 2, resume its branch if one exists. Otherwise branch from the latest Phase 1 tip including this file. Suggested name is `feat/phase-2-retrieval`. If Phase 1 has since been merged, verify the implementation is present before using `main`.
-3. Read [the architecture review](StudyMate-Architecture-Review.md), especially sections 14, 20 and 21, plus [the rollout notes](docs/phase-1.md). The audit describes the original tree. Check the current code before treating a finding as open.
-4. Work on the requested phase only. Use focused commits with plain, specific messages. Push the phase branch and verify the remote SHA. Update this file using the checklist below.
+1. Check `git status --short --branch`, `git log -8 --oneline`, remote tips and `git merge-base --is-ancestor 8afe401 HEAD`. Preserve local .agents settings.
+2. Check the Phase 2 push in GitHub Actions with an account that can see this repository. Review the [benchmark, scope and rollback](docs/phase-2.md) against architecture sections 14, 20 and 21 before any release decision. No Phase 3 work has started.
+3. Keep the phase branch separate. Do not merge, provision or deploy without authorization. A push to main can deploy the frontend independently.
+4. Update the checklist below at every phase handoff. Use focused commits and verify the pushed SHA.
 
 ## Phase tracker
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Stabilize the current application | Implemented and locally verified. Release pending |
-| 2 | Retrieval reliability and benchmark | Local acceptance checks underway |
+| 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Planned after Phase 2 contracts stabilize |
 | 4 | Multi-hop reasoning, persistence and live experience | Planned after Phase 3 |
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
-## Phase 2 brief
+## Phase 2 implementation checklist
 
 Historical hit and MRR reproduced. SQL recovered 86/86 candidates and 84/86 top-three files. 52 tests passed with evidence reload and filtered PostgreSQL rollback. 50 tests passed after retrieval fixes on SQLite and PostgreSQL. Five new regression tests failed before fixes, including the 260-word case.
 
 **Goal** — make retrieval changes measurable and keep every citation traceable to its source page after a chat reload.
 
-- [x] **Freeze the baseline first.** Inspect `backend/app/eval/{run_eval.py,corpus.py,dataset.json}`. Add an explicit offline mode before running the evaluator. The current runner can call Groq when a key is configured and overwrite local results. Preserve the historical corpus, labels, model revisions, settings and results.
+- [x] **Freeze the baseline first.** Inspect `backend/app/eval/{run_eval.py,corpus.py,dataset.json}`. Add an explicit offline mode before running the evaluator. The original runner could invoke Groq and overwrite local results. Preserve the historical corpus, labels, model revisions, settings and results.
 - [x] **Write failing retrieval tests.** Start with the 40-word overlap plus 220 compound identifiers from audit item 16. Cover token limits including source prefixes, OCR, formulas, Unicode, page boundaries and long sentences. Keep the 220-word chunk and 40-word overlap as the control.
 - [x] **Fix retrieval and routing.** Inspect `backend/app/rag/{chunker,store,hybrid,retriever,query_router}.py` and `backend/app/routers/chat.py`. Test duplicate backfill, filtered courses, rare terms, mixed recap and study questions, and standalone follow-ups. Separate duplicate, score-floor and top-k counts.
 - [x] **Preserve evidence.** Version the index and message metadata with additive migrations and legacy readers. Keep document, page, source version, citation mapping and exam links through reload. Test deleted sources and wrong-owner access. Preserve existing SSE token and done events. Reuse the Phase 1 revision recheck and neutral verification state.
-- [ ] **Measure both paths.** Compare the frozen historical suite with the application’s hybrid retrieval on disposable PostgreSQL with pgvector and full-text search. Record exact-search reference results, retrieval failures, sample counts, latency and configuration. Have `frontend/app/benchmark/page.tsx` display a versioned result artifact with provenance. Keep the old index available for rollback.
+- [x] **Measure both paths.** Compare the frozen historical suite with the application’s hybrid retrieval on disposable PostgreSQL with pgvector and full-text search. Record exact-search reference results, retrieval failures, sample counts, latency and configuration. Have `frontend/app/benchmark/page.tsx` display a versioned result artifact with provenance. Keep the old index available for rollback.
 
 **Acceptance targets from the review** — the historical 86-question, 18-document suite with reranking reported hit@3 / MRR@3 of 0.988 / 0.959 at 120 words and 0.977 / 0.917 at 220 words. Reproduce within 0.002 and investigate changed query IDs. These are historical file-level scores. Measure SQL candidate recall separately against the 0.95 target. Report any missing evidence or failed gates.
 
-The following Phase 2 commands are **proposed**. Implement the marker and CLI flags before using them from `backend/`.
+Run from `backend/` with the disposable URL and cached models described in [Phase 2](docs/phase-2.md).
 
 ```sh
 python -m pytest -q -m retrieval
+python -m app.eval.windows
 python -m app.eval.run_eval --suite historical --offline
 python -m app.eval.run_eval --suite hybrid --offline
 ```
+
+## Phase 2 record
+
+**16 December 2026** · Base `2ddb1fb`. Implementation commits `10abb65`, `7cee2a7`, `36145e7`, `2d14d21`, `a791330` and `8afe401` pushed to feat/phase-2-retrieval. No merge, deployment, cloud provisioning, paid inference or Azure spend. The disposable local database was stopped.
+
+- **Retrieval** uses 220 words, up to 40 overlap, both pinned tokenizers, a bounded title and 96 query tokens for reranking. Mixed recap questions retrieve. Short standalone topics avoid rewriting. Unicode lexical matching and duplicate, floor and limit counts are separate. Small filtered scopes use exact search. Short approximate lists retry exactly.
+- **Evidence** uses Alembic `002_evidence`, document source IDs, active index versions and versioned message evidence. Legacy snippets survive. The drawer aborts obsolete requests. Reload checks source ownership, page and version. Verification keeps one independently rechecked revision or neutral status. Token and done events remain compatible.
+- **Local checks** passed with zero skips. Fast 50 in 17.65 s after reducing bcrypt rounds only for synthetic accounts (previously 29.38 s). PostgreSQL 6. Retrieval 11 overlapping those suites. Both cached models passed 71 final chunks. Frontend lint, TypeScript, 7 tests and Next production build passed. Model-backed retrieval was real. Chat providers were mocked. Docker images and live OAuth/Groq were not revalidated. No ten-run timing series was collected.
+- **Measured results** in [results-v1.json](frontend/app/benchmark/results-v1.json) reproduce all four historical rows within .002. Reranked 120 and 220 hit/MRR were .988/.959 and .977/.917. Hybrid SQL on the single bundled course achieved 86/86 candidate hits, 84/86 hit@3, .917 MRR@3 and 86/86 hit@5. No failures or empty lists. Warm median/p95 2.37/2.62 seconds. No top-three rank changes against the reproduced 220 run. The control replays Phase 1 selection on the exhaustive shared pool. Prior aggregate results lack query-level IDs. Forced HNSW overlap was .86625 on a separate synthetic stress run, versus 1.0 served. Larger labeled courses, page-level adjudication and live answer quality remain unmeasured.
+- **Hosted CI** unknown. GitHub connector and public Actions API returned 404 and the local GitHub CLI was signed out. Check all jobs before merge. Local success cannot establish hosted status.
+- **Rollback** switch only documents with retained version 1 chunks back to that pointer and matching count under Phase 2. Restore a matching backup for the older app. See [compatibility notes](docs/phase-2.md#compatibility-and-rollback). The original local results file was preserved.
+
+## Next chat
+
+Resume the Phase 2 branch and check hosted CI first. Keep the 220/40 control, candidate recall ≥.95, historical tolerance .002 and no more than one percentage point hit@3 regression. Keep larger-course evidence separate from this small file-level benchmark. Wait for explicit scope before moving to another phase.
 
 ## Phase 1 record
 
