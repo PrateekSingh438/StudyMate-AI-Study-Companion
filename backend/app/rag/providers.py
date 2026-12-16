@@ -11,13 +11,16 @@ _lock = Lock()
 
 @lru_cache
 def _load(kind):
+    defaults = type(settings).model_fields
     if kind == "embed":
         from sentence_transformers import SentenceTransformer
-        return SentenceTransformer(settings.embed_model,
-            revision=EMBED_REV if settings.embed_model == type(settings).model_fields["embed_model"].default else None)
+        model = settings.embed_model
+        revision = EMBED_REV if model == defaults["embed_model"].default else None
+        return SentenceTransformer(model, revision=revision)
     from sentence_transformers import CrossEncoder
-    return CrossEncoder(settings.rerank_model,
-            revision=RERANK_REV if settings.rerank_model == type(settings).model_fields["rerank_model"].default else None)
+    model = settings.rerank_model
+    revision = RERANK_REV if model == defaults["rerank_model"].default else None
+    return CrossEncoder(model, revision=revision)
 
 
 def embedder():

@@ -177,7 +177,7 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
                 s.flush()
             if not regenerate:
                 s.add(Message(conversation_id=conv.id, role="user", content=question))
-            validate_sources(s, kb_id, cites, exam_links, verification)
+            validate_sources(s, kb_id, [(cites, exam_links, verification)])
             answer = Message(conversation_id=conv.id, role="assistant", run_id=run_id,
                              content=full, citations=json.dumps(cites),
                              evidence=json.dumps({"version": 1, "exam_links": exam_links}),
@@ -256,32 +256,43 @@ def list_conversations(kb_id: int, db: Session = Depends(get_db),
             .all())
 
 
-def validate_sources(db, kb_id, citations, links, verification):
+def validate_sources(db, kb_id, messages):
+    """Check all references for a history page in batches, including old indexes."""
     from ..models import Chunk, Document
+    from sqlalchemy import tuple_
 
-    for item in citations + links:
-        version = item.get("source_version")
-        valid = bool(version and db.query(Chunk.id).join(Document, Document.id == Chunk.doc_id)
-                     .filter(Document.kb_id == kb_id, Document.source_version == version,
-                             Chunk.kb_id == kb_id, Chunk.doc_id == item.get("doc_id"),
-                             Chunk.index_version == item.get("index_version"),
-                             Chunk.chunk_index == item.get("chunk_index"),
-                             Chunk.page == item.get("page"), Chunk.source_file == item.get("source_file"))
-                     .first())
-        item["available"] = valid
-        if not valid and item in citations and item.get("used", True) and verification:
-            if verification.get("verdict") == "pass":
+    def key(item):
+        return (item.get("doc_id"), item.get("index_version"), item.get("chunk_index"))
+
+    keys = list({key(item) for cites, links, _ in messages for item in cites + links
+                 if item.get("source_version") and all(type(i) is int for i in key(item))})
+    known = {}
+    for start in range(0, len(keys), 250):
+        rows = (db.query(Chunk.doc_id, Chunk.index_version, Chunk.chunk_index, Document.source_version,
+                         Chunk.page, Chunk.source_file)
+                .join(Document, Document.id == Chunk.doc_id)
+                .filter(Document.kb_id == kb_id, Chunk.kb_id == kb_id,
+                        tuple_(Chunk.doc_id, Chunk.index_version, Chunk.chunk_index)
+                        .in_(keys[start:start + 250])))
+        known.update((row[:3], row[3:]) for row in rows)
+    for cites, links, verification in messages:
+        for item in cites + links:
+            item["available"] = bool(item.get("source_version") and item.get("page")
+                                     and known.get(key(item)) == (item["source_version"],
+                                                                  item["page"], item.get("source_file")))
+        if verification and verification.get("verdict") == "pass":
+            if (not any(c.get("used") for c in cites)
+                    or any(not c["available"] for c in cites if c.get("used", True))
+                    or (verification.get("revised") and not verification.get("rechecked"))):
                 verification["verdict"] = "unavailable"
 
 
-def history_message(db, kb_id, message):
+def history_message(message):
     evidence = json.loads(message.evidence or "{}")
     links = evidence.get("exam_links", []) if evidence.get("version") == 1 else []
-    citations = json.loads(message.citations or "[]")
-    verification = json.loads(message.verification or "null")
-    validate_sources(db, kb_id, citations, links, verification)
     return MessageOut(id=message.id, role=message.role, content=message.content,
-                      citations=citations, exam_links=links, verification=verification,
+                      citations=json.loads(message.citations or "[]"), exam_links=links,
+                      verification=json.loads(message.verification or "null"),
                       created_at=message.created_at)
 
 
@@ -293,9 +304,11 @@ def get_conversation(conv_id: int, db: Session = Depends(get_db),
             .filter_by(conversation_id=conv.id)
             .order_by(Message.created_at.asc(), Message.id.asc())
             .all())
+    messages = [history_message(m) for m in msgs]
+    validate_sources(db, conv.kb_id, [(m.citations, m.exam_links, m.verification) for m in messages])
     return ConversationDetail(
         id=conv.id, title=conv.title, created_at=conv.created_at,
-        messages=[history_message(db, conv.kb_id, m) for m in msgs],
+        messages=messages,
     )
 
 

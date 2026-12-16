@@ -36,7 +36,9 @@ def offline(monkeypatch):
 def client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
-    from app import database, main
+    from app import auth, database, main
+    # Synthetic accounts still exercise real bcrypt, with a test-only work factor.
+    monkeypatch.setattr(auth, "pwd", auth.pwd.copy(bcrypt__rounds=4))
     from app.config import settings
     from app.ratelimit import limiter
 
@@ -75,7 +77,7 @@ def synthetic_windows(monkeypatch):
     from app.rag import chunker
 
     class CharacterTokenizer:
-        def encode(self, text, add_special_tokens=True):
+        def encode(self, text, add_special_tokens=True, verbose=False):
             return range(len(text) + 2 * add_special_tokens)
 
         def num_special_tokens_to_add(self, pair):

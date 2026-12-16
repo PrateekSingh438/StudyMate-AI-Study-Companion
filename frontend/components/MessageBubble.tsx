@@ -154,7 +154,7 @@ export function MessageBubble({
               {examLinks.map((e, i) => (
                 <li key={i} className="text-sm text-foreground">
                   <span className="font-mono text-xs font-medium text-pen">
-                    {e.source_file} · p{e.page ?? "?"}
+                    {e.source_file} · p{e.page ?? "?"}{e.available === false && " · saved excerpt"}
                   </span>
                   <p className="line-clamp-2 text-primary-3">{e.snippet}</p>
                 </li>

@@ -46,3 +46,23 @@ def test_sparse(monkeypatch):
     monkeypatch.setattr(hybrid, "get_chunks", lambda *a, **kw: [dict(text="!!!")])
     assert hybrid._tok("Ω42") == ["ω42"]
     assert hybrid._sparse_search(1, "abc", 5, None) == []
+
+
+def test_stage_counts(caplog, monkeypatch):
+    import json
+
+    hits = [dict(text=t, rerank_score=s) for t, s in
+            [("tree", 4), ("tree", 3), ("heap", 2), ("irrelevant", -9)]]
+    monkeypatch.setattr(retriever, "hybrid_search", lambda *a, **kw: hits)
+    monkeypatch.setattr(retriever, "rerank", lambda *a, **kw: hits)
+    with caplog.at_level("INFO", logger="rag.trace"):
+        assert retriever.retrieve(1, "private", top_k=1) == hits[:1]
+    trace = json.loads(caplog.records[-1].message)
+    assert trace["dedup_dropped"] == trace["floor_dropped"] == trace["top_k_dropped"] == 1
+    assert trace["unique"] == 2 and trace["backfilled"] == 0
+
+
+def test_rare_code_in_small_course(monkeypatch):
+    rows = [dict(id=i, text=t, metadata={}) for i, t in enumerate(["notes", "Ω42"])]
+    monkeypatch.setattr(hybrid, "get_chunks", lambda *a, **kw: rows)
+    assert [h["id"] for h in hybrid._sparse_search(1, "Ω42", 5, None)] == [1]

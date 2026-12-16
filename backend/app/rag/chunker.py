@@ -41,8 +41,8 @@ def chunk_document(pages, source_file, doc_type, chunk_size=220, overlap=40):
                 return False
             text = " ".join(words)
             return (len(text) <= 8192
-                    and len(dense.encode(contextual_text(text, meta))) <= 512
-                    and len(pair.encode(text, add_special_tokens=False)) + QUERY_TOKENS
+                    and len(dense.encode(contextual_text(text, meta), verbose=False)) <= 512
+                    and len(pair.encode(text, add_special_tokens=False, verbose=False)) + QUERY_TOKENS
                     + pair.num_special_tokens_to_add(pair=True) <= 512)
 
         def emit(words):

@@ -147,3 +147,44 @@ def test_filtered_versions(job, monkeypatch):
     with SessionLocal.begin() as db:
         db.get(Document, job[0]).active_index = 1
     assert len(store.get_chunks(course)) == len(store.keyword_search(course, "Ω42")) == 1
+
+
+@pytest.mark.retrieval
+def test_filtered_ann_recall(pg, monkeypatch):
+    """Seeded random vectors stress post-index filtering across two courses."""
+    import numpy as np
+    from sqlalchemy import select
+
+    rng = np.random.default_rng(42)
+    vectors = rng.normal(size=(2400, 384)).astype(np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    with SessionLocal.begin() as db:
+        for start in (0, 1200):
+            doc = Document(kb=KnowledgeBase(name=str(start)), filename="synthetic")
+            db.add(doc)
+            db.flush()
+            for i in range(start, start + 1200):
+                db.add(Chunk(doc_id=doc.id, kb_id=doc.kb_id, chunk_index=i, chunk_uid=str(i),
+                             text="synthetic", embedding=vectors[i]))
+        course = doc.kb_id
+    queries = vectors[1200:1220]
+    monkeypatch.setattr(store, "embed_query", lambda i: queries[i].tolist())
+    raw, served = [], []
+    with SessionLocal.begin() as db:
+        db.execute(text("ANALYZE chunks"))
+        db.execute(text("SET LOCAL enable_seqscan = off"))
+        db.execute(text("SET LOCAL enable_sort = off"))
+        for i, q in enumerate(queries):
+            expected = set(np.argsort(-(vectors[1200:] @ q))[:40] + 1200)
+            stmt = (select(Chunk.chunk_index).where(Chunk.kb_id == course)
+                    .order_by(Chunk.embedding.cosine_distance(q)).limit(40))
+            if i == 0:
+                sql = str(stmt.compile(pg, compile_kwargs={"literal_binds": True}))
+                plan = " ".join(db.scalars(text("EXPLAIN ANALYZE " + sql)))
+                assert "chunks_embedding_hnsw" in plan
+            raw.append(len(expected.intersection(db.scalars(stmt))) / 40)
+            hits = store.vector_search(course, i, top_n=40)
+            assert all(h["metadata"]["chunk_index"] >= 1200 for h in hits)
+            served.append(len(expected.intersection(int(h["id"]) for h in hits)) / 40)
+    print("Mean overlap@40, HNSW and served", np.mean(raw), np.mean(served))
+    assert np.mean(served) >= 0.95

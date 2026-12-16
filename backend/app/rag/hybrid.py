@@ -44,7 +44,13 @@ def _sparse_search(kb_id, query, top_n, doc_type):
     if not any(corpus) or not _tok(query):
         return []
     bm25 = BM25Okapi(corpus)
-    scores = bm25.get_scores(_tok(query))
+    terms = set(_tok(query))
+    scores = bm25.get_scores(sorted(terms))
+    # IDF is zero for terms in exactly half the corpus (common in tiny KBs).
+    # Keep literal matches even when BM25 cannot distinguish them from misses.
+    for i, tokens in enumerate(corpus):
+        if scores[i] <= 0 and terms.intersection(tokens):
+            scores[i] = 1e-9
     order = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)[:top_n]
     return [{"id": chunks[i]["id"], "text": chunks[i]["text"],
              "metadata": chunks[i]["metadata"], "score": float(scores[i])}

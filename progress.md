@@ -16,7 +16,7 @@ Phase 2 branched from 2ddb1fb. Remote main now includes Phase 1 via 2199733. The
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Stabilize the current application | Implemented and locally verified. Release pending |
-| 2 | Retrieval reliability and benchmark | Baseline frozen |
+| 2 | Retrieval reliability and benchmark | Local acceptance checks underway |
 | 3 | Controlled graph foundation | Planned after Phase 2 contracts stabilize |
 | 4 | Multi-hop reasoning, persistence and live experience | Planned after Phase 3 |
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
@@ -24,14 +24,14 @@ Phase 2 branched from 2ddb1fb. Remote main now includes Phase 1 via 2199733. The
 
 ## Phase 2 brief
 
-50 tests passed after retrieval fixes on SQLite and PostgreSQL. Five new regression tests failed before fixes, including the 260-word case.
+Historical hit and MRR reproduced. SQL recovered 86/86 candidates and 84/86 top-three files. 52 tests passed with evidence reload and filtered PostgreSQL rollback. 50 tests passed after retrieval fixes on SQLite and PostgreSQL. Five new regression tests failed before fixes, including the 260-word case.
 
 **Goal** — make retrieval changes measurable and keep every citation traceable to its source page after a chat reload.
 
 - [x] **Freeze the baseline first.** Inspect `backend/app/eval/{run_eval.py,corpus.py,dataset.json}`. Add an explicit offline mode before running the evaluator. The current runner can call Groq when a key is configured and overwrite local results. Preserve the historical corpus, labels, model revisions, settings and results.
 - [x] **Write failing retrieval tests.** Start with the 40-word overlap plus 220 compound identifiers from audit item 16. Cover token limits including source prefixes, OCR, formulas, Unicode, page boundaries and long sentences. Keep the 220-word chunk and 40-word overlap as the control.
 - [x] **Fix retrieval and routing.** Inspect `backend/app/rag/{chunker,store,hybrid,retriever,query_router}.py` and `backend/app/routers/chat.py`. Test duplicate backfill, filtered courses, rare terms, mixed recap and study questions, and standalone follow-ups. Separate duplicate, score-floor and top-k counts.
-- [ ] **Preserve evidence.** Version the index and message metadata with additive migrations and legacy readers. Keep document, page, source version, citation mapping and exam links through reload. Test deleted sources and wrong-owner access. Preserve existing SSE token and done events. Reuse the Phase 1 revision recheck and neutral verification state.
+- [x] **Preserve evidence.** Version the index and message metadata with additive migrations and legacy readers. Keep document, page, source version, citation mapping and exam links through reload. Test deleted sources and wrong-owner access. Preserve existing SSE token and done events. Reuse the Phase 1 revision recheck and neutral verification state.
 - [ ] **Measure both paths.** Compare the frozen historical suite with the application’s hybrid retrieval on disposable PostgreSQL with pgvector and full-text search. Record exact-search reference results, retrieval failures, sample counts, latency and configuration. Have `frontend/app/benchmark/page.tsx` display a versioned result artifact with provenance. Keep the old index available for rollback.
 
 **Acceptance targets from the review** — the historical 86-question, 18-document suite with reranking reported hit@3 / MRR@3 of 0.988 / 0.959 at 120 words and 0.977 / 0.917 at 220 words. Reproduce within 0.002 and investigate changed query IDs. These are historical file-level scores. Measure SQL candidate recall separately against the 0.95 target. Report any missing evidence or failed gates.

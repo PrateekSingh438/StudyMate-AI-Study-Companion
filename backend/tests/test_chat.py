@@ -129,3 +129,19 @@ def test_evidence_reload(client, owner, course, monkeypatch):
     saved = client.get(url, headers=owner).json()["messages"][-1]
     assert not saved["exam_links"][0]["available"]
     assert saved["verification"]["verdict"] == "unavailable"
+
+
+@pytest.mark.retrieval
+def test_legacy_demo_snippet(client, owner, course):
+    with SessionLocal.begin() as db:
+        conv = Conversation(kb_id=course)
+        db.add(conv)
+        db.flush()
+        cid = conv.id
+        db.add(Message(conversation_id=cid, role="assistant", content="old [S1]",
+                       citations=json.dumps([dict(tag="S1", snippet="demo", page=1)]),
+                       verification=json.dumps(dict(verdict="pass", revised=True))))
+    saved = client.get(f"/chat/conversations/{cid}", headers=owner).json()["messages"][0]
+    assert saved["citations"][0]["snippet"] == "demo"
+    assert not saved["citations"][0]["available"] and saved["exam_links"] == []
+    assert saved["verification"]["verdict"] == "unavailable"

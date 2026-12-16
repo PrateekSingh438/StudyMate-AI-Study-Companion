@@ -32,7 +32,7 @@ trace_logger = logging.getLogger("rag.trace")
 
 
 def _tokens(text: str) -> set:
-    return set(re.findall(r"[^\W_]+", text.lower()))
+    return set(re.findall(r"[^\W_]+", text.lower())) or {text.strip()}
 
 
 def _select_diverse(hits, top_k):
