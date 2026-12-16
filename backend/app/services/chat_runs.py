@@ -48,11 +48,15 @@ def _check_expiry(auth_expires):
         raise HTTPException(401, "Session expired")
 
 
-def _timeouts(db):
+def _timeouts(db, *, lock=False):
     if db.bind.dialect.name == "postgresql":
         db.execute(text("SET LOCAL statement_timeout = '2000ms'"))
     else:
         db.execute(text("PRAGMA busy_timeout=2000"))
+        if lock:
+            # SQLite does not implement SELECT FOR UPDATE. Lock before reading
+            # the principal, sources and conversation version for a write.
+            db.execute(text("BEGIN IMMEDIATE"))
 
 
 def _course(db, owner_id, version, kb_id, lock=False):
@@ -89,7 +93,7 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
     digest = sha256(json.dumps([kb_id, body], sort_keys=True).encode()).hexdigest()
     try:
         with SessionLocal.begin() as db:
-            _timeouts(db)
+            _timeouts(db, lock=True)
             kb = _course(db, owner_id, version, kb_id, lock=True)
             previous = _existing(db, owner_id, version, kb_id, key, digest, auth_expires)
             if previous:
@@ -146,7 +150,7 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
 def _check(db, turn, lock=False):
     s = turn.scope
     _check_expiry(s.auth_expires)
-    _timeouts(db)
+    _timeouts(db, lock=lock)
     _course(db, s.owner_id, s.auth_version, s.kb_id, lock)
     query = db.query(ChatRun).filter_by(id=turn.run_id, owner_id=s.owner_id, kb_id=s.kb_id,
                                         conversation_id=s.conversation_id)
@@ -161,6 +165,14 @@ def _check(db, turn, lock=False):
 def authorize(turn):
     with SessionLocal() as db:
         _check(db, turn)
+
+
+def expire_abandoned():
+    """Clear dead workers even if the client never retries their request."""
+    with SessionLocal.begin() as db:
+        _timeouts(db)
+        db.query(ChatRun).filter_by(status="active").filter(
+            ChatRun.lease_until <= now()).update({"status": "expired"})
 
 
 def finish(turn, status, usage=None):

@@ -116,3 +116,16 @@ def test_retry_after_replacement_cannot_return_another_answer(course):
     assert replaced.value.status_code == 409
     with SessionLocal() as db:
         assert db.query(Message).count() == 2
+
+
+def test_abandoned_worker_lease_cleanup(course):
+    from app.models import ChatRun
+    from app.services import chat_runs as runs
+    turn = runs.admit(1, 0, course, ChatRequest(question="Hi"))
+    fresh = runs.admit(1, 0, course, ChatRequest(question="Hi"))
+    with SessionLocal.begin() as db:
+        db.get(ChatRun, turn.run_id).lease_until = runs.now() - timedelta(seconds=1)
+    runs.expire_abandoned()
+    with SessionLocal() as db:
+        assert db.get(ChatRun, turn.run_id).status == "expired"
+        assert db.get(ChatRun, fresh.run_id).status == "active"

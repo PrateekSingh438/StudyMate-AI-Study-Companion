@@ -222,3 +222,26 @@ def test_no_retry_after_revocation(client, owner, course, monkeypatch):
     monkeypatch.setattr(llm, "_client", lambda: Obj(chat=Obj(completions=Obj(create=fail))))
     assert events(client, owner, course, question="Hi")[-1]["type"] == "error"
     assert len(attempts) == 1
+
+
+def test_explicit_filters_and_clarification(client, owner, course, evidence, monkeypatch):
+    from app.agent import nodes
+    flag(course, True)
+    seen = []
+    def scoped(kb, query, **kwargs):
+        seen.append(kwargs["doc_type"])
+        return evidence
+
+    monkeypatch.setattr(retriever, "retrieve", scoped)
+    monkeypatch.setattr(nodes, "chat_stream", lambda *a, **kw: iter(["Trees ", "have ", "nodes [S1]"]))
+    monkeypatch.setattr(nodes, "self_check", lambda *a: dict(verdict="pass", unsupported=[]))
+    result = events(client, owner, course, question="Explain that")
+    assert "Which topic" in result[0]["content"] and not seen
+    result = events(client, owner, course, question="Explain trees using only my notes")
+    assert "".join(x["content"] for x in result[:-1]) == "Trees have nodes [S1]"
+    assert seen == ["notes"] and result[-1]["exam_links"] == []
+    with SessionLocal.begin() as db:
+        db.query(Chunk).one().doc_type = "exam"
+    evidence[0]["metadata"]["doc_type"] = "exam"
+    result = events(client, owner, course, question="Explain trees using exam papers only")
+    assert seen == ["notes", "exam"] and len(result[-1]["exam_links"]) == 1

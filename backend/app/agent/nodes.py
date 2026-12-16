@@ -130,11 +130,26 @@ def grade(c: Context):
 
 
 def generate(c: Context):
+    # Deliver the first delta immediately. Batch subsequent deltas so a fast
+    # stream does not cause hundreds of SQL checks per second.
+    pending = []
+    def flush():
+        authorize(c.turn)
+        c.budget.remaining()
+        text = "".join(pending)
+        pending.clear()
+        c.answer += text
+        c.emit(text)
+
+    last = None
     for token in chat_stream(_messages(c, not c.hits), model=c.model):
         c.budget.remaining()
-        authorize(c.turn)
-        c.answer += token
-        c.emit(token)
+        pending.append(token)
+        if last is None or c.budget.clock() - last >= .1:
+            flush()
+            last = c.budget.clock()
+    if pending:
+        flush()
     if not c.answer.strip():
         raise ProviderError()
     return dict(next_node="validate" if c.hits else "ready")
@@ -195,6 +210,11 @@ def safe(c: Context):
 
 
 def exam(c: Context):
+    if c.task.operation == "search_notes":
+        return dict(next_node="ready")
+    if c.task.operation == "search_exam_papers":
+        c.links = [{**h["metadata"], "snippet": h["text"][:300]} for h in c.hits[:3]]
+        return dict(next_node="ready")
     try:
         hits, _ = search(c.turn, c.budget, Task(id="exam", operation="search_exam_papers"),
                          Search(query=c.query, k=3))

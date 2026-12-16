@@ -1,7 +1,7 @@
 """Groq catalog and bounded client shared by chat and structured study tools."""
 from functools import lru_cache
 
-from groq import Groq
+from groq import APIConnectionError, Groq
 
 from ..config import settings
 from ..agent.budgets import current_stage, input_bound
@@ -69,7 +69,7 @@ def _create(messages, temperature, max_tokens, model, stream=False, response_for
             return response, (receipt, stage, (prompt, output))
         except Exception as exc:
             code = getattr(exc, "status_code", None)
-            transient = isinstance(exc, TimeoutError) or code in {500, 502, 503, 504}
+            transient = isinstance(exc, (APIConnectionError, TimeoutError)) or code in {500, 502, 503, 504}
             if stage and transient and not stage.budget.used["retries"]:
                 stage.budget.take("retries")
                 continue

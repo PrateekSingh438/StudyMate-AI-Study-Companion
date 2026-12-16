@@ -32,8 +32,26 @@ def offline(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", blocked)
 
 
+@pytest.fixture(scope="session")
+def migrated_schema(tmp_path_factory):
+    """Migrate once, then give every TestClient its own empty, file-backed DB."""
+    from sqlalchemy import create_engine, event
+    from app import database
+
+    path = tmp_path_factory.mktemp("schema") / "empty.db"
+    engine = create_engine("sqlite:///" + path.as_posix())
+    event.listen(engine, "connect", database.sqlite_foreign_keys)
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(database, "engine", engine)
+            database.init_db()
+    finally:
+        engine.dispose()
+    return path.read_bytes()
+
+
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch, migrated_schema):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
     from app import auth, database, main
@@ -42,7 +60,9 @@ def client(tmp_path, monkeypatch):
     from app.config import settings
     from app.ratelimit import limiter
 
-    engine = create_engine("sqlite:///" + (tmp_path / "test.db").as_posix(),
+    path = tmp_path / "test.db"
+    path.write_bytes(migrated_schema)
+    engine = create_engine("sqlite:///" + path.as_posix(),
                            connect_args={"check_same_thread": False})
     from sqlalchemy import event
     event.listen(engine, "connect", database.sqlite_foreign_keys)

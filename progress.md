@@ -30,7 +30,8 @@ Resume `feat/phase-3-graph-foundation` from verified local and remote Phase 2 ti
 - [x] Bound direct and graph execution and preserve SSE v1. Three API and tool cases failed before wiring dispatch. Seed 438 replay and synthetic cycle, scope, disconnect and revision tests passed. Local fast 69 and PostgreSQL 7 passed including 100 two-writer interleavings. Frontend lint, TypeScript, 7 tests and build passed.
 - [x] Compare frozen retrieval results. All historical and SQL file ranks matched Phase 2, including 86/86 SQL candidate hits and 84/86 hit@3.
 - [x] Expand parity to the full 86-question SQL corpus. The first replay found that question 78 could exceed the verifier input window. Count both templates when packing, reserve the full answer and recheck access before a provider retry. All 86 pairs matched on rerun. Full local suite passed 83 tests including a lost commit acknowledgement.
-- [ ] Rerun final suites, document recovery and verify remote SHA. Keep graph off by default. No Azure, live inference, checkpoints or deployment.
+- [x] Exercise explicit source filters, stale worker cleanup and SQLite write locking. Reuse a migrated empty template for isolated API tests. Final marker checks passed with the cached GPT vocabulary. Fast 77, PostgreSQL 8, retrieval 11 and agent or contracts 29, with overlap across markers.
+- [ ] Document recovery and verify remote SHA. Keep graph off by default. No Azure, live inference, checkpoints or deployment.
 
 ## Phase 2 implementation checklist
 
