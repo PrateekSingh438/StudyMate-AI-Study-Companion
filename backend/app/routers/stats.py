@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..database import get_db
-from ..auth import get_current_user
+from ..auth import get_current_user, owned_kb
 from ..models import User, KnowledgeBase, Document, Conversation, Message, QuizAttempt, SiteStat
 from ..schemas import (StatsResponse, Badge, WeakTopic, RecentItem,
                        QuizAttemptCreate)
@@ -141,9 +141,7 @@ def get_stats(db: Session = Depends(get_db), user: User = Depends(get_current_us
 @router.post("/quiz-attempts")
 def record_quiz_attempt(body: QuizAttemptCreate, db: Session = Depends(get_db),
                         user: User = Depends(get_current_user)):
-    kb = db.query(KnowledgeBase).filter_by(id=body.kb_id, owner_id=user.id).first()
-    if not kb:
-        raise HTTPException(404, "Knowledge base not found")
+    owned_kb(body.kb_id, user, db, lock=True)
     db.add(QuizAttempt(user_id=user.id, kb_id=body.kb_id, topic=body.topic,
                        score=body.score, total=body.total))
     db.commit()

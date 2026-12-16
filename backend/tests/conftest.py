@@ -6,6 +6,7 @@ import socket
 import pytest
 
 os.environ.update(
+    STUDYMATE_ENV_FILE="",
     DATABASE_URL="sqlite://",
     SECRET_KEY=secrets.token_hex(32),
     GROQ_API_KEY="",
@@ -41,10 +42,12 @@ def client(tmp_path, monkeypatch):
 
     engine = create_engine("sqlite:///" + (tmp_path / "test.db").as_posix(),
                            connect_args={"check_same_thread": False})
+    from sqlalchemy import event
+    event.listen(engine, "connect", database.sqlite_foreign_keys)
     monkeypatch.setattr(database, "engine", engine)
     database.SessionLocal.configure(bind=engine)
     monkeypatch.setattr(settings, "upload_dir", str(tmp_path / "uploads"))
-    monkeypatch.setattr(main, "_warm_models", lambda: None)
+    monkeypatch.setattr(main, "_maintenance", lambda stop: None)
     limiter.reset()
     try:
         with TestClient(main.app) as test_client:

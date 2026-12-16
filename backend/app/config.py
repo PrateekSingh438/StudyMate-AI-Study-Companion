@@ -3,6 +3,7 @@
 All tunables (DB URL, JWT secret, model ids, storage dirs, Groq key) live here so
 nothing is hardcoded elsewhere. Secrets come from .env (git-ignored), never code.
 """
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -57,7 +58,7 @@ class Settings(BaseSettings):
 
     # env_file is relative to the process CWD (run uvicorn from backend/).
     # extra="ignore" so stray env vars never break startup.
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=os.getenv("STUDYMATE_ENV_FILE", ".env") or None, extra="ignore")
 
 
 settings = Settings()
