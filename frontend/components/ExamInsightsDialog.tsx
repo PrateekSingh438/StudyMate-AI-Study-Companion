@@ -8,26 +8,19 @@ import { ExamTopic } from "@/lib/api";
 import { Spinner } from "./ui";
 import { IconChart, IconX } from "./icons";
 
-export function ExamInsightsDialog({
-  token,
-  kbId,
-  open,
-  onClose,
-}: {
-  token: string;
-  kbId: number;
-  open: boolean;
-  onClose: () => void;
-}) {
+type DialogProps = { token: string; kbId: number; open: boolean; onClose: () => void };
+
+export function ExamInsightsDialog(props: DialogProps) {
+  return props.open ? <DialogContent key={props.kbId} {...props} /> : null;
+}
+
+function DialogContent({ token, kbId, onClose }: DialogProps) {
   const [loading, setLoading] = useState(true);
   const [hasExams, setHasExams] = useState(true);
   const [topics, setTopics] = useState<ExamTopic[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setLoading(true);
-    setError(null);
     api
       .getExamAnalysis(token, kbId)
       .then((r) => {
@@ -36,11 +29,9 @@ export function ExamInsightsDialog({
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to analyze"))
       .finally(() => setLoading(false));
-  }, [open, token, kbId]);
+  }, [token, kbId]);
 
-  useEscapeKey(open, onClose);
-
-  if (!open) return null;
+  useEscapeKey(true, onClose);
 
   const maxCount = topics.reduce((m, t) => Math.max(m, t.count), 1);
 

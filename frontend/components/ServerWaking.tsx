@@ -38,7 +38,10 @@ export function ServerWaking() {
         await new Promise((r) => setTimeout(r, 2000));
       }
       clearTimeout(slowTimer);
-      if (!cancelled) setWaking(false);
+      if (!cancelled) {
+        setWaking(false);
+        setStage(0);
+      }
     })();
 
     return () => {
@@ -49,10 +52,7 @@ export function ServerWaking() {
 
   // Advance the narrative while waking; the last stage holds until health passes.
   useEffect(() => {
-    if (!waking) {
-      setStage(0);
-      return;
-    }
+    if (!waking) return;
     const t = setInterval(() => setStage((s) => Math.min(s + 1, STAGES.length - 1)), 7000);
     return () => clearInterval(t);
   }, [waking]);

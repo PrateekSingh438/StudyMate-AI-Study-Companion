@@ -208,7 +208,6 @@ function PlanMockup() {
 /* ── Sections ────────────────────────────────────────────────────────────── */
 
 function Nav() {
-  const reduce = useReducedMotion();
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const links: [string, string][] = [
