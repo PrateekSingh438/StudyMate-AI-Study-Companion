@@ -20,6 +20,7 @@ from ..auth import get_current_user, owned_kb
 from ..models import User, KnowledgeBase, Conversation, Message
 from ..schemas import ChatRequest, ConversationOut, ConversationDetail, ConversationUpdate, MessageOut
 from ..config import settings
+from ..services.evidence import history_message, validate_sources
 from ..rag.retriever import retrieve_with_retry
 from ..rag.query_router import route, CONVERSATIONAL_SYSTEM
 from ..rag.generator import build_messages, citations_from_hits, NOT_FOUND_ANSWER
@@ -254,46 +255,6 @@ def list_conversations(kb_id: int, db: Session = Depends(get_db),
             .filter_by(kb_id=kb_id)
             .order_by(Conversation.created_at.desc())
             .all())
-
-
-def validate_sources(db, kb_id, messages):
-    """Check all references for a history page in batches, including old indexes."""
-    from ..models import Chunk, Document
-    from sqlalchemy import tuple_
-
-    def key(item):
-        return (item.get("doc_id"), item.get("index_version"), item.get("chunk_index"))
-
-    keys = list({key(item) for cites, links, _ in messages for item in cites + links
-                 if item.get("source_version") and all(type(i) is int for i in key(item))})
-    known = {}
-    for start in range(0, len(keys), 250):
-        rows = (db.query(Chunk.doc_id, Chunk.index_version, Chunk.chunk_index, Document.source_version,
-                         Chunk.page, Chunk.source_file)
-                .join(Document, Document.id == Chunk.doc_id)
-                .filter(Document.kb_id == kb_id, Chunk.kb_id == kb_id,
-                        tuple_(Chunk.doc_id, Chunk.index_version, Chunk.chunk_index)
-                        .in_(keys[start:start + 250])))
-        known.update((row[:3], row[3:]) for row in rows)
-    for cites, links, verification in messages:
-        for item in cites + links:
-            item["available"] = bool(item.get("source_version") and item.get("page")
-                                     and known.get(key(item)) == (item["source_version"],
-                                                                  item["page"], item.get("source_file")))
-        if verification and verification.get("verdict") == "pass":
-            if (not any(c.get("used") for c in cites)
-                    or any(not c["available"] for c in cites if c.get("used", True))
-                    or (verification.get("revised") and not verification.get("rechecked"))):
-                verification["verdict"] = "unavailable"
-
-
-def history_message(message):
-    evidence = json.loads(message.evidence or "{}")
-    links = evidence.get("exam_links", []) if evidence.get("version") == 1 else []
-    return MessageOut(id=message.id, role=message.role, content=message.content,
-                      citations=json.loads(message.citations or "[]"), exam_links=links,
-                      verification=json.loads(message.verification or "null"),
-                      created_at=message.created_at)
 
 
 @router.get("/conversations/{conv_id}", response_model=ConversationDetail)

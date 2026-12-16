@@ -109,6 +109,7 @@ class ChatRequest(BaseModel):
     regenerate: bool = False
     target_id: int | None = Field(None, gt=0)
     run_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
+    request_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
     model: str | None = None
 
 

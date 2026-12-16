@@ -1,13 +1,13 @@
 # StudyMate progress and chat handoff
 
-**Updated 16 December 2026 · Phase 2 implemented and locally verified · Hosted CI unconfirmed**
+**Updated 16 December 2026 · Phase 3 in progress · Hosted CI unconfirmed**
 
 ## Start here
 
-Resume [feat/phase-2-retrieval](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-2-retrieval). The last implementation commit is `8afe401`. This branch starts at the verified Phase 1 tip `2ddb1fb`, including the handoff. Remote main now contains the Phase 1 implementation through merge `2199733`. Phase 2 is unmerged and undeployed.
+Resume `feat/phase-3-graph-foundation` from verified local and remote Phase 2 tip `5630da6`. That handoff changes only this file after `8afe401`. Main was at `2199733`. Keep local agent settings untracked.
 
 1. Check `git status --short --branch`, `git log -8 --oneline`, remote tips and `git merge-base --is-ancestor 8afe401 HEAD`. Preserve local .agents settings.
-2. Check the Phase 2 push in GitHub Actions with an account that can see this repository. Review the [benchmark, scope and rollback](docs/phase-2.md) against architecture sections 14, 20 and 21 before any release decision. No Phase 3 work has started.
+2. Check the phase pushes in GitHub Actions with an account that can see this repository. Review the [benchmark, scope and rollback](docs/phase-2.md) against architecture sections 14, 20 and 21 before any release decision.
 3. Keep the phase branch separate. Do not merge, provision or deploy without authorization. A push to main can deploy the frontend independently.
 4. Update the checklist below at every phase handoff. Use focused commits and verify the pushed SHA.
 
@@ -17,10 +17,17 @@ Resume [feat/phase-2-retrieval](https://github.com/PrateekSingh438/StudyMate-AI-
 | --- | --- | --- |
 | 1 | Stabilize the current application | Implemented and locally verified. Release pending |
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
-| 3 | Controlled graph foundation | Planned after Phase 2 contracts stabilize |
+| 3 | Controlled graph foundation | In progress on dedicated branch |
 | 4 | Multi-hop reasoning, persistence and live experience | Planned after Phase 3 |
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
 | 6 | Production cutover and validation | Planned after staging and release approval |
+
+## Phase 3 implementation checklist
+
+- [x] Confirm Phase 2 remote base, implementation and local baseline. 50 fast tests passed and 71 cached model windows passed. Actions API returned 404.
+- [ ] Fence chat admission and publication in SQL. Verify duplicate keys, expiry, cancellation and scope changes.
+- [ ] Bound direct and graph execution and preserve SSE v1. Exercise every ceiling and replay seeded cases offline.
+- [ ] Compare frozen retrieval results, rerun all local suites, document recovery and verify remote SHA. Keep graph off by default. No Azure, live inference, checkpoints or deployment.
 
 ## Phase 2 implementation checklist
 

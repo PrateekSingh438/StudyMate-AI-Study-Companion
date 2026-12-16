@@ -16,15 +16,19 @@ limiter = Limiter(key_func=get_remote_address)
 
 
 def charge(user_id: int, operation="generation", limit=20, shared_limit=100):
-    window = int(time.time()) // 60
     with SessionLocal.begin() as db:
-        insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
-        for key, cap in (("shared", shared_limit), (str(user_id), limit)):
-            row = insert(Budget).values(key=f"{operation}:{key}", window=window, used=1)
-            result = db.execute(row.on_conflict_do_update(
-                index_elements=[Budget.key],
-                set_={"window": window, "used": case((Budget.window < window, 1),
-                                                     else_=Budget.used + 1)},
-                where=or_(Budget.window < window, Budget.used < cap)))
-            if result.rowcount != 1:
-                raise HTTPException(429, "Request budget reached. Try again in a minute.")
+        charge_in(db, user_id, operation, limit, shared_limit)
+
+
+def charge_in(db, user_id: int, operation="generation", limit=20, shared_limit=100):
+    window = int(time.time()) // 60
+    insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
+    for key, cap in (("shared", shared_limit), (str(user_id), limit)):
+        row = insert(Budget).values(key=f"{operation}:{key}", window=window, used=1)
+        result = db.execute(row.on_conflict_do_update(
+            index_elements=[Budget.key],
+            set_={"window": window, "used": case((Budget.window < window, 1),
+                                                 else_=Budget.used + 1)},
+            where=or_(Budget.window < window, Budget.used < cap)))
+        if result.rowcount != 1:
+            raise HTTPException(429, "Request budget reached. Try again in a minute.")
