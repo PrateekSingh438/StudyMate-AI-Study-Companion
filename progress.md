@@ -1,13 +1,13 @@
 # StudyMate progress and chat handoff
 
-**Updated 16 December 2026 · Phase 3 in progress · Hosted CI unconfirmed**
+**Updated 16 December 2026 · Phase 3 implemented and locally verified · Hosted CI unconfirmed**
 
 ## Start here
 
-Resume `feat/phase-3-graph-foundation` from verified local and remote Phase 2 tip `5630da6`. That handoff changes only this file after `8afe401`. Main was at `2199733`. Keep local agent settings untracked.
+Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-3-graph-foundation) at the Phase 3 handoff. Last implementation commit `ade8f28`, based on verified local and remote Phase 2 tip `5630da6`. That handoff changes only this file after `8afe401`. Main was at `2199733`. Keep local agent settings untracked.
 
-1. Check `git status --short --branch`, `git log -8 --oneline`, remote tips and `git merge-base --is-ancestor 8afe401 HEAD`. Preserve local .agents settings.
-2. Check the phase pushes in GitHub Actions with an account that can see this repository. Review the [benchmark, scope and rollback](docs/phase-2.md) against architecture sections 14, 20 and 21 before any release decision.
+1. Check `git status --short --branch`, `git log -8 --oneline`, remote tips and `git merge-base --is-ancestor ade8f28 HEAD`. Preserve local .agents settings.
+2. Check the phase pushes in GitHub Actions with an account that can see this repository. Review the [graph controls and rollback](docs/phase-3.md) and [retrieval benchmark](docs/phase-2.md) against architecture sections 8–10, 13–14 and 20–21.
 3. Keep the phase branch separate. Do not merge, provision or deploy without authorization. A push to main can deploy the frontend independently.
 4. Update the checklist below at every phase handoff. Use focused commits and verify the pushed SHA.
 
@@ -17,7 +17,7 @@ Resume `feat/phase-3-graph-foundation` from verified local and remote Phase 2 ti
 | --- | --- | --- |
 | 1 | Stabilize the current application | Implemented and locally verified. Release pending |
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
-| 3 | Controlled graph foundation | In progress on dedicated branch |
+| 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Planned after Phase 3 |
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
 | 6 | Production cutover and validation | Planned after staging and release approval |
@@ -25,13 +25,27 @@ Resume `feat/phase-3-graph-foundation` from verified local and remote Phase 2 ti
 ## Phase 3 implementation checklist
 
 - [x] Confirm Phase 2 remote base, implementation and local baseline. 50 fast tests passed and 71 cached model windows passed. Actions API returned 404.
-- [x] Fence chat admission and publication in SQL. The two new contract tests failed before implementation. 13 focused tests passed with the new ledger in `e0b430f`. API integration and concurrency checks follow.
+- [x] Fence chat admission and publication in SQL. The two new contract tests failed before implementation. 13 focused tests passed with the new ledger in `e0b430f`. Later checks cover API integration and concurrent publication.
 - [x] Add per-stage and per-turn metering, rolling SQL provider limits and one guarded transient retry. Historical reranking reproduced .988/.959 and .977/.917 offline.
 - [x] Bound direct and graph execution and preserve SSE v1. Three API and tool cases failed before wiring dispatch. Seed 438 replay and synthetic cycle, scope, disconnect and revision tests passed. Local fast 69 and PostgreSQL 7 passed including 100 two-writer interleavings. Frontend lint, TypeScript, 7 tests and build passed.
 - [x] Compare frozen retrieval results. All historical and SQL file ranks matched Phase 2, including 86/86 SQL candidate hits and 84/86 hit@3.
 - [x] Expand parity to the full 86-question SQL corpus. The first replay found that question 78 could exceed the verifier input window. Count both templates when packing, reserve the full answer and recheck access before a provider retry. All 86 pairs matched on rerun. Full local suite passed 83 tests including a lost commit acknowledgement.
 - [x] Exercise explicit source filters, stale worker cleanup and SQLite write locking. Reuse a migrated empty template for isolated API tests. Final marker checks passed with the cached GPT vocabulary. Fast 77, PostgreSQL 8, retrieval 11 and agent or contracts 29, with overlap across markers.
-- [ ] Document recovery and verify remote SHA. Keep graph off by default. No Azure, live inference, checkpoints or deployment.
+- [x] Document [recovery and verification](docs/phase-3.md). Compare the pushed tip with local HEAD at handoff. Keep graph off by default. No Azure, live inference, checkpoints or deployment.
+
+## Phase 3 record
+
+**16 December 2026** · Base `5630da6`. Implementation commits `e0b430f`, `a317d31`, `46b2c82`, `195a4d8` and `ade8f28` pushed to `feat/phase-3-graph-foundation`. No merge, deployment, paid inference or cloud provisioning. Azure spend $0 against the $100 annual student budget. No Phase 4 work.
+
+- **Decisions.** SQL conversations and messages remain canonical. Alembic `003_chat_runs` adds the default-off course flag, owner-scoped request digest, paired conversation key, partial unique active slot, lease, terminal state and usage. Matching completed requests replay the saved v1 response. Changed content or a replaced answer returns 409. Disconnect cancels the run. The current session, course, active sources and latest message guard publication. The 30-second sweep handles abandoned leases. Old v1 clients keep their original run correlation.
+- **Execution.** LangGraph 1.3.3 and the direct loop call the same guarded nodes and fixed server-scoped tools. All shipped turns use the simple profile. There is no planner call, persistent saver, v2 stream or multi-hop dispatch. A single coordinator meters retries, inputs, outputs and tool operations. SQL holds capacity for verification across users. Tokenizer counts use the local o200k vocabulary with a conservative byte fallback. Rollout and limits are in [Phase 3](docs/phase-3.md).
+- **Local checks.** Run the commands in [offline verification](docs/phase-3.md#offline-verification). All 85 backend tests passed together in 32.17 s. With the vocabulary installed, fast 77, PostgreSQL 8, retrieval 11 and agent or contracts 29 passed with zero skips. Markers overlap. Dependency check passed. No stale or duplicate publication in 100 forced PostgreSQL interleavings. Simulated commit acknowledgement loss replayed one result. Concurrency checks include provider holds and session revocation during a retry. All 71 tokenizer window samples passed. Frontend ESLint, TypeScript, 7 tests and production build passed. Compose configuration passed with a synthetic key. The disposable database was stopped.
+- **Fast timing.** Ten local Windows runs of 75 tests before template reuse took 17.72–21.51 s including launch with linear p95 20.71 s. Ten runs of the final 77 tests took 11.67–14.27 s with p95 14.04 s. Each client gets an independent copy of an empty migrated database. Migration and PostgreSQL tests still start separately. Other local work overlapped. Hosted runner performance remains unknown.
+- **Retrieval comparison.** The offline historical and hybrid runs reproduced every Phase 2 file rank. Local outputs `backend/historical-v1-5630da6d-225049.json` and `backend/hybrid-v1-e0b430ff-225300.json` compared with [the frozen artifact](frontend/app/benchmark/results-v1.json). Reranked 120 and 220 hit/MRR .988/.959 and .977/.917. SQL 86/86 candidate hits, 84/86 hit@3, .917 MRR@3, 86/86 hit@5, zero failures or empty lists. Warm search median/p95 1.32/1.49 s versus 2.37/2.62 s previously. Separate synthetic stress run measured .86375 forced HNSW overlap and 1.0 served. These are local diagnostics on one small labeled course and synthetic vectors.
+- **Paired replay.** `python -m app.eval.parity --offline` used seed 438, real cached retrieval, disposable pgvector, mocked Groq and stubbed quota charging. All 86 direct/graph pairs matched on normalized v1 frames, committed status and counters. Each of 172 turns used one draft, one check, two searches and zero planner calls. Only IDs 12 and 46 missed the top three in both arms. The second full run after the authorization changes measured first content/done at 1.64/1.79 s direct and 1.60/1.76 s graph on the first pair after indexing. Warm p95 over 85 pairs was 1.65/1.79 s direct and 1.67/1.83 s graph. These server timings exclude browser transport and live provider latency. The final source-filter and lease cleanup changes also passed the seeded HTTP replay.
+- **Local images.** The repository Docker builds stopped on a PyMuPDF download timeout from files.pythonhosted.org and npm ci ECONNRESET. Both images built locally with alternate cached dependencies under the `phase3-cached` tags. Backend used the Phase 1 base plus local Linux wheels and vocabulary, installed current requirements offline, checked dependencies, imported the app and migrated empty SQLite. Frontend used the Phase 1 node_modules with unchanged dependency lock and rebuilt the current Next app. Isolated Linux containers also passed 77 fast tests and 7 frontend tests with current read-only sources and networking disabled. Recheck normal Docker builds with working package downloads before release.
+- **Hosted CI and release.** GitHub Actions API returned 404 and the local GitHub CLI was signed out. No hosted status inferred. Live OAuth, model entitlement, real provider token accounting, human grounding, cold startup and larger courses remain unverified. A blocked native read may outlive cancellation, with its publication fenced.
+- **Rollback.** Set `knowledge_bases.graph_enabled` to false for the target course or all courses. New turns use direct execution. Allow running turns to finish or expire within 40 seconds. Retain the SQL schema and v1 replay reader. See [the operator procedure](docs/phase-3.md#rollout-and-recovery) before changing writers.
 
 ## Phase 2 implementation checklist
 
@@ -69,7 +83,7 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 ## Next chat
 
-Resume the Phase 2 branch and check hosted CI first. Keep the 220/40 control, candidate recall ≥.95, historical tolerance .002 and no more than one percentage point hit@3 regression. Keep larger-course evidence separate from this small file-level benchmark. Wait for explicit scope before moving to another phase.
+Resume `feat/phase-3-graph-foundation` and check the hosted jobs for the pushed tip, especially both Docker builds. Rerun the seeded replay before changing routing. Phase 3 is a local foundation for Phase 4 planning. Wait for explicit authorization to start. Keep the default-off flag, v1 clients, zero planner calls on simple turns, 220/40 control, ≥.95 candidate recall and .002 historical tolerance. Read §20 Phase 4 and §21 before designing the comparison plus exam holdout. Measure complex-task success separately from graph termination.
 
 ## Phase 1 record
 
@@ -89,7 +103,7 @@ Resume the Phase 2 branch and check hosted CI first. Keep the 220/40 control, ca
 
 - From `backend/` run `python -m pytest -q -m fast` and `python -m pytest -q -m postgres`. Follow [the disposable database setup](docs/phase-1.md#reproduce-locally). Count skips separately. Use the full ML dependencies for real local retrieval measurements.
 - From `frontend/` run `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. Follow local frontend instructions before editing Next.js code. See [CI](.github/workflows/ci.yml) for dependency installation and image builds.
-- The user has **$100 in Azure for Students credits over 12 months**. Phase 1 used $0 in Azure credits. Phase 2 should run locally. No storage vendor change has been selected. Keep paid inference, cloud provisioning, live migration and production deployment outside Phase 2.
+- The user has **$100 in Azure for Students credits over 12 months**. Phases 1–3 used $0 in Azure credits. Keep inference tests offline. No storage vendor change has been selected. Keep paid inference, cloud provisioning, live migration and production deployment outside the current local scope.
 - Keep credentials, personal documents, local agent settings and user data out of commits. Use synthetic test data. Record mocked and live checks separately.
 
 ## Update this file at every phase handoff
