@@ -5,7 +5,7 @@ import { useState, useEffect, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { googleLoginUrl } from "@/lib/api";
+import { startGoogleLogin, exchangeGoogleCode } from "@/lib/api";
 import { Button, Input, Card, Spinner } from "./ui";
 import { StudyMateMark } from "./StudyMateLogo";
 
@@ -21,26 +21,23 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     if (!auth.loading && auth.token) router.replace("/dashboard");
   }, [auth.loading, auth.token, router]);
 
-  // Handle the redirect back from Google OAuth: ?token=... (success) or ?error=...
+  const { loginWithToken } = auth;
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const token = params.get("token");
-    const err = params.get("error");
-    if (err) {
-      const reason = params.get("reason");
-      setError(`Google sign-in failed${reason ? ` (${reason})` : ""}. Please try again.`);
-      window.history.replaceState({}, "", window.location.pathname);
-    } else if (params.get("expired")) {
-      setError("Your session expired — please sign in again.");
-      window.history.replaceState({}, "", window.location.pathname);
-    } else if (token) {
-      window.history.replaceState({}, "", window.location.pathname);
-      auth
-        .loginWithToken(token)
-        .then(() => router.replace("/dashboard"))
-        .catch(() => setError("Sign-in failed."));
+    const code = new URLSearchParams(window.location.hash.slice(1)).get("code");
+    if (!code && !params.size) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (code) {
+      exchangeGoogleCode(code)
+        .then(({ access_token }) => loginWithToken(access_token))
+        .catch(() => setError("Google sign-in failed. Try signing in with your password."));
+    } else {
+      const message = params.has("expired") ? "Your session expired. Please sign in again."
+        : params.has("changed") ? "Password changed. Sign in again." : "Google sign-in failed.";
+      // The first setup consumes the URL, including under development Strict Mode.
+      queueMicrotask(() => setError(message));
     }
-  }, [auth, router]);
+  }, [loginWithToken]);
 
   const isLogin = mode === "login";
 
@@ -75,6 +72,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </p>
         </div>
 
+        <p className="mb-4 text-xs text-(--primary-3)">Refreshing the page ends this session.</p>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="auth-email" className="text-sm font-medium text-(--primary-2) ">Email</label>
@@ -117,8 +115,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <span className="h-px flex-1 bg-(--soft) " />
         </div>
 
-        <a
-          href={googleLoginUrl()}
+        <button
+          type="button"
+          onClick={() => startGoogleLogin().catch(() => setError("Google sign-in requires secure browser storage."))}
           className="flex w-full items-center justify-center gap-2 rounded-xl border border-(--hairline) bg-white/70 px-4 py-2.5 text-sm font-medium text-(--primary-2) backdrop-blur-sm transition-colors hover:bg-white    "
         >
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -128,7 +127,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z" />
           </svg>
           Continue with Google
-        </a>
+        </button>
 
         <p className="mt-6 text-center text-sm text-(--primary-3) ">
           {isLogin ? "New to StudyMate? " : "Already have an account? "}

@@ -21,25 +21,30 @@ export function CitationDrawer({
   onClose: () => void;
 }) {
   const open = !!citation;
-  const [img, setImg] = useState<string | null>(null);
-  const [loadingImg, setLoadingImg] = useState(false);
+  const [preview, setPreview] = useState<{ source: Citation; url: string | null } | null>(null);
+  const img = preview?.source === citation ? preview.url : null;
+  const loadingImg = citation?.doc_id != null && citation.page != null && preview?.source !== citation;
   useEscapeKey(open, onClose);
 
   useEffect(() => {
-    setImg(null);
     if (!citation || citation.doc_id == null || citation.page == null) return;
+    let active = true;
     let url: string | null = null;
-    setLoadingImg(true);
-    api
-      .fetchDocumentPageImage(token, kbId, citation.doc_id, citation.page, citation.snippet)
-      .then((u) => {
-        url = u;
-        setImg(u);
+    api.fetchDocumentPageImage(token, kbId, citation.doc_id, citation.page, citation.snippet)
+      .then((result) => {
+        if (!active) return URL.revokeObjectURL(result);
+        url = result;
+        setPreview({ source: citation, url });
       })
-      .catch(() => setImg(null)) // no source file (e.g. demo) -> snippet fallback
-      .finally(() => setLoadingImg(false));
+      .catch(() => {
+        if (active) setPreview({ source: citation, url: null });
+      });
     return () => {
-      if (url) URL.revokeObjectURL(url);
+      active = false;
+      if (url) {
+        URL.revokeObjectURL(url);
+        setPreview((current) => current?.url === url ? null : current);
+      }
     };
   }, [citation, kbId, token]);
 
