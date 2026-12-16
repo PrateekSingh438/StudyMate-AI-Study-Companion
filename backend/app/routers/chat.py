@@ -9,19 +9,21 @@ each scoped to the authenticated user's knowledge bases."""
 import json
 import logging
 import re
+from uuid import uuid4
+from anyio import from_thread
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from ..database import get_db, SessionLocal
-from ..ratelimit import limiter
-from ..auth import get_current_user
+from ..ratelimit import limiter, charge
+from ..auth import get_current_user, owned_kb
 from ..models import User, KnowledgeBase, Conversation, Message
-from ..schemas import ConversationOut, ConversationDetail, ConversationUpdate, MessageOut
+from ..schemas import ChatRequest, ConversationOut, ConversationDetail, ConversationUpdate, MessageOut
 from ..config import settings
 from ..rag.retriever import retrieve_with_retry
 from ..rag.query_router import route, CONVERSATIONAL_SYSTEM
 from ..rag.generator import build_messages, citations_from_hits, NOT_FOUND_ANSWER
-from ..rag.llm import chat, chat_stream
+from ..rag.llm import chat, chat_stream, resolve_model, ProviderError
 from ..rag.exam_linker import find_related_exam_questions
 from ..rag.verifier import self_check, revise_answer
 
@@ -42,13 +44,6 @@ _REWRITE_SYSTEM = (
     "their study material, resolving references like 'that' or 'it' from the "
     "conversation. Keep it short. Output ONLY the rewritten query."
 )
-
-
-def _owned_kb_or_404(kb_id: int, user: User, db: Session) -> KnowledgeBase:
-    kb = db.query(KnowledgeBase).filter_by(id=kb_id, owner_id=user.id).first()
-    if not kb:
-        raise HTTPException(404, "Knowledge base not found")
-    return kb
 
 
 def _owned_conversation_or_404(conv_id: int, user: User, db: Session) -> Conversation:
@@ -82,7 +77,7 @@ def _retrieval_query(question: str, prior: list) -> str:
         if rewritten:
             return rewritten
     except Exception:
-        logger.warning("Follow-up query rewrite failed; using heuristic", exc_info=True)
+        logger.warning("Follow-up query rewrite failed; using heuristic")
     return f"{last_user} {question}"
 
 
@@ -95,34 +90,56 @@ def _mark_used_citations(citations: list, answer: str) -> list:
     return citations
 
 
+def checked_answer(question, hits, draft, model):
+    def check(answer):
+        try:
+            result = self_check(answer, hits)
+        except Exception:
+            return {"verdict": "unavailable", "unsupported": [], "revised": False}
+        tags = re.findall(r"\[S(\d+)\]", answer)
+        valid = {str(i + 1) for i in range(len(hits))}
+        if result["verdict"] == "pass" and (not tags or any(tag not in valid for tag in tags)):
+            result["verdict"] = "unavailable"
+        return result
+
+    result = check(draft)
+    if result["verdict"] == "fail" and result["unsupported"]:
+        try:
+            new = revise_answer(question, hits, draft, result["unsupported"], model=model)
+        except Exception:
+            return draft, result
+        if new and new != draft:
+            return new, {**check(new), "revised": True, "rechecked": True}
+    return draft, result
+
+
 @router.post("/{kb_id}")
 @limiter.limit("30/minute")
-def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Depends(get_db),
+def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    _owned_kb_or_404(kb_id, user, db)
-    question = payload.get("question")
-    if not question:
-        raise HTTPException(400, "question is required")
-    conversation_id = payload.get("conversation_id")
-    model = payload.get("model")  # optional LLM override; validated in chat_stream
-    regenerate = bool(payload.get("regenerate"))
-
-    # Load prior turns for multi-turn context.
-    history, prior = [], []
+    owned_kb(kb_id, user, db)
+    question = payload.question
+    conversation_id = payload.conversation_id
+    model = resolve_model(payload.model, "stream")
+    regenerate = payload.regenerate
+    run_id = payload.run_id or uuid4().hex
+    owner_id, version = user.id, user.session_version
+    prior = []
     if conversation_id:
-        conv = db.query(Conversation).filter_by(id=conversation_id, kb_id=kb_id).first()
-        if conv:
-            prior = (db.query(Message)
-                     .filter_by(conversation_id=conv.id)
-                     .order_by(Message.created_at.asc(), Message.id.asc())
-                     .all())
-    if regenerate and prior:
-        # Regenerating the last answer: the model shouldn't see (or repeat) it,
-        # and the question is already the conversation's last user message.
-        if prior[-1].role == "assistant":
-            prior = prior[:-1]
-        if prior and prior[-1].role == "user" and prior[-1].content == question:
-            prior = prior[:-1]
+        if not db.query(Conversation).filter_by(id=conversation_id, kb_id=kb_id).first():
+            raise HTTPException(404, "Conversation not found")
+        prior = db.query(Message).filter_by(conversation_id=conversation_id).order_by(
+            Message.id.desc()).limit(8).all()[::-1]
+    latest = prior[-1].id if prior else None
+    if regenerate:
+        if (len(prior) < 2 or latest != payload.target_id or prior[-1].role != "assistant"
+                or prior[-2].role != "user" or prior[-2].content != question):
+            raise HTTPException(409, "This conversation changed. Reload before regenerating.")
+        prior = prior[:-2]
+    if db.query(Message.id).filter_by(run_id=run_id).first():
+        raise HTTPException(409, "Request already saved")
+    db.close()
+    charge(owner_id)
     history = [{"role": m.role, "content": _TAG_RE.sub("", m.content)}
                for m in prior[-6:]]
 
@@ -143,35 +160,37 @@ def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Dep
         citations = citations_from_hits(hits)
         messages = build_messages(question, hits, history=history)
 
-    def persist(full: str, cites: list, verification: dict | None) -> int:
-        # Persist with a fresh session (the request session is closed by now).
-        s = SessionLocal()
-        try:
-            conv = s.get(Conversation, conversation_id) if conversation_id else None
-            # never append to a conversation outside this KB
-            if conv and conv.kb_id != kb_id:
-                conv = None
-            if not conv:
+    def persist(full, cites, verification):
+        with SessionLocal.begin() as s:
+            owner = s.query(User).filter_by(id=owner_id, session_version=version).first()
+            if not owner:
+                raise HTTPException(401, "Session revoked")
+            owned_kb(kb_id, owner, s, lock=True)
+            if conversation_id:
+                conv = s.query(Conversation).filter_by(id=conversation_id, kb_id=kb_id).with_for_update().first()
+                old = s.query(Message).filter_by(conversation_id=conversation_id).order_by(Message.id.desc()).first()
+                if not conv or (old.id if old else None) != latest:
+                    raise HTTPException(409, "Conversation changed")
+            else:
                 conv = Conversation(kb_id=kb_id, title=question[:60])
                 s.add(conv)
                 s.flush()
             if regenerate:
-                # The new answer replaces the old one instead of stacking under it.
-                old = (s.query(Message)
-                       .filter_by(conversation_id=conv.id, role="assistant")
-                       .order_by(Message.created_at.desc(), Message.id.desc())
-                       .first())
-                if old:
-                    s.delete(old)
+                # Insert first to prevent SQLite from reusing the previous message id.
+                previous = old
             else:
                 s.add(Message(conversation_id=conv.id, role="user", content=question))
-            s.add(Message(conversation_id=conv.id, role="assistant",
-                          content=full, citations=json.dumps(cites),
-                          verification=json.dumps(verification) if verification else None))
-            s.commit()
-            return conv.id
-        finally:
-            s.close()
+            answer = Message(conversation_id=conv.id, role="assistant", run_id=run_id,
+                             content=full, citations=json.dumps(cites),
+                             verification=json.dumps(verification) if verification else None)
+            s.add(answer)
+            s.flush()
+            if regenerate:
+                s.delete(previous)
+            return conv.id, answer.id
+
+    def failure(message):
+        return "data: " + json.dumps({"type": "error", "error": message}) + "\n\n"
 
     def stream():
         full = ""
@@ -185,34 +204,17 @@ def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Dep
                 for tok in chat_stream(messages, model=model):
                     full += tok
                     yield f"data: {json.dumps({'type': 'token', 'content': tok})}\n\n"
-            except Exception as e:
-                # Don't let an LLM error (e.g. Groq 429 rate limit) kill the stream —
-                # emit a readable message and still finish cleanly.
-                logger.warning("LLM stream failed: %s", e)
-                rate = "rate_limit" in str(e).lower() or "429" in str(e)
-                msg = ("The AI service has hit its free-tier rate limit. Please try again "
-                       "in a few minutes." if rate
-                       else "Sorry — the AI service is temporarily unavailable. Please try again.")
-                note = ("\n\n_" + msg + "_") if full.strip() else ("⚠️ " + msg)
-                full += note
-                yield f"data: {json.dumps({'type': 'token', 'content': note})}\n\n"
+            except Exception as exc:
+                logger.warning("Generation interrupted")
+                yield failure(str(exc) if isinstance(exc, ProviderError) else "Answer interrupted. Please retry.")
+                return
+        if not full.strip():
+            yield failure("Empty answer. Please retry.")
+            return
 
-        # Agentic self-check: verify the draft's claims against the sources and,
-        # if anything is unsupported, do one bounded revision. Runs after the
-        # stream so it never delays tokens; a failure just skips the badge.
         verification = None
-        if settings.self_check and hits and full.strip() and NOT_FOUND_ANSWER not in full:
-            try:
-                verification = self_check(full, hits)
-                if verification["verdict"] == "fail":
-                    revised = revise_answer(question, hits, full,
-                                            verification["unsupported"], model=model)
-                    if revised:
-                        full = revised
-                        verification["revised"] = True
-            except Exception:
-                logger.warning("Self-check unavailable for this answer", exc_info=True)
-                verification = None
+        if settings.self_check and hits and full.strip() != NOT_FOUND_ANSWER:
+            full, verification = checked_answer(question, hits, full, model)
 
         cites = _mark_used_citations(citations, full)
         # Related past-exam questions are nice-to-have metadata: computed after the
@@ -222,9 +224,16 @@ def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Dep
             try:
                 exam_links = find_related_exam_questions(kb_id, retrieval_query)
             except Exception:
-                logger.warning("Exam-link lookup failed", exc_info=True)
-        cid = persist(full, cites, verification)
-        done = {"type": "done", "conversation_id": cid, "citations": cites,
+                logger.warning("Exam-link lookup failed")
+        if from_thread.run(request.is_disconnected):
+            return
+        try:
+            cid, answer_id = persist(full, cites, verification)
+        except Exception:
+            logger.warning("Chat commit declined")
+            yield failure("Answer could not be saved. Reload the conversation and try again.")
+            return
+        done = {"type": "done", "message_id": answer_id, "run_id": run_id, "conversation_id": cid, "citations": cites,
                 "exam_links": exam_links, "verification": verification,
                 "route": query_route}
         if verification and verification.get("revised"):
@@ -238,7 +247,7 @@ def chat_endpoint(request: Request, kb_id: int, payload: dict, db: Session = Dep
 @router.get("/conversations", response_model=list[ConversationOut])
 def list_conversations(kb_id: int, db: Session = Depends(get_db),
                        user: User = Depends(get_current_user)):
-    _owned_kb_or_404(kb_id, user, db)
+    owned_kb(kb_id, user, db)
     return (db.query(Conversation)
             .filter_by(kb_id=kb_id)
             .order_by(Conversation.created_at.desc())
