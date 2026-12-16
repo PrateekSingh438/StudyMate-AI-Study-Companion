@@ -1,10 +1,10 @@
 """Quiz endpoint. Verifies KB ownership, then returns structured multiple-choice
 questions grounded in that KB's notes for the interactive quiz UI."""
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..auth import get_current_user, owned_kb
-from ..models import User, KnowledgeBase
+from ..models import User
 from ..schemas import QuizRequest, QuizResponse
 from ..rag.quiz import generate_quiz
 from ..ratelimit import limiter, charge

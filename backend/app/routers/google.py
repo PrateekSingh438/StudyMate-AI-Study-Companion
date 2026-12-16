@@ -51,7 +51,7 @@ def google_login(request: Request, challenge: str = Query(pattern=PROOF), db: Se
     db.commit()
     params = dict(client_id=settings.google_client_id, redirect_uri=settings.google_redirect_uri,
                   response_type="code", scope="openid email profile", state=state,
-                  nonce=derive(state, "nonce"), code_challenge= digest(derive(state, "pkce")),
+                  nonce=derive(state, "nonce"), code_challenge=digest(derive(state, "pkce")),
                   code_challenge_method="S256", prompt="select_account")
     response = redirect("https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(params))
     response.set_cookie(COOKIE, derive(state, "cookie"), path="/auth/google/callback",
@@ -73,6 +73,8 @@ def identity(code, state):
 def google_callback(request: Request, state: str = "", code: str = "", db: Session = Depends(get_db)):
     fail = redirect(settings.frontend_url + "/login?error=google")
     cookie = request.cookies.get(COOKIE, "")
+    if not settings.google_client_id or not settings.google_client_secret:
+        return fail
     if not code or not state or not cookie.isascii() or not hmac.compare_digest(cookie, derive(state, "cookie")):
         return fail
     challenge = db.scalar(delete(Grant).where(

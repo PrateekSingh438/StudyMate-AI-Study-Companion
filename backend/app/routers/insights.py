@@ -3,7 +3,7 @@ richer cross-document study insights (notes + exams -> ranked high-yield topics)
 Both verify KB ownership."""
 from functools import lru_cache
 from time import monotonic
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..auth import get_current_user, owned_kb

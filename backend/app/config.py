@@ -36,11 +36,11 @@ class Settings(BaseSettings):
     # document-level context into the vector. Display/citations use raw text.
     contextual_embeddings: bool = True
     # Agentic self-check: verify each answer's claims against its sources after
-    # streaming (one extra fast-model call; +1 revision call only on failure).
+    # streaming (one check plus a bounded revision and recheck on failure).
     self_check: bool = True
     upload_dir: str = "./uploads"
     # Upload guards: reject oversized files outright, and cap how many pages get
-    # the expensive OCR fallback (text-layer pages are cheap and stay uncapped).
+    # the expensive OCR fallback (all pages also count toward max_pages).
     max_upload_mb: int = 25
     max_pages: int = 300
     max_pixels: int = 12_000_000

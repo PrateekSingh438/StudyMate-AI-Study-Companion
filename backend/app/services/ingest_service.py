@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import BoundedSemaphore
 from uuid import uuid4
 
-from sqlalchemy import or_, update
+from sqlalchemy import exists, or_, update
 
 from ..config import settings
 from ..database import SessionLocal
@@ -72,7 +72,12 @@ def _run(doc_id, generation):
 
 def recover():
     drain_cleanup()
-    with SessionLocal() as db:
+    with SessionLocal.begin() as db:
+        # Check only legacy rows. Current publishers cannot commit ready without chunks.
+        db.execute(update(Document).where(
+            Document.generation.is_(None), Document.status == "ready",
+            ~exists().where(Chunk.doc_id == Document.id, Chunk.kb_id == Document.kb_id)
+        ).values(status="failed", num_chunks=0, error="Missing search data. Retry to rebuild."))
         jobs = (db.query(Document.id, Document.generation).filter(
             Document.status == "processing", available(datetime.utcnow()))
             .order_by(Document.id).limit(10).all())

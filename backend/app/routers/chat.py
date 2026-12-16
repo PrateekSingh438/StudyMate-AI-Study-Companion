@@ -175,10 +175,7 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
                 conv = Conversation(kb_id=kb_id, title=question[:60])
                 s.add(conv)
                 s.flush()
-            if regenerate:
-                # Insert first to prevent SQLite from reusing the previous message id.
-                previous = old
-            else:
+            if not regenerate:
                 s.add(Message(conversation_id=conv.id, role="user", content=question))
             answer = Message(conversation_id=conv.id, role="assistant", run_id=run_id,
                              content=full, citations=json.dumps(cites),
@@ -186,7 +183,8 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
             s.add(answer)
             s.flush()
             if regenerate:
-                s.delete(previous)
+                # Flush first so SQLite cannot reuse the target id.
+                s.delete(old)
             return conv.id, answer.id
 
     def failure(message):
@@ -202,6 +200,8 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
         else:
             try:
                 for tok in chat_stream(messages, model=model):
+                    if from_thread.run(request.is_disconnected):
+                        return
                     full += tok
                     yield f"data: {json.dumps({'type': 'token', 'content': tok})}\n\n"
             except Exception as exc:

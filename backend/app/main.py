@@ -2,6 +2,8 @@
 import logging
 import threading
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+from starlette.formparsers import MultiPartException
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
@@ -44,6 +46,16 @@ def _check_secret_key():
         raise RuntimeError("Set SECRET_KEY from 32 random bytes before startup")
     if settings.algorithm != "HS256" or not 1 <= settings.access_token_expire_minutes <= 60:
         raise RuntimeError("Use HS256 and an access token lifetime of 1 to 60 minutes")
+    if settings.google_client_id:
+        callback = urlsplit(settings.google_redirect_uri)
+        frontend = urlsplit(settings.frontend_url)
+        for url in (frontend, callback):
+            local = url.hostname in ("localhost", "127.0.0.1") and url.scheme == "http"
+            if not url.hostname or (url.scheme != "https" and not local) or url.query or url.fragment:
+                raise RuntimeError("Configure secure OAuth origins")
+        if (callback.path != "/auth/google/callback" or frontend.path
+                or settings.frontend_url not in {s.strip() for s in settings.cors_origins.split(",")}):
+            raise RuntimeError("Check Google callback and frontend origin")
     if "*" in settings.cors_origins:
         raise RuntimeError("List explicit frontend origins")
 
@@ -70,7 +82,37 @@ async def lifespan(app: FastAPI):
         worker.join(timeout=2)
 
 
+class UploadLimit:
+    """Reject oversized form bodies even when the transport omits Content-Length."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "POST":
+            return await self.app(scope, receive, send)
+        if not scope["path"].rstrip("/").endswith("/documents"):
+            return await self.app(scope, receive, send)
+        remaining = settings.max_upload_mb * 1024 * 1024 + 65536
+        size = dict(scope["headers"]).get(b"content-length", b"")
+        if size.isdigit() and int(size) > remaining:
+            return await JSONResponse({"detail": "File too large"}, 413)(scope, receive, send)
+
+        async def bounded():
+            nonlocal remaining
+            message = await receive()
+            remaining -= len(message.get("body", b""))
+            if remaining < 0:
+                # Starlette closes partially spooled files for multipart errors.
+                raise MultiPartException("File too large")
+            return message
+
+        await self.app(scope, bounded, send)
+
+
 app = FastAPI(title="StudyMate API", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(UploadLimit)
 
 # Per-IP rate limiting (see ratelimit.py). Only routes decorated with
 # @limiter.limit(...) are throttled; /health and everything else are exempt.

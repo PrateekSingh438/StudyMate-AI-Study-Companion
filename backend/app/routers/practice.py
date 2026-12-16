@@ -1,10 +1,10 @@
 """Practice question generation endpoint. Verifies KB ownership, then generates
 questions grounded in that KB's notes via the RAG practice module."""
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..auth import get_current_user, owned_kb
-from ..models import User, KnowledgeBase
+from ..models import User
 from ..schemas import PracticeRequest, PracticeResponse
 from ..rag.practice import generate_practice_questions
 from ..ratelimit import limiter, charge

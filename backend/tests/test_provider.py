@@ -57,3 +57,14 @@ def test_stream_completion(monkeypatch, finish):
         with pytest.raises(llm.ProviderError):
             list(llm.chat_stream([]))
     assert stream.closed
+
+
+def test_no_query_text_in_traces(monkeypatch):
+    from app.rag import retriever
+
+    lines = []
+    monkeypatch.setattr(retriever.trace_logger, "info", lines.append)
+    monkeypatch.setattr(retriever, "hybrid_search", lambda *a, **kw: [])
+    monkeypatch.setattr(llm, "chat", lambda *a, **kw: "private-rewrite")
+    retriever.retrieve_with_retry(1, "private-input")
+    assert lines and "private" not in "".join(lines)

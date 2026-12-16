@@ -84,3 +84,27 @@ def test_failed_publication_retains_previous_chunks(upload, client, owner, cours
     with SessionLocal() as db:
         assert db.get(Document, doc_id).status == "failed"
         assert [c.text for c in db.query(Chunk)] == original
+
+
+def test_oversized_upload(upload, monkeypatch):
+    monkeypatch.setattr(ingest.settings, "max_upload_mb", 1)
+    assert upload(b"%PDF-" + b"a" * 1100000).status_code == 413
+    assert upload(b"%PDF-" + b"a" * 1048576).status_code == 413
+
+
+def test_page_and_ocr_limits(tmp_path, monkeypatch):
+    from app.rag import loader
+    from pypdf import PdfWriter
+
+    path = tmp_path / "blank.pdf"
+    pdf = PdfWriter()
+    pdf.add_blank_page(100, 100)
+    pdf.add_blank_page(100, 100)
+    pdf.write(path)
+    monkeypatch.setattr(loader.settings, "max_ocr_pages", 1)
+    monkeypatch.setattr(loader, "_ocr_pages", lambda path, numbers: {n: "scanned" for n in numbers})
+    pages, skipped = loader.extract_pages(str(path))
+    assert pages[0]["text"] == "scanned" and skipped == 1
+    monkeypatch.setattr(loader.settings, "max_pages", 1)
+    with pytest.raises(ValueError):
+        loader.extract_pages(str(path))

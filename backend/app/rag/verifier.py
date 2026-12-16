@@ -1,18 +1,11 @@
-"""Agentic self-check: after an answer is drafted, a verifier pass reads the
-sources and the draft and flags claims the sources don't support. If anything
-fails, a single bounded revision rewrites the answer from the same sources.
-
-One critique call per answer (always the fast default model) and one revision
-call only when needed; the loop never iterates further, so latency and free-tier
-cost stay bounded. Runs after the tokens have streamed, so it never delays the
-first token — the corrected text, when there is one, replaces the draft in the
-final metadata event."""
+"""Check a draft against retrieved sources. The caller may revise once and recheck."""
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .llm import chat
 from .generator import SYSTEM_PROMPT, NOT_FOUND_ANSWER
+
 
 class Verdict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
