@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     groq_api_key: str = ""
+    # Local safety defaults. Operators may lower them for account-specific limits.
+    provider_rpm: int = 30
+    provider_rpd: int = 1000
+    provider_tpm: int = 8000
+    provider_tpd: int = 200000
     groq_model: str = "openai/gpt-oss-20b"
     embed_model: str = "BAAI/bge-small-en-v1.5"
     rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"

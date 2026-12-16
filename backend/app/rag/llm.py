@@ -4,6 +4,8 @@ from functools import lru_cache
 from groq import Groq
 
 from ..config import settings
+from ..agent.budgets import current_stage, input_bound
+from ..ratelimit import reserve_provider, settle_provider
 
 DEFAULT_MODEL = "openai/gpt-oss-20b"
 RETIRED = {"llama-3.1-8b-instant", "llama-3.3-70b-versatile"}
@@ -41,20 +43,50 @@ def _client():
 
 def _create(messages, temperature, max_tokens, model, stream=False, response_format=None):
     mode = "stream" if stream else "json" if response_format else "chat"
+    stage = current_stage.get()
+    output = min(stage.output, max_tokens) if stage else max_tokens + 256
+    prompt = input_bound(messages)
     kwargs = dict(model=resolve_model(model, mode), messages=messages, stream=stream,
-                  temperature=temperature, max_completion_tokens=max_tokens + 256,
+                  temperature=temperature, max_completion_tokens=output,
                   reasoning_effort="low", include_reasoning=False)
     if response_format:
         kwargs["response_format"] = response_format
-    try:
-        return _client().chat.completions.create(**kwargs)
-    except Exception as exc:
-        raise ProviderError(429 if getattr(exc, "status_code", None) == 429 else 503) from None
+    while True:
+        if stage:
+            stage.remaining()
+            stage.budget.reserve(prompt, output, stage.checking)
+        receipt = reserve_provider(prompt + output)
+        if stage:
+            kwargs["timeout"] = stage.remaining()
+        try:
+            response = _client().chat.completions.create(**kwargs)
+            return response, (receipt, stage, (prompt, output))
+        except Exception as exc:
+            code = getattr(exc, "status_code", None)
+            transient = isinstance(exc, TimeoutError) or code in {500, 502, 503, 504}
+            if stage and transient and not stage.budget.used["retries"]:
+                stage.budget.take("retries")
+                continue
+            raise ProviderError(429 if code == 429 else 503) from None
+
+
+def _settle(ticket, response):
+    receipt, stage, reservation = ticket
+    usage = getattr(response, "usage", None) or getattr(getattr(response, "x_groq", None), "usage", None)
+    if usage is None:
+        return
+    prompt = getattr(usage, "prompt_tokens", None)
+    output = getattr(usage, "completion_tokens", None)
+    if type(prompt) is int and type(output) is int and min(prompt, output) >= 0:
+        settle_provider(receipt, prompt + output)
+        if stage:
+            stage.budget.settle(reservation, prompt, output)
 
 
 def chat(messages, temperature=0.2, max_tokens=1024, response_format=None,
          model: str | None = None) -> str:
-    result = _create(messages, temperature, max_tokens, model, response_format=response_format)
+    result, ticket = _create(messages, temperature, max_tokens, model, response_format=response_format)
+    _settle(ticket, result)
     if result.choices:
         choice = result.choices[0]
         if choice.finish_reason == "stop" and (choice.message.content or "").strip():
@@ -63,11 +95,16 @@ def chat(messages, temperature=0.2, max_tokens=1024, response_format=None,
 
 
 def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = None):
-    stream = _create(messages, temperature, max_tokens, model, stream=True)
+    stream, ticket = _create(messages, temperature, max_tokens, model, stream=True)
+    last = None
     content = finished = False
     try:
         with stream:
             for chunk in stream:
+                if ticket[1]:
+                    ticket[1].remaining()
+                if getattr(chunk, "usage", None) or getattr(getattr(chunk, "x_groq", None), "usage", None):
+                    last = chunk
                 if not chunk.choices:
                     continue
                 choice = chunk.choices[0]
@@ -77,8 +114,8 @@ def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = 
                     yield delta
                 if choice.finish_reason:
                     finished = choice.finish_reason == "stop"
-                    break
     except Exception:
         raise ProviderError() from None
+    _settle(ticket, last)
     if not (content and finished):
         raise ProviderError()
