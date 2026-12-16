@@ -3,16 +3,17 @@
 All tunables (DB URL, JWT secret, model ids, storage dirs, Groq key) live here so
 nothing is hardcoded elsewhere. Secrets come from .env (git-ignored), never code.
 """
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     database_url: str = "postgresql://postgres:postgres@localhost:5432/studymate"
-    secret_key: str = "change-me"
+    secret_key: str = ""
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 10080
+    access_token_expire_minutes: int = 30
     groq_api_key: str = ""
-    groq_model: str = "llama-3.1-8b-instant"  # higher free-tier limits; 70b for more quality
+    groq_model: str = "openai/gpt-oss-20b"
     embed_model: str = "BAAI/bge-small-en-v1.5"
     rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     # Reranked hits scoring below this are dropped (ms-marco cross-encoders give
@@ -35,12 +36,15 @@ class Settings(BaseSettings):
     # document-level context into the vector. Display/citations use raw text.
     contextual_embeddings: bool = True
     # Agentic self-check: verify each answer's claims against its sources after
-    # streaming (one extra fast-model call; +1 revision call only on failure).
+    # streaming (one check plus a bounded revision and recheck on failure).
     self_check: bool = True
     upload_dir: str = "./uploads"
     # Upload guards: reject oversized files outright, and cap how many pages get
-    # the expensive OCR fallback (text-layer pages are cheap and stay uncapped).
+    # the expensive OCR fallback (all pages also count toward max_pages).
     max_upload_mb: int = 25
+    max_pages: int = 300
+    max_pixels: int = 12_000_000
+    max_text_chars: int = 1_000_000
     max_ocr_pages: int = 100
 
     # Google OAuth (optional — Google login is enabled only when these are set).
@@ -54,7 +58,7 @@ class Settings(BaseSettings):
 
     # env_file is relative to the process CWD (run uvicorn from backend/).
     # extra="ignore" so stray env vars never break startup.
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=os.getenv("STUDYMATE_ENV_FILE", ".env") or None, extra="ignore")
 
 
 settings = Settings()

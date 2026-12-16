@@ -1,12 +1,9 @@
 "use client";
-// Auth context. Holds the JWT and current user in React state, hydrated from
-// localStorage on load so a refresh keeps you signed in. Exposes login/register/
-// logout and a useRequireAuth() hook that redirects to /login when unauthenticated.
+// Access tokens live only for this page session.
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import * as api from "./api";
 
-const TOKEN_KEY = "studymate_token";
 
 interface User {
   id: number;
@@ -33,29 +30,25 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  // Hydrate from localStorage and verify the token on first load.
   useEffect(() => {
-    const saved = typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
-    if (!saved) {
-      setLoading(false);
-      return;
+    try {
+      localStorage.removeItem("studymate_token");
+    } catch {
+      // Storage may be disabled. Current sessions never read it.
     }
-    api
-      .getMe(saved)
-      .then((u) => {
-        setToken(saved);
-        setUser(u);
-      })
-      .catch(() => localStorage.removeItem(TOKEN_KEY))
-      .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (!token) return;
+    const payload = token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/");
+    const expiry = JSON.parse(atob(payload)).exp * 1000;
+    const timer = setTimeout(() => window.location.replace("/login?expired=1"), Math.max(0, expiry - Date.now()));
+    return () => clearTimeout(timer);
+  }, [token]);
+
   const applyToken = useCallback(async (tok: string) => {
-    localStorage.setItem(TOKEN_KEY, tok);
-    setToken(tok);
     const u = await api.getMe(tok);
+    setToken(tok);
     setUser(u);
   }, []);
 
@@ -76,14 +69,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
+    if (token) void api.logout(token).catch(() => {});
     setToken(null);
     setUser(null);
-  }, []);
+  }, [token]);
 
   return (
     <AuthContext.Provider
-      value={{ token, user, loading, login, register, loginWithToken: applyToken, setUser, logout }}
+      value={{ token, user, loading: false, login, register, loginWithToken: applyToken, setUser, logout }}
     >
       {children}
     </AuthContext.Provider>

@@ -20,7 +20,7 @@ Generic chatbots answer exam questions from *their* training data, not *your* sy
 - **OCR ingestion** — scanned PDFs and photos of notes are rendered (PyMuPDF) and OCR'd (RapidOCR), so image-only exam papers become searchable.
 - **Study tools** — practice questions, scored quizzes, day-by-day study plans, key-topic rankings, and exam insights mined from past papers.
 - **Observability** — every query emits a JSON trace (stage timings, candidate counts, score floors) on the `rag.trace` logger.
-- **Production hardening** — JWT + Google OAuth, per-IP rate limiting, upload/OCR caps, model warmup, ingestion crash recovery.
+- **Production hardening** — short-lived JWTs, browser-bound Google OAuth, SQL quotas, upload limits, lazy models and leased ingestion jobs.
 
 ## Tech Stack
 
@@ -29,7 +29,7 @@ Generic chatbots answer exam questions from *their* training data, not *your* sy
 | Frontend | Next.js 16 (App Router), TypeScript, Tailwind CSS v4, react-markdown + KaTeX |
 | Backend | FastAPI, SQLAlchemy, Pydantic, slowapi, python-jose |
 | Retrieval / ML | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), rank-bm25, pypdf, PyMuPDF, RapidOCR |
-| LLM | Groq — Llama 3.1 8B / Llama 3.3 70B |
+| LLM | Groq — GPT-OSS 20B / 120B |
 | Data | PostgreSQL + pgvector (vectors, metadata, and uploaded file bytes); SQLite fallback for local dev |
 | Infra | Docker · Hugging Face Spaces (API) · Vercel (frontend) · Neon (Postgres) |
 
@@ -41,7 +41,7 @@ flowchart LR
     F -->|REST + SSE| A[FastAPI<br/>HF Spaces, Docker]
     A --> R[RAG core<br/>plain Python]
     R -->|embed / rerank| M[sentence-transformers<br/>in-process]
-    R -->|generate| G[Groq<br/>Llama 3.1 / 3.3]
+    R -->|generate| G[Groq<br/>GPT-OSS 20B / 120B]
     A --> P[(PostgreSQL + pgvector<br/>Neon)]
     P --- P1[users · KBs · documents<br/>conversations · chunks + vectors<br/>raw file bytes]
 ```
@@ -103,14 +103,14 @@ Without a `DATABASE_URL`, the backend defaults to Postgres; point it at SQLite f
 cd backend
 python -m venv .venv && .venv\Scripts\activate     # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env           # set GROQ_API_KEY; optionally DATABASE_URL=sqlite:///./studymate.db
-uvicorn app.main:app --reload --port 8000
+cp .env.example .env           # set SECRET_KEY and GROQ_API_KEY, optionally DATABASE_URL=sqlite:///./studymate.db
+uvicorn app.main:app --reload --port 8000 --no-access-log
 ```
 
-**Frontend** (Node 18+):
+**Frontend** (Node 22.13+):
 ```bash
 cd frontend
-npm install
+npm ci
 echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
 npm run dev                     # http://localhost:3000
 ```
@@ -119,11 +119,15 @@ npm run dev                     # http://localhost:3000
 
 ## Configuration (`backend/.env`)
 
+Generate a unique key with `python -c "import secrets; print(secrets.token_hex(32))"` and store it in `SECRET_KEY`. Leave the Groq key blank for local offline tests. See [Phase 1 rollout and rollback](docs/phase-1.md) before upgrading an existing database or switching the Google callback.
+
+
 | Key | Purpose |
 |---|---|
 | `DATABASE_URL` | `postgresql://…` (pgvector) or `sqlite:///./studymate.db` for local dev |
-| `SECRET_KEY` | JWT signing secret (required against Postgres) |
-| `GROQ_API_KEY` / `GROQ_MODEL` | Groq key and default model (`llama-3.1-8b-instant`) |
+| `SECRET_KEY` | JWT signing secret (required in all environments) |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Defaults to 30 minutes and accepts 1–60 |
+| `GROQ_API_KEY` / `GROQ_MODEL` | Groq key and default model (`openai/gpt-oss-20b`) |
 | `EMBED_MODEL` / `RERANK_MODEL` | sentence-transformers model ids |
 | `SELF_CHECK` | Toggle the post-answer verifier pass (default on) |
 | `CONTEXTUAL_EMBEDDINGS` | Prefix chunks with doc title/page before embedding (default on) |
@@ -178,19 +182,19 @@ The cross-encoder reranker is the single highest-leverage stage: MRR rises from 
 |---|---|---|
 | Frontend | Vercel | Auto-deploys on push to `main` (root directory `frontend/`) |
 | Backend | Hugging Face Spaces (Docker) | Synced from `backend/` via the flow in `deploy/` |
-| Database | Neon | Serverless Postgres with pgvector; schema migrates itself on boot |
+| Database | Neon | Any compatible Postgres with pgvector can use the same schema. Review migrations before startup. |
 
 ## Known Limitations
 
 - Free-tier cold start (~30–60s after idle).
 - The eval set is small (86 labeled questions) — directional evidence, not a large-scale benchmark.
 - Uploaded file bytes live in Postgres; at real scale they belong in object storage.
-- Tokens in localStorage; HttpOnly cookies would be more XSS-resistant.
+- Sessions live in page memory. A full page refresh requires signing in again.
 
 ## Future Improvements
 
-- Object storage for uploads and per-user usage quotas.
-- pytest suite + CI, latency/cost instrumentation on top of the existing traces.
+- Object storage for uploads and per-user storage limits.
+- Latency and cost instrumentation on top of the existing traces.
 - Query-complexity routing (multi-hop decomposition for compound questions).
 - Async task queue for ingestion at higher concurrency.
 - HttpOnly-cookie auth with refresh tokens.

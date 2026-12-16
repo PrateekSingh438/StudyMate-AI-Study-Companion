@@ -102,6 +102,7 @@ export function ChatPanel({
         textareaRef.current?.focus();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        if (abortRef.current) return;
         setActiveId(null);
         setMessages([]);
         textareaRef.current?.focus();
@@ -127,8 +128,15 @@ export function ChatPanel({
   }, [token, kbId]);
 
   useEffect(() => {
-    loadConversations();
-  }, [loadConversations]);
+    let active = true;
+    api.listConversations(token, kbId).then((list) => {
+      if (active) setConversations(list);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      abortRef.current?.abort();
+    };
+  }, [token, kbId]);
 
   function onThreadScroll() {
     const el = scrollRef.current;
@@ -153,8 +161,10 @@ export function ChatPanel({
   }, [input]);
 
   async function selectConversation(id: number) {
+    if (sending) return;
     try {
       const detail = await api.getConversation(token, id);
+      if (abortRef.current) return;
       setActiveId(id);
       setMessages(detail.messages);
       atBottomRef.current = true;
@@ -164,12 +174,14 @@ export function ChatPanel({
   }
 
   function newChat() {
+    if (sending) return;
     setActiveId(null);
     setMessages([]);
   }
 
   async function removeConversation(id: number, e: MouseEvent) {
     e.stopPropagation();
+    if (sending) return;
     try {
       await api.deleteConversation(token, id);
     } catch {
@@ -230,6 +242,7 @@ export function ChatPanel({
     try {
       await api.streamChat(kbId, question, token, activeId, appendToken, (meta) => {
         finalizeLast({
+          id: meta.message_id,
           citations: meta.citations,
           exam_links: meta.exam_links,
           verification: meta.verification ?? null,
@@ -238,29 +251,13 @@ export function ChatPanel({
         });
         if (!activeId) setActiveId(meta.conversation_id);
         loadConversations();
-      }, { model: model || undefined, signal: controller.signal, regenerate });
+      }, { model: model || undefined, signal: controller.signal, regenerate,
+        targetId: regenerate ? messages.at(-1)?.id : undefined });
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        // User stopped generation — keep whatever streamed in so far.
-        finalizeLast({});
-      } else {
-        const rate = e instanceof Error && e.message === "rate_limited";
-        if (rate) toast("You're sending messages too quickly — give it a moment.", "error");
-        // Keep any partial answer; otherwise show a readable fallback.
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          next[next.length - 1] = {
-            ...last,
-            streaming: false,
-            content:
-              last.content ||
-              (rate
-                ? "Rate limit reached — please wait a few seconds and try again."
-                : "Sorry — something went wrong reaching the server."),
-          };
-          return next;
-        });
+      setMessages(messages);
+      if (!regenerate) setInput(question);
+      if (!controller.signal.aborted) {
+        toast(e instanceof Error ? e.message : "The answer was interrupted.", "error");
       }
     } finally {
       setSending(false);

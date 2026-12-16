@@ -1,7 +1,7 @@
 """Pydantic request/response models — the API's typed contract, kept separate
 from the ORM models. Phase 1 covers auth; later phases extend this file."""
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, ConfigDict
+from pydantic import BaseModel, EmailStr, ConfigDict, Field
 
 
 # ---- Auth ----
@@ -96,14 +96,20 @@ class DocumentOut(BaseModel):
     status: str
     error: str | None = None
     num_chunks: int
+    skipped_pages: int
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
 
 # ---- Chat / conversations ----
 class ChatRequest(BaseModel):
-    question: str
-    conversation_id: int | None = None
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=4000)
+    conversation_id: int | None = Field(None, gt=0)
+    regenerate: bool = False
+    target_id: int | None = Field(None, gt=0)
+    run_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
+    model: str | None = None
 
 
 class ConversationUpdate(BaseModel):
@@ -135,7 +141,7 @@ class ConversationDetail(BaseModel):
 
 # ---- Practice questions ----
 class PracticeRequest(BaseModel):
-    topic: str
+    topic: str = Field(min_length=1, max_length=500)
     n: int = 5
 
 
@@ -145,7 +151,7 @@ class PracticeResponse(BaseModel):
 
 # ---- Quiz ----
 class QuizRequest(BaseModel):
-    topic: str
+    topic: str = Field(min_length=1, max_length=500)
     n: int = 5
 
 

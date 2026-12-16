@@ -15,26 +15,19 @@ const IMP_STYLE: Record<string, string> = {
   low: "bg-(--soft) text-(--primary-2)  ",
 };
 
-export function StudyInsightsDialog({
-  token,
-  kbId,
-  open,
-  onClose,
-}: {
-  token: string;
-  kbId: number;
-  open: boolean;
-  onClose: () => void;
-}) {
+type DialogProps = { token: string; kbId: number; open: boolean; onClose: () => void };
+
+export function StudyInsightsDialog(props: DialogProps) {
+  return props.open ? <DialogContent key={props.kbId} {...props} /> : null;
+}
+
+function DialogContent({ token, kbId, onClose }: DialogProps) {
   const [loading, setLoading] = useState(true);
   const [hasDocs, setHasDocs] = useState(true);
   const [topics, setTopics] = useState<StudyTopic[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setLoading(true);
-    setError(null);
     api
       .getStudyInsights(token, kbId)
       .then((r) => {
@@ -43,11 +36,9 @@ export function StudyInsightsDialog({
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to analyze"))
       .finally(() => setLoading(false));
-  }, [open, token, kbId]);
+  }, [token, kbId]);
 
-  useEscapeKey(open, onClose);
-
-  if (!open) return null;
+  useEscapeKey(true, onClose);
 
   return (
     <div className="fade-in fixed inset-0 z-40 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>

@@ -49,9 +49,12 @@ export default function ProfilePage() {
   const { token, user, setUser, loading } = useRequireAuth();
 
   // editable profile fields
-  const [name, setName] = useState("");
-  const [institution, setInstitution] = useState("");
-  const [picture, setPicture] = useState("");
+  const [nameDraft, setName] = useState<string>();
+  const name = nameDraft ?? user?.name ?? "";
+  const [institutionDraft, setInstitution] = useState<string>();
+  const institution = institutionDraft ?? user?.institution ?? "";
+  const [pictureDraft, setPicture] = useState<string>();
+  const picture = pictureDraft ?? user?.picture ?? "";
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
   const [saveErr, setSaveErr] = useState<string | null>(null);
@@ -60,13 +63,6 @@ export default function ProfilePage() {
   const [stats, setStats] = useState<api.Stats | null>(null);
   const [site, setSite] = useState<api.SiteStats | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      setName(user.name || "");
-      setInstitution(user.institution || "");
-      setPicture(user.picture || "");
-    }
-  }, [user]);
 
   useEffect(() => {
     if (token) api.getStats(token).then(setStats).catch(() => {});
@@ -108,6 +104,9 @@ export default function ProfilePage() {
     try {
       const updated = await api.updateProfile(token, { name, institution, picture });
       setUser({ ...updated });
+      setName(undefined);
+      setInstitution(undefined);
+      setPicture(undefined);
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 2500);
     } catch (e) {
@@ -303,7 +302,7 @@ function ChangePasswordForm({ token }: { token: string }) {
     setBusy(true);
     try {
       await api.changePassword(token, cur, next);
-      setMsg({ ok: true, text: "Password changed" });
+      window.location.replace("/login?changed=1");
       setCur(""); setNext(""); setConfirm("");
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "Failed" });

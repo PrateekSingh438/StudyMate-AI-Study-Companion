@@ -25,22 +25,18 @@ export default function DashboardPage() {
   const [fetching, setFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     if (!token) return;
-    try {
-      const [list] = await Promise.all([api.listKBs(token)]);
-      setKbs(list);
-      api.getStats(token).then(setStats).catch(() => {});
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
-    } finally {
-      setFetching(false);
-    }
+    api.getStats(token).then(setStats).catch(() => {});
+    return api.listKBs(token)
+      .then(setKbs)
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load"))
+      .finally(() => setFetching(false));
   }, [token]);
 
   useEffect(() => {
-    if (token) refresh();
-  }, [token, refresh]);
+    void refresh();
+  }, [refresh]);
 
   async function createKb() {
     if (!token || !name.trim()) return;

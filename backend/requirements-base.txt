@@ -1,0 +1,28 @@
+# Pinned to the versions this app was developed and tested against, so a fresh
+# deploy can't silently pull breaking releases.
+fastapi==0.136.3
+uvicorn[standard]==0.48.0
+sqlalchemy==2.0.50
+psycopg2-binary==2.9.13
+pydantic==2.13.4
+pydantic-settings==2.14.1
+email-validator==2.3.0
+python-jose[cryptography]==3.5.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+python-multipart==0.0.30
+python-dotenv==1.2.2
+slowapi==0.1.9
+
+pgvector==0.4.2
+pypdf==6.12.2
+pymupdf==1.27.2.3
+
+rank-bm25==0.2.2
+groq==1.4.0
+numpy==2.4.6
+httpx==0.28.1
+alembic==1.20.1
+google-auth==2.63.7
+requests==2.34.2
+Pillow>=11.3,<13

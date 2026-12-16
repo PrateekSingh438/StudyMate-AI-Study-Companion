@@ -6,6 +6,7 @@
 // a non-technical visitor while still showing a technical reviewer real rigor.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useReducedMotion } from "framer-motion";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { NavBar } from "@/components/NavBar";
@@ -59,21 +60,20 @@ const METRICS = [
 
 function Bar({ value, highlight }: { value: number; highlight?: boolean }) {
   // Grow from 0 to the real width on mount so the chart "draws in".
-  const [w, setW] = useState(0);
+  const reduced = useReducedMotion();
+  const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      setW(value);
-      return;
-    }
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => setW(value)));
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => setShown(true));
+    });
     return () => cancelAnimationFrame(id);
-  }, [value]);
+  }, []);
   return (
     <div className="h-3 w-full overflow-hidden rounded-full bg-(--soft)/70 ">
       {/* Width is static; the draw-in is transform-only (no layout work). */}
       <div
-        className={`h-3 origin-left rounded-full transition-transform duration-700 ease-out ${highlight ? "bg-[var(--btn)]" : "bg-(--primary-3)"}`}
-        style={{ width: `${Math.round(value * 100)}%`, transform: `scaleX(${w > 0 ? 1 : 0})` }}
+        className={`h-3 origin-left rounded-full motion-safe:transition-transform duration-700 ease-out ${highlight ? "bg-[var(--btn)]" : "bg-(--primary-3)"}`}
+        style={{ width: `${Math.round(value * 100)}%`, transform: `scaleX(${reduced || shown ? 1 : 0})` }}
       />
     </div>
   );

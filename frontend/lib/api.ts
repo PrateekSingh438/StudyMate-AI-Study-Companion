@@ -30,6 +30,7 @@ export interface Doc {
   status: "processing" | "ready" | "failed";
   error: string | null;
   num_chunks: number;
+  skipped_pages: number;
   created_at: string;
 }
 export interface Citation {
@@ -52,9 +53,10 @@ export async function fetchDocumentPageImage(
   page: number,
   q?: string,
 ): Promise<string> {
-  const qs = q ? `?q=${encodeURIComponent(q)}` : "";
-  const res = await fetch(`${API}/kb/${kbId}/documents/${docId}/page/${page}${qs}`, {
-    headers: { Authorization: `Bearer ${token}` },
+  const res = await fetch(`${API}/kb/${kbId}/documents/${docId}/page/${page}`, {
+    method: "POST",
+    body: JSON.stringify({ snippet: q ?? "" }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error(`page ${res.status}`);
   return URL.createObjectURL(await res.blob());
@@ -73,7 +75,8 @@ export interface ConversationMeta {
 // against the retrieved sources after generation. `revised` means the draft
 // failed and was rewritten from the sources before being finalized.
 export interface Verification {
-  verdict: "pass" | "fail";
+  verdict: "pass" | "fail" | "unavailable";
+  rechecked?: boolean;
   unsupported?: string[];
   revised?: boolean;
 }
@@ -109,7 +112,6 @@ async function req<T>(
     // A 401 on an authenticated call means the session expired or the token is
     // invalid — clear it and bounce to login so the user isn't stuck on errors.
     if (res.status === 401 && token && typeof window !== "undefined") {
-      localStorage.removeItem("studymate_token");
       if (!window.location.pathname.startsWith("/login")) {
         window.location.href = "/login?expired=1";
       }
@@ -178,8 +180,26 @@ export const changePassword = (token: string, current_password: string, new_pass
 export const deleteAllData = (token: string) =>
   req<{ deleted: boolean }>("/auth/me/data", token, { method: "DELETE" });
 
-// Full URL to kick off the backend Google OAuth flow (a normal browser redirect).
-export const googleLoginUrl = () => `${API}/auth/google/login`;
+export const logout = (token: string) =>
+  req("/auth/logout", token, { method: "POST", keepalive: true });
+
+function base64url(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+export async function startGoogleLogin() {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const proof = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  sessionStorage.setItem("google_verifier", verifier);
+  window.location.assign(`${API}/auth/google/login?challenge=${base64url(new Uint8Array(proof))}`);
+}
+
+export async function exchangeGoogleCode(code: string) {
+  const verifier = sessionStorage.getItem("google_verifier");
+  sessionStorage.removeItem("google_verifier");
+  if (!verifier) throw new Error("Sign-in expired.");
+  return req<{ access_token: string }>("/auth/google/exchange", null, jsonBody({ code, verifier }));
+}
 
 // ---- Knowledge bases ----
 export const listKBs = (token: string) => req<KB[]>("/kb", token);
@@ -380,14 +400,16 @@ export async function streamChat(
   onToken: (t: string) => void,
   onDone: (m: {
     conversation_id: number;
+    message_id: number;
     citations: Citation[];
     exam_links: ExamLink[];
     verification?: Verification | null;
     // Present when the self-check revised the draft: replaces the streamed text.
     content?: string;
   }) => void,
-  opts: { model?: string; signal?: AbortSignal; regenerate?: boolean } = {},
+  opts: { model?: string; signal?: AbortSignal; regenerate?: boolean; targetId?: number } = {},
 ) {
+  const runId = crypto.randomUUID();
   const res = await fetch(`${API}/chat/${kbId}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -395,12 +417,16 @@ export async function streamChat(
       question,
       conversation_id: conversationId,
       model: opts.model,
+      run_id: runId,
+      target_id: opts.targetId,
       regenerate: opts.regenerate || undefined,
     }),
     signal: opts.signal,
   });
   if (!res.ok || !res.body) {
-    if (res.status === 429) throw new Error("rate_limited");
+    if (res.status === 401) window.location.replace("/login?expired=1");
+    if (res.status === 409) throw new Error("Conversation changed. Reload it before retrying.");
+    if (res.status === 429) throw new Error("Too many requests. Please wait a moment.");
     throw new Error(`Chat failed (${res.status})`);
   }
   const reader = res.body.getReader();
@@ -408,7 +434,7 @@ export async function streamChat(
   let buffer = "";
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) throw new Error("The answer was interrupted. Please retry.");
     buffer += decoder.decode(value, { stream: true });
     const parts = buffer.split("\n\n");
     buffer = parts.pop() || "";
@@ -416,7 +442,14 @@ export async function streamChat(
       if (!part.startsWith("data: ")) continue;
       const data = JSON.parse(part.slice(6));
       if (data.type === "token") onToken(data.content);
-      else if (data.type === "done") onDone(data);
+      else if (data.type === "error") throw new Error(data.error);
+      else if (data.type === "done") {
+        if (data.run_id !== runId || !data.message_id || !data.conversation_id) {
+          throw new Error("Incomplete chat result. Reload the conversation.");
+        }
+        onDone(data);
+        return;
+      }
     }
   }
 }

@@ -5,6 +5,8 @@ Vectors live in the `chunks` table (pgvector) and uploaded files in
 `document_files`, both in Postgres — so retrieval and the PDF preview survive a
 container rebuild instead of being lost on the Space's ephemeral disk."""
 from datetime import datetime
+from uuid import uuid4
+from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, LargeBinary
 from sqlalchemy.orm import relationship, declarative_base
 from pgvector.sqlalchemy import Vector
@@ -18,6 +20,8 @@ EMBED_DIM = 384
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True)
+    session_version = Column(Integer, nullable=False, server_default="0")
+    google_sub = Column(String, unique=True)
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)  # random/unusable for OAuth users
     name = Column(String, nullable=True)              # display name (profile / Google)
@@ -44,6 +48,12 @@ class KnowledgeBase(Base):
 class Document(Base):
     __tablename__ = "documents"
     id = Column(Integer, primary_key=True)
+    __table_args__ = (UniqueConstraint("id", "kb_id"),)
+    generation = Column(String, default=lambda: uuid4().hex)
+    claim = Column(String)
+    lease_until = Column(DateTime)
+    attempts = Column(Integer, nullable=False, server_default="0")
+    skipped_pages = Column(Integer, nullable=False, server_default="0")
     filename = Column(String, nullable=False)
     doc_type = Column(String, default="notes")       # "notes" | "exam"
     status = Column(String, default="processing")    # processing | ready | failed
@@ -69,6 +79,7 @@ class Message(Base):
     __tablename__ = "messages"
     id = Column(Integer, primary_key=True)
     conversation_id = Column(Integer, ForeignKey("conversations.id"))
+    run_id = Column(String, unique=True)
     role = Column(String)                            # "user" | "assistant"
     content = Column(Text)
     citations = Column(Text, default="[]")           # JSON string
@@ -98,19 +109,20 @@ class SiteStat(Base):
 
 
 class Chunk(Base):
-    """One embedded chunk of a document, stored in Postgres via pgvector. kb_id and
-    doc_id are logical references (not enforced FKs) so cleanup ordering is simple;
-    chunk_uid is the stable '<doc_id>_<chunk_index>' id used by the retriever."""
     __tablename__ = "chunks"
+    __table_args__ = (
+        ForeignKeyConstraint(["doc_id", "kb_id"], ["documents.id", "documents.kb_id"]),
+        UniqueConstraint("doc_id", "chunk_index"),
+    )
     id = Column(Integer, primary_key=True)
     chunk_uid = Column(String, index=True)
-    kb_id = Column(Integer, index=True)
-    doc_id = Column(Integer, index=True)
+    kb_id = Column(Integer, index=True, nullable=False)
+    doc_id = Column(Integer, index=True, nullable=False)
     text = Column(Text)
     source_file = Column(String)
     doc_type = Column(String)
     page = Column(Integer)
-    chunk_index = Column(Integer)
+    chunk_index = Column(Integer, nullable=False)
     embedding = Column(Vector(EMBED_DIM))
 
 
@@ -119,6 +131,33 @@ class DocumentFile(Base):
     (and re-ingestion) still works after the ephemeral disk is wiped. One row per
     document. For production scale this would move to object storage (S3/R2)."""
     __tablename__ = "document_files"
-    doc_id = Column(Integer, primary_key=True)
-    kb_id = Column(Integer, index=True)
+    __table_args__ = (
+        ForeignKeyConstraint(["doc_id", "kb_id"], ["documents.id", "documents.kb_id"]),
+    )
+    doc_id = Column(Integer, primary_key=True, nullable=False)
+    kb_id = Column(Integer, index=True, nullable=False)
     content = Column(LargeBinary)
+
+
+class Grant(Base):
+    __tablename__ = "oauth_grants"
+    digest = Column(String, primary_key=True)
+    challenge = Column(String, nullable=False)
+    expires = Column(DateTime, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    version = Column(Integer)
+
+
+class Budget(Base):
+    __tablename__ = "budgets"
+    key = Column(String, primary_key=True)
+    window = Column(Integer, nullable=False)
+    used = Column(Integer, nullable=False)
+
+
+class FileCleanup(Base):
+    __tablename__ = "file_cleanup"
+    id = Column(Integer, primary_key=True)
+    kb_id = Column(Integer, nullable=False)
+    doc_id = Column(Integer, nullable=False)
+    filename = Column(String, nullable=False)

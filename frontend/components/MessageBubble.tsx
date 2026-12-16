@@ -10,17 +10,9 @@ import { useToast } from "./Toast";
 
 // Badge for the agentic self-check that ran after the answer: every claim was
 // verified against the retrieved sources (and the draft rewritten if needed).
-// Pass/revised = a marker swipe (evidence); doubt = the examiner's red pen.
 function VerificationBadge({ v }: { v: Verification }) {
-  if (v.revised) {
-    return (
-      <span
-        className="mark-swipe inline-flex items-center gap-1 px-2 py-1 text-xs font-medium"
-        title="The first draft contained claims the sources didn't support, so the answer was rewritten from the sources."
-      >
-        <IconShieldCheck size={13} /> Rewritten from your sources
-      </span>
-    );
+  if (v.verdict === "unavailable" || (v.revised && !v.rechecked)) {
+    return <span className="text-xs text-(--primary-3)">Verification unavailable</span>;
   }
   if (v.verdict === "pass") {
     return (

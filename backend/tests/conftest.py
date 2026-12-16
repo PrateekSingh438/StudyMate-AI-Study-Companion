@@ -1,0 +1,70 @@
+"""All application imports below use synthetic settings and an isolated database."""
+import os
+import secrets
+import socket
+
+import pytest
+
+os.environ.update(
+    STUDYMATE_ENV_FILE="",
+    DATABASE_URL="sqlite://",
+    SECRET_KEY=secrets.token_hex(32),
+    GROQ_API_KEY="",
+    GROQ_MODEL="openai/gpt-oss-20b",
+    HF_HUB_OFFLINE="1",
+    SELF_CHECK="true",
+    GOOGLE_CLIENT_ID="",
+    GOOGLE_CLIENT_SECRET="",
+    FRONTEND_URL="http://localhost:3000",
+    CORS_ORIGINS="http://localhost:3000",
+)
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    original = socket.socket.connect
+
+    def blocked(sock, address):
+        if isinstance(address, tuple) and address[0] in ("127.0.0.1", "::1"):
+            return original(sock, address)
+        pytest.fail("Unexpected network connection")
+
+    monkeypatch.setattr(socket.socket, "connect", blocked)
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from app import database, main
+    from app.config import settings
+    from app.ratelimit import limiter
+
+    engine = create_engine("sqlite:///" + (tmp_path / "test.db").as_posix(),
+                           connect_args={"check_same_thread": False})
+    from sqlalchemy import event
+    event.listen(engine, "connect", database.sqlite_foreign_keys)
+    monkeypatch.setattr(database, "engine", engine)
+    database.SessionLocal.configure(bind=engine)
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(main, "_maintenance", lambda stop: None)
+    limiter.reset()
+    try:
+        with TestClient(main.app) as test_client:
+            yield test_client
+    finally:
+        engine.dispose()
+        database.SessionLocal.configure(bind=None)
+
+
+@pytest.fixture
+def owner(client):
+    result = client.post("/auth/register", json={"email": "owner@example.org",
+                                                  "password": "offline-passphrase"})
+    assert result.status_code == 200
+    return {"Authorization": "Bearer " + result.json()["access_token"]}
+
+
+@pytest.fixture
+def course(client, owner):
+    return client.post("/kb", headers=owner, json={"name": "Algorithms"}).json()["id"]

@@ -27,13 +27,11 @@ export function DocumentsPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  const refresh = useCallback(async () => {
-    try {
-      setDocs(await api.listDocuments(token, kbId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load documents");
-    }
-  }, [token, kbId]);
+  const refresh = useCallback(() =>
+    api.listDocuments(token, kbId)
+      .then(setDocs)
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load documents")),
+  [token, kbId]);
 
   useEffect(() => {
     refresh();
@@ -200,6 +198,7 @@ export function DocumentsPanel({
                 <p className="text-xs text-(--primary-3)">
                   <span className="capitalize">{d.doc_type}</span>
                   {d.status === "ready" && ` · ${d.num_chunks} chunks`}
+                  {d.skipped_pages > 0 && ` · OCR skipped on ${d.skipped_pages} pages`}
                 </p>
                 {d.status === "failed" && d.error && (
                   <p className="mt-0.5 truncate text-xs text-pen " title={d.error}>

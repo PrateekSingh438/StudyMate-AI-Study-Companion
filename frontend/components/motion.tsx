@@ -4,12 +4,7 @@
 // so things animate as they scroll into view rather than all at once on load.
 import { useEffect, useRef, useState, ReactNode } from "react";
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  );
-}
+import { useReducedMotion } from "framer-motion";
 
 // Fade + rise a block into view when it scrolls onscreen. `delay` (ms) staggers
 // siblings. Renders a <div> wrapper so it slots cleanly into grids/flex rows.
@@ -23,15 +18,12 @@ export function Reveal({
   delay?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (prefersReducedMotion()) {
-      setShown(true);
-      return;
-    }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -48,7 +40,7 @@ export function Reveal({
   return (
     <div
       ref={ref}
-      className={`reveal ${shown ? "in" : ""} ${className}`}
+      className={`reveal ${reduced || shown ? "in" : ""} ${className}`}
       style={{ transitionDelay: `${delay}ms` }}
     >
       {children}
@@ -68,16 +60,13 @@ export function CountUp({
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const reduced = useReducedMotion();
   const [inView, setInView] = useState(false);
   const [n, setN] = useState(0);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (prefersReducedMotion()) {
-      setInView(true);
-      return;
-    }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -92,11 +81,7 @@ export function CountUp({
   }, []);
 
   useEffect(() => {
-    if (!inView) return;
-    if (prefersReducedMotion()) {
-      setN(value);
-      return;
-    }
+    if (!inView || reduced) return;
     const start = performance.now();
     let raf = 0;
     const tick = (t: number) => {
@@ -107,11 +92,11 @@ export function CountUp({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [inView, value, durationMs]);
+  }, [inView, value, durationMs, reduced]);
 
   return (
     <span ref={ref} className={className}>
-      {n.toLocaleString()}
+      {(reduced ? value : n).toLocaleString()}
     </span>
   );
 }
