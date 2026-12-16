@@ -18,9 +18,9 @@ const plexMono = IBM_Plex_Mono({
 });
 
 const SITE_URL = "https://studymatewc.vercel.app";
-const TITLE = "StudyMate — AI study companion";
+const TITLE = "StudyMate - Grounded AI study workspace";
 const DESCRIPTION =
-  "Upload your notes and past papers, then get answers grounded only in your own material — with citations to the exact page.";
+  "Upload notes, scans, and past papers, then ask questions with answers grounded in your own material and cited to exact pages.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

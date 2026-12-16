@@ -1,9 +1,7 @@
 "use client";
-// Logged-out landing — an Apple-style, cinematic marketing page (modelled on
-// apple.com/mac). Monochrome black/white that supports BOTH light and dark mode:
-// all colors come from the .lp CSS variables (see globals.css) which flip with the
-// app's .dark theme. Animations use framer-motion: a load stagger, scroll-reveal
-// sections, a parallax hero reveal, a pinned/scrubbed sticky showcase, count-up stats.
+// Logged-out landing. Product-led instead of slogan-led: show the StudyMate
+// workflow, measured RAG pipeline, and current stack without repeating oversized
+// hero copy in every section.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,6 +14,7 @@ import { StudyMateLogo, StudyMateMark } from "@/components/StudyMateLogo";
 import {
   IconSun, IconMoon, IconMenu, IconX, IconUpload, IconCamera, IconFile,
   IconSparkles, IconTarget, IconShieldCheck, IconClipboard, IconCalendar,
+  IconCpu, IconChart, IconBook, IconCheck,
 } from "@/components/icons";
 import * as api from "@/lib/api";
 
@@ -213,9 +212,10 @@ function Nav() {
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const links: [string, string][] = [
-    ["#features", "Overview"],
+    ["#current-build", "Build"],
+    ["#toolkit", "Toolkit"],
     ["#how", "How it works"],
-    ["#specs", "Specs"],
+    ["#specs", "Results"],
   ];
   return (
     <motion.header
@@ -281,20 +281,26 @@ function Hero() {
           no hidden-until-hydration stagger on the most important content. */}
       <motion.div variants={stagger} initial={false} animate="show" style={reduce ? undefined : { y, opacity: fade }} className="flex flex-col items-center">
         <motion.p variants={item} className={`mb-5 ${EYEBROW}`}>
-          AI study companion
+          Plain-Python RAG study workspace
         </motion.p>
         <motion.h1 variants={item} className="text-[clamp(3.25rem,12vw,7.5rem)] font-semibold leading-[0.95] tracking-[-0.04em] text-[var(--lp-fg)]">
           StudyMate
         </motion.h1>
         <motion.p variants={item} className="mt-6 max-w-[640px] text-[clamp(1.3rem,3vw,1.9rem)] font-medium leading-snug text-[var(--lp-fg)]">
-          Answers from your notes.<br className="hidden sm:block" /> Nothing made up.
+          Upload notes, scans, and past papers.<br className="hidden sm:block" /> Get answers with page-level citations.
         </motion.p>
-        <motion.div variants={item} className="mt-7 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 text-[17px]">
-          <a href="#features" className="inline-flex items-center gap-1 text-[var(--lp-fg)] transition-opacity hover:opacity-70">
-            Learn more <span aria-hidden>›</span>
-          </a>
-          <Link href="/register" className="inline-flex items-center gap-1 text-[var(--lp-fg)] transition-opacity hover:opacity-70">
-            Get started <span aria-hidden>›</span>
+        <motion.div variants={item} className="mt-8 flex flex-wrap items-center justify-center gap-3 text-[15px]">
+          <Link
+            href="/register"
+            className="inline-flex items-center gap-2 rounded-full bg-[var(--lp-btn)] px-5 py-2.5 font-medium text-[var(--lp-btn-fg)] transition-transform hover:scale-[1.03]"
+          >
+            Start with your material <span aria-hidden>›</span>
+          </Link>
+          <Link
+            href="/benchmark"
+            className="inline-flex items-center gap-2 rounded-full border border-[var(--lp-hair)] bg-[var(--lp-soft)] px-5 py-2.5 font-medium text-[var(--lp-fg)] transition-colors hover:bg-[var(--lp-card)]"
+          >
+            View benchmark <span aria-hidden>›</span>
           </Link>
         </motion.div>
         <motion.div variants={item} className="mt-8">
@@ -302,10 +308,10 @@ function Hero() {
             href="/benchmark"
             className="group inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-[var(--lp-hair)] bg-[var(--lp-soft)] px-4 py-1.5 text-[13px] text-[var(--lp-muted)] transition-colors hover:text-[var(--lp-fg)]"
           >
-            <span className="font-semibold text-[var(--lp-fg)]">98% hit@3</span>
+            <span className="font-semibold text-[var(--lp-fg)]">0.98 hit-rate@3</span>
             <span className="hidden h-3 w-px bg-[var(--lp-hair)] sm:inline-block" />
             <span className="font-semibold text-[var(--lp-fg)]">0.96 MRR</span>
-            <span className="hidden sm:inline">· on an 86-question held-out set</span>
+            <span className="hidden sm:inline">· hybrid search + reranker on 86 eval questions</span>
             <span aria-hidden className="transition-transform group-hover:translate-x-0.5">›</span>
           </Link>
         </motion.div>
@@ -331,18 +337,88 @@ function Hero() {
   );
 }
 
+function ProjectSnapshot() {
+  const cards = [
+    {
+      icon: <IconUpload size={20} />,
+      label: "Inputs",
+      value: "PDFs and images",
+      detail: "Text PDFs use pypdf; scans and photos fall back to RapidOCR.",
+    },
+    {
+      icon: <IconCpu size={20} />,
+      label: "Retrieval",
+      value: "Hybrid RAG",
+      detail: "bge-small embeddings, keyword search, RRF fusion, and cross-encoder reranking.",
+    },
+    {
+      icon: <IconBook size={20} />,
+      label: "Storage",
+      value: "Postgres + pgvector",
+      detail: "Vectors, metadata, conversations, and uploaded file bytes survive rebuilds.",
+    },
+    {
+      icon: <IconChart size={20} />,
+      label: "Measured",
+      value: "0.98 hit-rate@3",
+      detail: "Reranking lifts MRR to 0.96 on the current 86-question eval set.",
+    },
+  ];
+
+  return (
+    <section id="current-build" className="mx-auto max-w-[1024px] px-5 pb-[clamp(4rem,9vw,7rem)]">
+      <Rise className="grid gap-8 lg:grid-cols-[0.9fr_1.4fr]">
+        <div className="flex flex-col justify-between gap-6">
+          <div>
+            <p className={`mb-3 ${EYEBROW}`}>Current project info</p>
+            <h2 className="text-[clamp(1.9rem,4vw,2.8rem)] font-semibold leading-[1.05] tracking-[-0.025em] text-[var(--lp-fg)]">
+              A working study app, not a mock landing page.
+            </h2>
+            <p className="mt-4 text-[16px] leading-relaxed text-[var(--lp-muted)]">
+              The frontend is Next.js 16 and React 19. The API is FastAPI, backed by SQLAlchemy,
+              Postgres/pgvector, Groq models, JWT auth, Google OAuth, and streaming chat over SSE.
+            </p>
+          </div>
+          <Link
+            href="/benchmark"
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--lp-hair)] bg-[var(--lp-soft)] px-4 py-2 text-[14px] font-medium text-[var(--lp-fg)] transition-colors hover:bg-[var(--lp-bubble)] hover:text-[var(--lp-bubble-fg)]"
+          >
+            Read the benchmark <span aria-hidden>›</span>
+          </Link>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {cards.map((card) => (
+            <div key={card.label} className="rounded-[18px] border border-[var(--lp-hair)] bg-[var(--lp-card-2)] p-4">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--lp-soft)] text-[var(--lp-fg)] ring-1 ring-inset ring-[var(--lp-hair)]">
+                  {card.icon}
+                </span>
+                <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--lp-muted)]">
+                  {card.label}
+                </span>
+              </div>
+              <h3 className="text-[18px] font-semibold text-[var(--lp-fg)]">{card.value}</h3>
+              <p className="mt-2 text-[14px] leading-relaxed text-[var(--lp-muted)]">{card.detail}</p>
+            </div>
+          ))}
+        </div>
+      </Rise>
+    </section>
+  );
+}
+
 function Feature({ id, eyebrow, title, body, image, flip = false, children }: {
   id?: string; eyebrow?: string; title: ReactNode; body: string; image?: string; flip?: boolean; children: ReactNode;
 }) {
   const reduce = useReducedMotion();
-  const titleCls = "text-[clamp(2.4rem,6vw,4.25rem)] font-semibold leading-[1.03] tracking-[-0.03em] text-[var(--lp-fg)]";
+  const titleCls = "text-[clamp(1.9rem,4.5vw,3.25rem)] font-semibold leading-[1.06] tracking-[-0.025em] text-[var(--lp-fg)]";
   return (
     <section id={id} className="mx-auto grid max-w-[1024px] items-center gap-10 px-5 py-[clamp(5.5rem,13vw,11rem)] md:grid-cols-2 md:gap-14">
       <Rise y={40} className={flip ? "md:order-2" : ""}>
         <div>
           {eyebrow && <p className={`mb-3 ${EYEBROW}`}>{eyebrow}</p>}
           <h2 className={titleCls}>{title}</h2>
-          <p className="mt-5 max-w-md text-[21px] leading-relaxed text-[var(--lp-muted)]">{body}</p>
+          <p className="mt-5 max-w-md text-[18px] leading-relaxed text-[var(--lp-muted)]">{body}</p>
         </div>
       </Rise>
       <motion.div
@@ -418,81 +494,94 @@ function Pipeline() {
   );
 }
 
-/* Apple-style pinned scrub: visual stays put while three captions crossfade. */
+/* Reliability details. This replaces the old full-screen slogan scrub with
+   concrete product behavior users can trust. */
 function StickyShowcase() {
-  const reduce = useReducedMotion();
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-
-  const slides = [
-    { k: "Ask in plain English.", s: "No prompt engineering. Just type your question like you'd ask a friend." },
-    { k: "Get a cited answer.", s: "Pulled only from your notes and past papers — with the exact page attached." },
-    { k: "Trust every claim.", s: "An agent re-checks each statement against your sources before you ever see it." },
+  const checks = [
+    {
+      icon: <IconTarget size={21} />,
+      k: "Retrieval trace",
+      s: "Each query logs timings, candidate counts, rerank scores, and what the relevance floor removed.",
+    },
+    {
+      icon: <IconShieldCheck size={21} />,
+      k: "Verifier pass",
+      s: "Answers are checked against the retrieved sources; unsupported drafts get one bounded revision.",
+    },
+    {
+      icon: <IconCheck size={21} />,
+      k: "Honest fallback",
+      s: "If hybrid search and one query rewrite still find nothing, StudyMate returns a deterministic not-found answer.",
+    },
   ];
-  const o0 = useTransform(scrollYProgress, [0.0, 0.06, 0.28, 0.34], [0, 1, 1, 0]);
-  const o1 = useTransform(scrollYProgress, [0.34, 0.40, 0.60, 0.66], [0, 1, 1, 0]);
-  const o2 = useTransform(scrollYProgress, [0.66, 0.72, 0.95, 1], [0, 1, 1, 0]);
-  const ops = [o0, o1, o2];
-  const glow = useTransform(scrollYProgress, [0, 0.5, 1], [0.05, 0.12, 0.05]);
-
-  if (reduce) {
-    return (
-      <section id="showcase" className="mx-auto max-w-[1024px] space-y-24 px-5 py-32 text-center">
-        {slides.map((sl) => (
-          <div key={sl.k}>
-            <h2 className="text-[clamp(2rem,5vw,3.5rem)] font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">{sl.k}</h2>
-            <p className="mx-auto mt-4 max-w-lg text-[21px] text-[var(--lp-muted)]">{sl.s}</p>
-          </div>
-        ))}
-      </section>
-    );
-  }
 
   return (
-    <section id="showcase" ref={ref} className="relative h-[320vh] bg-[var(--lp-bg-alt)]">
-      <div className="sticky top-0 flex h-screen flex-col items-center justify-center overflow-hidden px-5">
-        <div aria-hidden className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: "url(https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1600&q=70)" }} />
-        <div aria-hidden className="absolute inset-0 bg-[var(--lp-bg)]/85" />
-        <motion.div className="pointer-events-none absolute h-[420px] w-[420px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, var(--lp-glow-solid), transparent 65%)", opacity: glow }} />
-        <div className="relative z-10 h-44 w-full max-w-2xl">
-          {slides.map((sl, i) => (
-            <motion.div key={sl.k} className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ opacity: ops[i] }}>
-              <h2 className="text-[clamp(2rem,5.5vw,3.75rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-[var(--lp-fg)]">{sl.k}</h2>
-              <p className="mx-auto mt-4 max-w-lg text-[clamp(1rem,2.5vw,1.35rem)] leading-relaxed text-[var(--lp-muted)]">{sl.s}</p>
-            </motion.div>
+    <section id="showcase" className="border-y border-[var(--lp-hair)] bg-[var(--lp-bg-alt)]">
+      <div className="mx-auto grid max-w-[1024px] gap-10 px-5 py-[clamp(5rem,12vw,9rem)] lg:grid-cols-[0.85fr_1.4fr]">
+        <Rise>
+          <p className={`mb-3 ${EYEBROW}`}>Trust model</p>
+          <h2 className="text-[clamp(1.9rem,4.5vw,3.1rem)] font-semibold leading-[1.06] tracking-[-0.025em] text-[var(--lp-fg)]">
+            The app shows its work.
+          </h2>
+          <p className="mt-4 text-[17px] leading-relaxed text-[var(--lp-muted)]">
+            The retrieval stack is observable and bounded. It tries to recover from weak queries,
+            then refuses cleanly when your material does not contain an answer.
+          </p>
+        </Rise>
+        <div className="grid gap-3">
+          {checks.map((check, i) => (
+            <Rise key={check.k} delay={i * 0.08}>
+              <div className="flex gap-4 rounded-[18px] border border-[var(--lp-hair)] bg-[var(--lp-card)] p-4">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--lp-soft)] text-[var(--lp-fg)] ring-1 ring-inset ring-[var(--lp-hair)]">
+                  {check.icon}
+                </span>
+                <div>
+                  <h3 className="text-[17px] font-semibold text-[var(--lp-fg)]">{check.k}</h3>
+                  <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--lp-muted)]">{check.s}</p>
+                </div>
+              </div>
+            </Rise>
           ))}
-        </div>
-        <div className="relative z-10 mt-10 grid h-12 place-items-center text-[var(--lp-fg)]">
-          <StudyMateMark size={40} />
         </div>
       </div>
     </section>
   );
 }
 
-/* Full-bleed cinematic photo with a subtle parallax — breaks up the page. */
+/* Deployment snapshot. A compact factual band instead of another oversized hero. */
 function ImageBand() {
-  const reduce = useReducedMotion();
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
-  const y = useTransform(scrollYProgress, [0, 1], reduce ? ["0%", "0%"] : ["-14%", "14%"]);
+  const items = [
+    { k: "Frontend", v: "Next.js 16 on Vercel", d: "App Router, React 19, Tailwind CSS v4, SSE client." },
+    { k: "Backend", v: "FastAPI on Hugging Face Spaces", d: "Model warmup, rate limits, document recovery, streaming chat." },
+    { k: "Database", v: "Neon Postgres + pgvector", d: "Knowledge bases, chunks, vectors, messages, and source files." },
+  ];
+
   return (
-    <section ref={ref} className="relative h-[78vh] w-full overflow-hidden">
-      <motion.div
-        aria-hidden
-        className="absolute inset-0 scale-125 bg-cover bg-center"
-        style={{ y, backgroundImage: "url(https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1600&q=70)" }}
-      />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/35 to-black/75" />
-      <div className="relative z-10 mx-auto flex h-full max-w-[1024px] flex-col items-center justify-center px-5 text-center">
+    <section id="deployment" className="bg-[var(--lp-fg)] text-[var(--lp-bg)]">
+      <div className="mx-auto grid max-w-[1024px] gap-10 px-5 py-[clamp(5rem,12vw,9rem)] lg:grid-cols-[0.85fr_1.4fr]">
         <Rise>
-          <h2 className="text-[clamp(2.4rem,6vw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-white">
-            Made for how you<br className="hidden sm:block" /> actually study.
+          <p className="mb-3 text-[12px] font-semibold uppercase tracking-[0.2em] text-[var(--lp-bg)]/60">Current deployment</p>
+          <h2 className="text-[clamp(1.9rem,4.5vw,3.1rem)] font-semibold leading-[1.06] tracking-[-0.025em]">
+            Built around the live demo stack.
           </h2>
-          <p className="mx-auto mt-5 max-w-xl text-[21px] leading-relaxed text-white/80">
-            Notes, slides, scanned past papers — bring it all. StudyMate turns your pile of PDFs into answers you can trust.
+          <p className="mt-4 text-[17px] leading-relaxed text-[var(--lp-bg)]/72">
+            The product page now reflects the actual implementation: durable vectors, OCR ingestion,
+            streamed answers, model selection, and benchmarked retrieval.
           </p>
         </Rise>
+        <div className="divide-y divide-[var(--lp-bg)]/20">
+          {items.map((item) => (
+            <Rise key={item.k}>
+              <div className="grid gap-2 py-5 sm:grid-cols-[9rem_1fr]">
+                <span className="font-mono text-[12px] uppercase tracking-[0.18em] text-[var(--lp-bg)]/50">{item.k}</span>
+                <div>
+                  <h3 className="text-[18px] font-semibold">{item.v}</h3>
+                  <p className="mt-1 text-[14px] leading-relaxed text-[var(--lp-bg)]/68">{item.d}</p>
+                </div>
+              </div>
+            </Rise>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -514,8 +603,10 @@ function Stats({ site }: { site: api.SiteStats | null }) {
   return (
     <section id="specs" className="mx-auto max-w-[1024px] px-5 py-[clamp(6rem,14vw,12rem)]">
       <Rise className="mb-16 text-center">
-        <h2 className="text-[clamp(2.2rem,5.5vw,3.75rem)] font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">Built to be believed.</h2>
-        <p className="mx-auto mt-4 max-w-lg text-[21px] text-[var(--lp-muted)]">Quality you can measure — not vibes.</p>
+        <h2 className="text-[clamp(2rem,5vw,3.35rem)] font-semibold tracking-[-0.025em] text-[var(--lp-fg)]">Measured, not guessed.</h2>
+        <p className="mx-auto mt-4 max-w-lg text-[18px] leading-relaxed text-[var(--lp-muted)]">
+          Retrieval quality, citations, OCR, and site activity are visible instead of hidden behind vague AI claims.
+        </p>
       </Rise>
       <div className="grid grid-cols-2 gap-x-6 gap-y-14 text-center md:grid-cols-4">
         {numeric.map((s, i) => (
@@ -544,9 +635,13 @@ function CTA() {
       <div aria-hidden className="absolute inset-0 bg-black/72" />
       <div className="relative z-10 mx-auto max-w-[1024px] px-5 py-[clamp(7rem,16vw,13rem)] text-center">
         <Rise>
-          <h2 className="text-[clamp(2.8rem,8vw,5.5rem)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">StudyMate</h2>
-          <p className="mt-4 text-[clamp(1.4rem,3.5vw,2.2rem)] font-medium text-white/75">Study smarter, starting today.</p>
-          <div className="mt-9">
+          <h2 className="text-[clamp(2.4rem,7vw,4.8rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-white">
+            Bring your syllabus.
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-[clamp(1.1rem,2.8vw,1.6rem)] font-medium leading-relaxed text-white/75">
+            Create an account, try the sample course, or upload your own notes and papers.
+          </p>
+          <div className="mt-9 flex flex-wrap justify-center gap-3">
             <Magnetic className="inline-block">
               <Link
                 href="/register"
@@ -555,6 +650,12 @@ function CTA() {
                 Get started free <span aria-hidden>›</span>
               </Link>
             </Magnetic>
+            <Link
+              href="/benchmark"
+              className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-7 py-3.5 text-[17px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/18"
+            >
+              Check retrieval results <span aria-hidden>›</span>
+            </Link>
           </div>
         </Rise>
       </div>
@@ -565,10 +666,10 @@ function CTA() {
 function Footer() {
   const reduce = useReducedMotion();
   const cols = [
-    { h: "Product", links: ["Overview", "Features", "Specs", "Benchmark"] },
-    { h: "Learn", links: ["Upload notes", "Ask questions", "Quizzes", "Study plans"] },
+    { h: "Product", links: ["Documents", "Chat", "Study tools", "Benchmark"] },
+    { h: "Stack", links: ["Next.js 16", "FastAPI", "Postgres + pgvector", "Groq"] },
     { h: "Account", links: ["Sign in", "Create account", "Dashboard"] },
-    { h: "About", links: ["How it works", "Privacy", "Grounded by design"] },
+    { h: "Trust", links: ["Citations", "OCR", "Self-check", "Not found"] },
   ];
   return (
     <footer className="relative overflow-hidden border-t border-[var(--lp-hair)] bg-[var(--lp-bg)] px-5 pt-16">
@@ -584,7 +685,7 @@ function Footer() {
       </div>
       <div className="mx-auto mt-12 flex max-w-[1024px] items-center gap-2 border-t border-[var(--lp-hair)] pt-6 text-[12px] text-[var(--lp-muted)]">
         <StudyMateMark size={15} />
-        StudyMate — grounded answers from your own notes and past papers.
+        StudyMate - grounded RAG over your own notes, scans, and past papers.
       </div>
       {/* Unique oversized brand wordmark — wipes up into view, bleeds off the bottom. */}
       <div className="pointer-events-none mt-6 select-none overflow-hidden text-center">
@@ -689,7 +790,7 @@ function BentoGrid() {
         >
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <span className="text-[clamp(2rem,5vw,3rem)] font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">
-              <CountUp value={98} />%<span className="ml-1.5 align-middle text-[15px] font-medium text-[var(--lp-muted)]">hit@3</span>
+              <CountUp value={98} />%<span className="ml-1.5 align-middle text-[15px] font-medium text-[var(--lp-muted)]">hit-rate@3</span>
             </span>
             <span className="text-[clamp(2rem,5vw,3rem)] font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">
               0.96<span className="ml-1.5 align-middle text-[15px] font-medium text-[var(--lp-muted)]">MRR</span>
@@ -735,11 +836,12 @@ export default function Landing() {
       <ScrollProgress />
       <Nav />
       <Hero />
+      <ProjectSnapshot />
       <Feature
         id="features"
         eyebrow="Grounded answers"
-        title={<>Grounded in truth.</>}
-        body="Every answer is pulled only from your uploaded notes and papers — with clickable [S1] citations to the exact page. If it isn't in your material, StudyMate says so."
+        title={<>Citations first.</>}
+        body="Every answer is built from retrieved chunks in your knowledge base, then returned with clickable [S1] source tags and exact page previews."
         image="https://images.unsplash.com/photo-1488190211105-8b0e65b80b4e?auto=format&fit=crop&w=1200&q=70"
       >
         <AnswerMockup />
@@ -747,8 +849,8 @@ export default function Landing() {
       <Feature
         id="f2"
         eyebrow="Built-in OCR"
-        title={<>Reads anything.</>}
-        body="Most exam papers are scans. StudyMate runs OCR on image-only PDFs so every word becomes searchable, quotable, and citable."
+        title={<>Scans count too.</>}
+        body="Text-layer PDFs are extracted directly. Image-only papers and photos are rendered and OCR'd so old exam material can still be searched."
         image="https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=1200&q=70"
         flip
       >
@@ -757,8 +859,8 @@ export default function Landing() {
       <Feature
         id="f3"
         eyebrow="Plan & practise"
-        title={<>Know what<br />to study.</>}
-        body="Exam-insight analysis surfaces the highest-yield topics. Then generate scored quizzes and a day-by-day revision plan tailored to your course."
+        title={<>Tools after retrieval.</>}
+        body="Exam insights, scored quizzes, practice questions, and study plans all read from the same uploaded course material."
         image="https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&q=70"
       >
         <PlanMockup />
