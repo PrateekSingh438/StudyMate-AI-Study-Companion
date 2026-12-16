@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test tests/stream.test.mjs"
+    "test": "node --experimental-strip-types --test tests/stream.test.mjs tests/benchmark.test.mjs"
   },
   "dependencies": {
     "framer-motion": "^12.40.0",

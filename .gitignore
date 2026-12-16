@@ -18,6 +18,8 @@ backend/studymate.db
 
 # Eval output
 backend/app/eval/results.json
+backend/historical-v*.json
+backend/hybrid-v*.json
 
 # Node / Next.js
 node_modules/
