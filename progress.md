@@ -1,10 +1,10 @@
 # StudyMate progress and chat handoff
 
-**Updated 16 December 2026 · Phase 1 implemented and pushed · Phase 2 ready to start**
+**Updated 16 December 2026 · Phase 2 underway on feat/phase-2-retrieval**
 
 ## Start here
 
-The last verified implementation is `e43bace` on [feat/phase-1-stabilization](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-1-stabilization). At handoff, `main` is still at `fd78def` and lacks Phase 1. Production has not been upgraded.
+Phase 2 branched from 2ddb1fb. Remote main now includes Phase 1 via 2199733. The last verified implementation is `e43bace` on [feat/phase-1-stabilization](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-1-stabilization). At Phase 1 handoff, `main` is still at `fd78def` and lacks Phase 1. Production has not been upgraded.
 
 1. Check `git status --short --branch`, `git log -5 --oneline` and the remote branches. Preserve existing edits. Check `git merge-base --is-ancestor e43bace HEAD` before building on this checkout.
 2. For Phase 2, resume its branch if one exists. Otherwise branch from the latest Phase 1 tip including this file. Suggested name is `feat/phase-2-retrieval`. If Phase 1 has since been merged, verify the implementation is present before using `main`.
@@ -16,7 +16,7 @@ The last verified implementation is `e43bace` on [feat/phase-1-stabilization](ht
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Stabilize the current application | Implemented and locally verified. Release pending |
-| 2 | Retrieval reliability and benchmark | Next up |
+| 2 | Retrieval reliability and benchmark | Baseline frozen |
 | 3 | Controlled graph foundation | Planned after Phase 2 contracts stabilize |
 | 4 | Multi-hop reasoning, persistence and live experience | Planned after Phase 3 |
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
@@ -26,7 +26,7 @@ The last verified implementation is `e43bace` on [feat/phase-1-stabilization](ht
 
 **Goal** — make retrieval changes measurable and keep every citation traceable to its source page after a chat reload.
 
-- [ ] **Freeze the baseline first.** Inspect `backend/app/eval/{run_eval.py,corpus.py,dataset.json}`. Add an explicit offline mode before running the evaluator. The current runner can call Groq when a key is configured and overwrite local results. Preserve the historical corpus, labels, model revisions, settings and results.
+- [x] **Freeze the baseline first.** Inspect `backend/app/eval/{run_eval.py,corpus.py,dataset.json}`. Add an explicit offline mode before running the evaluator. The current runner can call Groq when a key is configured and overwrite local results. Preserve the historical corpus, labels, model revisions, settings and results.
 - [ ] **Write failing retrieval tests.** Start with the 40-word overlap plus 220 compound identifiers from audit item 16. Cover token limits including source prefixes, OCR, formulas, Unicode, page boundaries and long sentences. Keep the 220-word chunk and 40-word overlap as the control.
 - [ ] **Fix retrieval and routing.** Inspect `backend/app/rag/{chunker,store,hybrid,retriever,query_router}.py` and `backend/app/routers/chat.py`. Test duplicate backfill, filtered courses, rare terms, mixed recap and study questions, and standalone follow-ups. Separate duplicate, score-floor and top-k counts.
 - [ ] **Preserve evidence.** Version the index and message metadata with additive migrations and legacy readers. Keep document, page, source version, citation mapping and exam links through reload. Test deleted sources and wrong-owner access. Preserve existing SSE token and done events. Reuse the Phase 1 revision recheck and neutral verification state.
