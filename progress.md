@@ -1,12 +1,16 @@
 # StudyMate progress and chat handoff
 
-**Updated 17 December 2026 | Phase 4 in progress on feat/phase-4-multi-hop**
+**Updated 17 December 2026 | Phase 4 local implementation | Experimental, rollout held**
 
 Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pairs passed. Both GitHub connector lookups returned 404. Local pgvector only. The initial v2 and dependent-query tests failed before implementation.
 
 **Previous update 16 December 2026 · Phase 3 implemented and locally verified · Hosted CI unconfirmed**
 
 ## Start here
+
+Resume [feat/phase-4-multi-hop](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-4-multi-hop) based on 13138d6. Check local and remote tips, working tree and ancestry of e4e4ae6. Leave .agents untracked. See [Phase 4](docs/phase-4.md) for configuration, evidence, limitations and rollback. Keep both graph flags off. No merge, deployment, paid inference or Phase 5 work is authorized.
+
+## Prior Phase 3 starting point
 
 Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-3-graph-foundation) at the Phase 3 handoff. Last implementation commit `ade8f28`, based on verified local and remote Phase 2 tip `5630da6`. That handoff changes only this file after `8afe401`. Main was at `2199733`. Keep local agent settings untracked.
 
@@ -22,7 +26,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 1 | Stabilize the current application | Implemented and locally verified. Release pending |
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
-| 4 | Multi-hop reasoning, persistence and live experience | In progress, experimental and off by default |
+| 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
@@ -31,7 +35,18 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 - [x] Match remote Phase 3 and run baseline, create dedicated branch. Initial graph and stream increment f960e60.
 - [x] Exercise encrypted Postgres recovery at seven node boundaries and reject six invalid resumes. All 13 disposable PostgreSQL tests passed with fresh saver connections.
 - [x] Integrate sourced dialogs and course analytics in b78758c. Client recovery, status and provisional rendering tested on Chromium desktop and dark mobile, with a fixed local API. Frontend lint, tsc, 9 tests and build passed.
-- [ ] Complete paired evaluation. Recheck Docker, fast, Postgres and release gates.
+- [x] Evaluate the five arms on development and held-out fixtures. Discard the invalid page-offset scorer. Corrected initial gain 4.21 points, 95% interval 1.09 to 7.22. Experimental only.
+- [x] Fix separate exam-topic coverage and preserve evidence after a timeout. Local 110 tests passed together. See the final build and follow-up summary below.
+
+## Phase 4 record
+
+**17 December 2026** · Branch `feat/phase-4-multi-hop` from verified Phase 3 `13138d6`. Implementation commits `f960e60`, `8d6f503`, `b78758c`, `94eb285`, `02b7483`, `e4e4ae6` and report generator `feb1a93`. The last runtime change is `e4e4ae6`. No merge, deployment, paid inference, production changes, Azure provisioning or Phase 5 work. Azure spend remains $0 against $100 over 12 months. Local pgvector container stopped.
+
+- **Decisions.** [Phase 4 runbook](docs/phase-4.md) covers additive migration 004_recovery, serial bounded DAG execution, strict study outputs, course-scoped attempts, optional encrypted psycopg3 snapshots at LangGraph boundaries and v2 progress. SQL is canonical. A direct connection to the same database is required for durable recovery. One generation owns publication. Prior edits and v1 request digests remain compatible.
+- **Local verification.** Commands and limitations are in the runbook. All 110 backend tests passed, no skips. Fast 87, PostgreSQL 23, retrieval 11, combined agent/contracts/resume/stream 54, markers overlap. Ten Windows fast launches after evaluation had linear p95 16.96 s. Linux cached image under load took 26.56 s. All 71 cached tokenizer windows passed. Zero duplicate or stale publications in 100 interleavings. Frontend lint, TypeScript, nine tests, two Chromium workflows and production build passed. Both repository Docker builds, Compose and offline runtime checks passed.
+- **Retrieval and replay.** The local historical and SQL files `backend/historical-v1-13138d61-142001.json` and `backend/hybrid-v1-f960e602-142150.json` matched all frozen ranks, including 86/86 SQL candidate hits, 84/86 hit@3, .917 MRR@3 and the 220/40 control. The 86 seeded v1 pairs matched, with no planner calls. Warm direct/graph first-content p95 was 1.28/1.29 s and completion was 1.44/1.47 s. No published benchmark changed.
+- **Complex tasks.** [Initial](docs/paired-v1-initial.json) and [follow-up](docs/paired-v1-followup.json) summaries use 180 synthetic cases across ten courses, real cached retrieval and mocked inference. Initial C/M/D successes were 82/86/86 of 95. The same fixtures after per-topic grading yielded 87/91/91. The 4.21-point gain over C has a course-bootstrap 95% interval of 1.09 to 7.22. No gain over M. The ten-point gate failed. D matched 179/180 tool sets and finished 180/180. No unauthorized dispatch was observed. These checks cannot establish human grounding.
+- **Hosted status and rollback.** GitHub Actions lookups returned 404. Both repository names resolved to remote `e4e4ae6` before the handoff. Automatic approval review initially blocked the final report push. Verify local and remote SHAs on resumption. Keep both course flags false. To roll back, disable new multi-hop turns, retain checkpoint readers while draining, then clear CHECKPOINT_URL. The shared image job has a 30-minute timeout and local backend package downloads alone approached that limit.
 
 ## Phase 3 implementation checklist
 
@@ -93,6 +108,10 @@ python -m app.eval.run_eval --suite hybrid --offline
 - **Rollback** switch only documents with retained version 1 chunks back to that pointer and matching count under Phase 2. Restore a matching backup for the older app. See [compatibility notes](docs/phase-2.md#compatibility-and-rollback). The original local results file was preserved.
 
 ## Next chat
+
+Review the Phase 4 implementation and confirm hosted Actions using repository access. Reassess the experimental controller with independent, adjudicated coursework before any rollout. Preserve the direct, deterministic multi-search and graph arms and the 10-point paired gate. Do not promote synthetic results as human-reviewed quality. Check session revocation, source invalidation and recovery on any future writer change. Phase 5 requires separate authorization.
+
+## Prior Phase 3 next brief
 
 Resume `feat/phase-3-graph-foundation` and check the hosted jobs for the pushed tip, especially both Docker builds. Rerun the seeded replay before changing routing. Phase 3 is a local foundation for Phase 4 planning. Wait for explicit authorization to start. Keep the default-off flag, v1 clients, zero planner calls on simple turns, 220/40 control, ≥.95 candidate recall and .002 historical tolerance. Read §20 Phase 4 and §21 before designing the comparison plus exam holdout. Measure complex-task success separately from graph termination.
 
