@@ -4,7 +4,7 @@ import pytest
 
 from app.database import SessionLocal
 from app.models import Conversation, Message
-from app.routers import chat
+from app.agent import nodes as chat
 
 pytestmark = pytest.mark.fast
 
@@ -58,10 +58,18 @@ def test_recheck(monkeypatch, second, expected):
 
     monkeypatch.setattr(chat, "self_check", verify)
     monkeypatch.setattr(chat, "revise_answer", lambda *a, **kw: "revision [S1]")
-    answer, verification = chat.checked_answer("topic", [{}], "draft [S1]", None)
+    from app.agent.budgets import Budget
+    c = chat.Context(None, "topic", None, Budget(), None, hits=[{"metadata": {"source_file": "a"}, "text": "a"}],
+                     answer="draft [S1]")
+    assert chat.verify(c)["next_node"] == "revise"
+    assert chat.revise(c)["next_node"] == "validate"
+    assert chat.validate(c)["next_node"] == "verify"
+    chat.verify(c)
+    answer, verification = c.answer, c.verification
     assert answer == "revision [S1]" and verification["revised"]
     assert verification["verdict"] == expected
-    assert chat.checked_answer("topic", [{}], "text [S9]", None)[1]["verdict"] != "pass"
+    c.answer = "text [S9]"
+    assert chat.validate(c)["next_node"] == "safe" and c.verification["verdict"] != "pass"
 
 
 def test_conversation_changed_midstream(client, owner, course, monkeypatch):
@@ -94,3 +102,53 @@ def test_insights_cache_scoped_to_document_version(client, owner, course, monkey
         db.add(Document(filename="exam.pdf", kb_id=course))
     assert client.get(f"/kb/{course}/exam-analysis", headers=owner).is_success
     assert calls == [course, course]
+
+
+@pytest.mark.retrieval
+def test_evidence_reload(client, owner, course, monkeypatch):
+    from app.models import Chunk, Document
+    from app.rag import store
+    from app.services.purge import purge_document
+
+    with SessionLocal.begin() as db:
+        doc = Document(kb_id=course, filename="exam.pdf")
+        db.add(doc)
+        db.flush()
+        doc_id = doc.id
+        db.add(Chunk(doc_id=doc.id, kb_id=course, chunk_index=0, source_file=doc.filename,
+                     text="Nodes", doc_type="exam", page=7))
+    hits = store.get_chunks(course)
+    monkeypatch.setattr("app.rag.retriever.retrieve", lambda *a, **kw: hits)
+    monkeypatch.setattr(chat, "chat_stream", lambda *a, **kw: iter(["Nodes [S1]"]))
+    monkeypatch.setattr(chat, "self_check", lambda *a: dict(verdict="pass", unsupported=[]))
+    done = send(client, owner, course, question="Explain trees")
+    url = f"/chat/conversations/{done['conversation_id']}"
+    saved = client.get(url, headers=owner).json()["messages"][-1]
+    for field in ("citations", "exam_links"):
+        assert saved[field] == done[field]
+        assert saved[field][0]["page"] == 7 and saved[field][0]["available"]
+    assert saved["verification"]["verdict"] == "pass"
+    token = client.post("/auth/register", json=dict(email="other@example.org",
+                        password="different-password")).json()["access_token"]
+    assert client.get(url, headers={"Authorization": "Bearer " + token}).status_code == 404
+    with SessionLocal.begin() as db:
+        purge_document(db, db.get(Document, doc_id))
+    saved = client.get(url, headers=owner).json()["messages"][-1]
+    assert not saved["exam_links"][0]["available"]
+    assert saved["verification"]["verdict"] == "unavailable"
+
+
+@pytest.mark.retrieval
+def test_legacy_demo_snippet(client, owner, course):
+    with SessionLocal.begin() as db:
+        conv = Conversation(kb_id=course)
+        db.add(conv)
+        db.flush()
+        cid = conv.id
+        db.add(Message(conversation_id=cid, role="assistant", content="old [S1]",
+                       citations=json.dumps([dict(tag="S1", snippet="demo", page=1)]),
+                       verification=json.dumps(dict(verdict="pass", revised=True))))
+    saved = client.get(f"/chat/conversations/{cid}", headers=owner).json()["messages"][0]
+    assert saved["citations"][0]["snippet"] == "demo"
+    assert not saved["citations"][0]["available"] and saved["exam_links"] == []
+    assert saved["verification"]["verdict"] == "unavailable"

@@ -4,16 +4,23 @@ from threading import Lock
 
 from ..config import settings
 
+EMBED_REV = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+RERANK_REV = "c5ee24cb16019beea0893ab7796b1df96625c6b8"
 _lock = Lock()
 
 
 @lru_cache
 def _load(kind):
+    defaults = type(settings).model_fields
     if kind == "embed":
         from sentence_transformers import SentenceTransformer
-        return SentenceTransformer(settings.embed_model)
+        model = settings.embed_model
+        revision = EMBED_REV if model == defaults["embed_model"].default else None
+        return SentenceTransformer(model, revision=revision)
     from sentence_transformers import CrossEncoder
-    return CrossEncoder(settings.rerank_model)
+    model = settings.rerank_model
+    revision = RERANK_REV if model == defaults["rerank_model"].default else None
+    return CrossEncoder(model, revision=revision)
 
 
 def embedder():

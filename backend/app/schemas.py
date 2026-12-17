@@ -1,7 +1,7 @@
 """Pydantic request/response models — the API's typed contract, kept separate
 from the ORM models. Phase 1 covers auth; later phases extend this file."""
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, ConfigDict, Field
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, model_validator
 
 
 # ---- Auth ----
@@ -66,9 +66,16 @@ class StatsResponse(BaseModel):
 
 class QuizAttemptCreate(BaseModel):
     kb_id: int
-    topic: str
-    score: int
-    total: int
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
+    topic: str = Field(min_length=1, max_length=500)
+    score: int = Field(ge=0)
+    total: int = Field(ge=1, le=15)
+
+    @model_validator(mode="after")
+    def valid_score(self):
+        if self.score > self.total:
+            raise ValueError("Score exceeds the question count")
+        return self
 
 
 class Token(BaseModel):
@@ -103,12 +110,14 @@ class DocumentOut(BaseModel):
 
 # ---- Chat / conversations ----
 class ChatRequest(BaseModel):
+    stream_version: int = Field(default=1, ge=1, le=2)
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: int | None = Field(None, gt=0)
     regenerate: bool = False
     target_id: int | None = Field(None, gt=0)
     run_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
+    request_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
     model: str | None = None
 
 
@@ -128,6 +137,7 @@ class MessageOut(BaseModel):
     role: str
     content: str
     citations: list = []
+    exam_links: list = []
     verification: dict | None = None
     created_at: datetime
 
@@ -141,8 +151,9 @@ class ConversationDetail(BaseModel):
 
 # ---- Practice questions ----
 class PracticeRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     topic: str = Field(min_length=1, max_length=500)
-    n: int = 5
+    n: int = Field(5, ge=1, le=20)
 
 
 class PracticeResponse(BaseModel):
@@ -150,9 +161,8 @@ class PracticeResponse(BaseModel):
 
 
 # ---- Quiz ----
-class QuizRequest(BaseModel):
-    topic: str = Field(min_length=1, max_length=500)
-    n: int = 5
+class QuizRequest(PracticeRequest):
+    n: int = Field(5, ge=1, le=15)
 
 
 class QuizQuestion(BaseModel):
@@ -194,12 +204,15 @@ class StudyInsightsResponse(BaseModel):
 
 # ---- Study plan ----
 class StudyPlanRequest(BaseModel):
-    days: int = 7
-    hours_per_day: int = 2
+    model_config = ConfigDict(strict=True, extra="forbid")
+    days: int = Field(7, ge=1, le=30)
+    hours_per_day: int = Field(2, ge=1, le=12)
 
 
 class StudyPlanDay(BaseModel):
-    day: int
+    day: int = Field(ge=1, le=30)
+    date: str
+    hours: int = Field(ge=1, le=12)
     focus: str
     topics: list[str] = []
     tasks: list[str] = []

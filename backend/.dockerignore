@@ -7,3 +7,5 @@ uploads
 .env
 tests
 app/eval/results.json
+.pytest_cache
+*-v1-*.json

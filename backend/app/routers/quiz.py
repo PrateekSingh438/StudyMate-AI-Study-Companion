@@ -2,12 +2,12 @@
 questions grounded in that KB's notes for the interactive quiz UI."""
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
+from ..agent.study import artifact
 from ..database import get_db
-from ..auth import get_current_user, owned_kb
+from ..auth import get_current_user
 from ..models import User
 from ..schemas import QuizRequest, QuizResponse
-from ..rag.quiz import generate_quiz
-from ..ratelimit import limiter, charge
+from ..ratelimit import limiter
 
 router = APIRouter(prefix="/kb/{kb_id}/quiz", tags=["quiz"])
 
@@ -17,8 +17,4 @@ router = APIRouter(prefix="/kb/{kb_id}/quiz", tags=["quiz"])
 def make_quiz(request: Request, kb_id: int, body: QuizRequest,
               db: Session = Depends(get_db),
               user: User = Depends(get_current_user)):
-    owned_kb(kb_id, user, db)
-    charge(user.id)
-    db.close()
-    n = max(1, min(body.n, 15))
-    return QuizResponse(questions=generate_quiz(kb_id, body.topic, n=n))
+    return artifact("quiz", request, kb_id, body, user, db)

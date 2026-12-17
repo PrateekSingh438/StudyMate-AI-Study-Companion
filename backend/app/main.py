@@ -13,6 +13,7 @@ from .config import settings
 from .database import init_db
 from .rag.llm import ProviderError
 from .services.ingest_service import recover
+from .services.chat_runs import expire_abandoned
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,10 @@ def _check_secret_key():
 
 def _maintenance(stop):
     while not stop.wait(30):
+        try:
+            expire_abandoned()
+        except Exception:
+            logger.warning("Chat lease cleanup deferred")
         try:
             recover()
         except Exception:

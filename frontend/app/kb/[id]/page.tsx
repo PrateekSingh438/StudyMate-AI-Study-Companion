@@ -102,7 +102,7 @@ export default function KBWorkspacePage() {
                   mobileTab === "chat" ? "block" : "hidden"
                 }`}
               >
-                <ChatPanel
+                <ChatPanel key={kbId}
                   token={token}
                   kbId={kbId}
                   onCitation={setCitation}
@@ -119,8 +119,8 @@ export default function KBWorkspacePage() {
       </main>
 
       <CitationDrawer citation={citation} kbId={kbId} token={token} onClose={() => setCitation(null)} />
-      <PracticeDialog token={token} kbId={kbId} open={practiceOpen} onClose={() => setPracticeOpen(false)} />
-      <QuizDialog token={token} kbId={kbId} open={quizOpen} onClose={() => setQuizOpen(false)} />
+      <PracticeDialog key={"practice"+kbId} token={token} kbId={kbId} open={practiceOpen} onClose={() => setPracticeOpen(false)} />
+      <QuizDialog key={"quiz"+kbId} token={token} kbId={kbId} open={quizOpen} onClose={() => setQuizOpen(false)} />
       <ExamInsightsDialog
         token={token}
         kbId={kbId}
@@ -133,7 +133,7 @@ export default function KBWorkspacePage() {
         open={studyInsightsOpen}
         onClose={() => setStudyInsightsOpen(false)}
       />
-      <StudyPlanDialog
+      <StudyPlanDialog key={"plan"+kbId}
         token={token}
         kbId={kbId}
         open={studyPlanOpen}

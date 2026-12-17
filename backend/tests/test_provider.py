@@ -8,6 +8,7 @@ pytestmark = pytest.mark.fast
 
 
 def stub(monkeypatch, create):
+    monkeypatch.setattr(llm, "reserve_provider", lambda tokens: "mock")
     monkeypatch.setattr(llm, "_client", lambda: Record(chat=Record(completions=Record(create=create))))
 
 

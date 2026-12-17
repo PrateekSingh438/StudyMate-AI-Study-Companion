@@ -31,6 +31,7 @@ export function StudyPlanDialog({
   if (!open) return null;
 
   async function generate() {
+    if (busy) return;
     setBusy(true);
     setError(null);
     setPlan(null);
@@ -39,6 +40,8 @@ export function StudyPlanDialog({
       if (!r.has_docs) {
         setError("Upload some notes and exam papers first, then generate a plan.");
       } else {
+        if (r.days.length !== days || r.days.some((d, i) => d.day !== i + 1 || !d.focus.trim()
+          || !d.tasks.length || !d.topics.length)) throw new Error("Incomplete study plan.");
         setOverview(r.overview);
         setPlan(r.days);
       }
@@ -75,7 +78,7 @@ export function StudyPlanDialog({
               min={1}
               max={30}
               value={days}
-              onChange={(e) => setDays(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
+              onChange={(e) => setDays(Math.max(1, Math.min(30, Math.floor(Number(e.target.value)) || 1)))}
               className="w-24"
             />
           </label>
@@ -86,7 +89,7 @@ export function StudyPlanDialog({
               min={1}
               max={12}
               value={hours}
-              onChange={(e) => setHours(Math.max(1, Math.min(12, Number(e.target.value) || 1)))}
+              onChange={(e) => setHours(Math.max(1, Math.min(12, Math.floor(Number(e.target.value)) || 1)))}
               className="w-24"
             />
           </label>
@@ -95,7 +98,7 @@ export function StudyPlanDialog({
           </Button>
         </div>
 
-        {error && <p className="mx-5 mb-3 rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
+        {error && <p role="alert" className="mx-5 mb-3 rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
 
         {(busy || plan) && (
           <div className="scroll-thin flex-1 overflow-y-auto border-t border-(--hairline) px-5 py-4 ">

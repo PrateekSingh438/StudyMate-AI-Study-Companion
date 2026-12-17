@@ -6,7 +6,7 @@ Vectors live in the `chunks` table (pgvector) and uploaded files in
 container rebuild instead of being lost on the Space's ephemeral disk."""
 from datetime import datetime
 from uuid import uuid4
-from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint, false, text
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, LargeBinary
 from sqlalchemy.orm import relationship, declarative_base
 from pgvector.sqlalchemy import Vector
@@ -36,6 +36,8 @@ class KnowledgeBase(Base):
     __tablename__ = "knowledge_bases"
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)            # e.g. "Data Structures"
+    multi_hop = Column(Boolean, nullable=False, server_default=false())
+    graph_enabled = Column(Boolean, nullable=False, server_default=false())
     owner_id = Column(Integer, ForeignKey("users.id"))
     created_at = Column(DateTime, default=datetime.utcnow)
     owner = relationship("User", back_populates="knowledge_bases")
@@ -49,6 +51,8 @@ class Document(Base):
     __tablename__ = "documents"
     id = Column(Integer, primary_key=True)
     __table_args__ = (UniqueConstraint("id", "kb_id"),)
+    active_index = Column(Integer, nullable=False, server_default="1")
+    source_version = Column(String, default=lambda: uuid4().hex)
     generation = Column(String, default=lambda: uuid4().hex)
     claim = Column(String)
     lease_until = Column(DateTime)
@@ -66,6 +70,7 @@ class Document(Base):
 
 class Conversation(Base):
     __tablename__ = "conversations"
+    __table_args__ = (UniqueConstraint("id", "kb_id"),)
     id = Column(Integer, primary_key=True)
     title = Column(String, default="New chat")
     kb_id = Column(Integer, ForeignKey("knowledge_bases.id"))
@@ -83,6 +88,7 @@ class Message(Base):
     role = Column(String)                            # "user" | "assistant"
     content = Column(Text)
     citations = Column(Text, default="[]")           # JSON string
+    evidence = Column(Text)
     verification = Column(Text, nullable=True)       # self-check verdict, JSON string
     created_at = Column(DateTime, default=datetime.utcnow)
     conversation = relationship("Conversation", back_populates="messages")
@@ -112,9 +118,10 @@ class Chunk(Base):
     __tablename__ = "chunks"
     __table_args__ = (
         ForeignKeyConstraint(["doc_id", "kb_id"], ["documents.id", "documents.kb_id"]),
-        UniqueConstraint("doc_id", "chunk_index"),
+        UniqueConstraint("doc_id", "index_version", "chunk_index"),
     )
     id = Column(Integer, primary_key=True)
+    index_version = Column(Integer, nullable=False, server_default="1")
     chunk_uid = Column(String, index=True)
     kb_id = Column(Integer, index=True, nullable=False)
     doc_id = Column(Integer, index=True, nullable=False)
@@ -161,3 +168,30 @@ class FileCleanup(Base):
     kb_id = Column(Integer, nullable=False)
     doc_id = Column(Integer, nullable=False)
     filename = Column(String, nullable=False)
+
+
+class ChatRun(Base):
+    __tablename__ = "chat_runs"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "request_id"),
+        ForeignKeyConstraint(["conversation_id", "kb_id"], ["conversations.id", "conversations.kb_id"],
+                             ondelete="CASCADE"),
+        CheckConstraint("status IN ('active','completed','failed','cancelled','expired')"),
+        Index("uq_active_chat", "conversation_id", unique=True,
+              sqlite_where=text("status='active'"), postgresql_where=text("status='active'")),
+    )
+    id = Column(String, primary_key=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kb_id = Column(Integer, nullable=False)
+    conversation_id = Column(Integer, nullable=False)
+    request_id = Column(String, nullable=False)
+    digest = Column(String, nullable=False)
+    epoch = Column(Integer, nullable=False, server_default="0")
+    thread_id = Column(String)
+    expected_latest = Column(Integer)
+    target_id = Column(Integer)
+    graph = Column(Boolean, nullable=False)
+    status = Column(String, nullable=False)
+    lease_until = Column(DateTime, nullable=False)
+    route = Column(String)
+    usage = Column(Text)

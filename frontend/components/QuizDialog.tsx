@@ -39,12 +39,15 @@ export function QuizDialog({
   }
 
   async function generate() {
+    if (busy) return;
     if (!topic.trim()) return;
     setBusy(true);
     reset();
     try {
       const r = await api.generateQuiz(token, kbId, topic.trim(), n);
-      if (!r.questions.length) setError("I couldn't build a quiz from your notes on that topic.");
+      if (r.questions.length !== n || r.questions.some(q => !q.question.trim() || !q.explanation.trim()
+        || new Set(q.options.map(o => o.trim().toLowerCase())).size !== 4 || q.options.length !== 4
+        || !Number.isInteger(q.answer_index) || q.answer_index < 0 || q.answer_index > 3)) setError("I couldn't build a quiz from your notes on that topic.");
       else setQuestions(r.questions);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to generate quiz");
@@ -97,6 +100,7 @@ export function QuizDialog({
           <div className="flex gap-3">
             <Input
               placeholder="Topic (e.g. binary search trees)"
+              aria-label="Topic" disabled={busy} maxLength={500}
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && generate()}
@@ -105,15 +109,16 @@ export function QuizDialog({
               type="number"
               min={1}
               max={15}
+              aria-label="Question count" disabled={busy}
               value={n}
-              onChange={(e) => setN(Math.max(1, Math.min(15, Number(e.target.value) || 1)))}
+              onChange={(e) => setN(Math.max(1, Math.min(15, Math.floor(Number(e.target.value)) || 1)))}
               className="w-20"
             />
             <Button onClick={generate} disabled={busy || !topic.trim()} className="w-32">
               {busy ? <Spinner className="border-white/40 border-t-white" /> : questions ? "Regenerate" : "Start"}
             </Button>
           </div>
-          {error && <p className="rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
+          {error && <p role="alert" className="rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
         </div>
 
         {questions && (

@@ -44,6 +44,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="en"
+      suppressHydrationWarning // The pre-paint theme script may add the dark class.
       className={`${schibsted.variable} ${stix.variable} ${plexMono.variable} h-full antialiased`}
     >
       <head>

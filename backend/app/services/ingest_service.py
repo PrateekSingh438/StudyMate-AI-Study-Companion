@@ -58,10 +58,10 @@ def _run(doc_id, generation):
         rows = build_chunks(kb_id, doc_id, chunks)
         with SessionLocal.begin() as db:
             result = db.execute(owned.where(Document.lease_until > datetime.utcnow()).values(
-                status="ready", claim=None, lease_until=None, error=None,
+                status="ready", active_index=2, claim=None, lease_until=None, error=None,
                 num_chunks=len(rows), skipped_pages=skipped))
             if result.rowcount == 1:
-                db.query(Chunk).filter_by(doc_id=doc_id, kb_id=kb_id).delete()
+                db.query(Chunk).filter_by(doc_id=doc_id, kb_id=kb_id, index_version=2).delete()
                 db.add_all(rows)
     except Exception:
         logger.warning("Document indexing failed for job %s", claim)
@@ -76,7 +76,8 @@ def recover():
         # Check only legacy rows. Current publishers cannot commit ready without chunks.
         db.execute(update(Document).where(
             Document.generation.is_(None), Document.status == "ready",
-            ~exists().where(Chunk.doc_id == Document.id, Chunk.kb_id == Document.kb_id)
+            ~exists().where(Chunk.index_version == Document.active_index,
+                            Chunk.doc_id == Document.id, Chunk.kb_id == Document.kb_id)
         ).values(status="failed", num_chunks=0, error="Missing search data. Retry to rebuild."))
         jobs = (db.query(Document.id, Document.generation).filter(
             Document.status == "processing", available(datetime.utcnow()))

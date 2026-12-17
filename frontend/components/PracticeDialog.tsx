@@ -29,12 +29,14 @@ export function PracticeDialog({
   if (!open) return null;
 
   async function generate() {
+    if (busy) return;
     if (!topic.trim()) return;
     setBusy(true);
     setError(null);
     setResult(null);
     try {
       const r = await api.generatePractice(token, kbId, topic.trim(), n);
+      if (!r.questions.trim()) throw new Error("No supported questions were found.");
       setResult(r.questions);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to generate");
@@ -65,6 +67,7 @@ export function PracticeDialog({
           <div className="flex gap-3">
             <Input
               placeholder="Topic (e.g. binary search trees)"
+              aria-label="Topic" disabled={busy} maxLength={500}
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && generate()}
@@ -73,15 +76,16 @@ export function PracticeDialog({
               type="number"
               min={1}
               max={20}
+              aria-label="Question count" disabled={busy}
               value={n}
-              onChange={(e) => setN(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+              onChange={(e) => setN(Math.max(1, Math.min(20, Math.floor(Number(e.target.value)) || 1)))}
               className="w-20"
             />
             <Button onClick={generate} disabled={busy || !topic.trim()} className="w-32">
               {busy ? <Spinner className="border-white/40 border-t-white" /> : "Generate"}
             </Button>
           </div>
-          {error && <p className="rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
+          {error && <p role="alert" className="rounded-lg bg-(--pen)/10 px-3 py-2 text-sm text-pen ring-1 ring-inset ring-(--pen)/25 ">{error}</p>}
         </div>
 
         {(busy || result) && (

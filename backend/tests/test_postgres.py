@@ -125,3 +125,154 @@ def test_shared_counter(pg):
     with ThreadPoolExecutor(6) as pool:
         assert sum(pool.map(claim, [1] * 8)) == 2
         assert sum(pool.map(claim, range(2, 10))) == 2
+
+
+@pytest.mark.retrieval
+def test_filtered_versions(job, monkeypatch):
+    monkeypatch.setattr(store, "embed_query", lambda q: [1.] + [0.] * 383)
+    with SessionLocal.begin() as db:
+        doc = db.get(Document, job[0])
+        other = Document(kb=KnowledgeBase(name="Other"), filename="other.pdf")
+        db.add(other)
+        db.flush()
+        for item in [doc, other]:
+            db.add(Chunk(doc_id=item.id, kb_id=item.kb_id, text="Ω42", chunk_index=0,
+                         chunk_uid=str(item.id), embedding=[1.] + [0.] * 383, doc_type="exam"))
+        course = doc.kb_id
+    assert len(store.keyword_search(course, "Ω42", doc_type="exam")) == 1
+    ingest.ingest_document(*job)
+    assert not store.keyword_search(course, "Ω42")
+    assert not store.vector_search(course, "Ω42", doc_type="exam")
+    assert store.vector_search(course, "trees")[0]["metadata"]["index_version"] == 2
+    with SessionLocal.begin() as db:
+        db.get(Document, job[0]).active_index = 1
+    assert len(store.get_chunks(course)) == len(store.keyword_search(course, "Ω42")) == 1
+
+
+@pytest.mark.retrieval
+def test_filtered_ann_recall(pg, monkeypatch):
+    """Seeded random vectors stress post-index filtering across two courses."""
+    import numpy as np
+    from sqlalchemy import select
+
+    rng = np.random.default_rng(42)
+    vectors = rng.normal(size=(2400, 384)).astype(np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    with SessionLocal.begin() as db:
+        for start in (0, 1200):
+            doc = Document(kb=KnowledgeBase(name=str(start)), filename="synthetic")
+            db.add(doc)
+            db.flush()
+            for i in range(start, start + 1200):
+                db.add(Chunk(doc_id=doc.id, kb_id=doc.kb_id, chunk_index=i, chunk_uid=str(i),
+                             text="synthetic", embedding=vectors[i]))
+        course = doc.kb_id
+    queries = vectors[1200:1220]
+    monkeypatch.setattr(store, "embed_query", lambda i: queries[i].tolist())
+    raw, served = [], []
+    with SessionLocal.begin() as db:
+        db.execute(text("ANALYZE chunks"))
+        db.execute(text("SET LOCAL enable_seqscan = off"))
+        db.execute(text("SET LOCAL enable_sort = off"))
+        for i, q in enumerate(queries):
+            expected = set(np.argsort(-(vectors[1200:] @ q))[:40] + 1200)
+            stmt = (select(Chunk.chunk_index).where(Chunk.kb_id == course)
+                    .order_by(Chunk.embedding.cosine_distance(q)).limit(40))
+            if i == 0:
+                sql = str(stmt.compile(pg, compile_kwargs={"literal_binds": True}))
+                plan = " ".join(db.scalars(text("EXPLAIN ANALYZE " + sql)))
+                assert "chunks_embedding_hnsw" in plan
+            raw.append(len(expected.intersection(db.scalars(stmt))) / 40)
+            hits = store.vector_search(course, i, top_n=40)
+            assert all(h["metadata"]["chunk_index"] >= 1200 for h in hits)
+            served.append(len(expected.intersection(int(h["id"]) for h in hits)) / 40)
+    print("Mean overlap@40, HNSW and served", np.mean(raw), np.mean(served))
+    assert np.mean(served) >= 0.95
+
+
+@pytest.mark.contracts
+def test_chat_publication_interleavings(pg, monkeypatch):
+    """100 two-writer races. A lost lease or a replay must never add a second pair."""
+    from threading import Barrier
+    from app.models import ChatRun, Message, Conversation
+    from app.services import chat_runs as runs
+    from app.schemas import ChatRequest
+
+    with SessionLocal.begin() as db:
+        user = User(email="owner@example.org", hashed_password="unused")
+        course = KnowledgeBase(name="Synthetic", owner=user)
+        db.add(course)
+        db.flush()
+        uid, kb = user.id, course.id
+    # Isolate the lease race from the independently tested 20/minute quota.
+    monkeypatch.setattr(runs, "charge_in", lambda *a: None)
+
+    def race(a, b):
+        barrier = Barrier(2)
+
+        def enter(fn):
+            barrier.wait(timeout=5)
+            try:
+                return fn()
+            except HTTPException as exc:
+                assert exc.status_code == 409
+                return None
+
+        return list(pool.map(enter, (a, b)))
+
+    def publish():
+        return runs.publish(turn, "Hi", "Hello", [], [], None, "conversational", {})
+
+    with ThreadPoolExecutor(2) as pool:
+        for i in range(100):
+            body = ChatRequest(question="Hi", request_id=uuid4().hex)
+            def start():
+                return runs.admit(uid, 0, kb, body)
+
+            admissions = race(start, start)
+            assert sorted(a.status for a in admissions) == ["active", "new"]
+            turn = next(a for a in admissions if a.status == "new")
+            cid = turn.scope.conversation_id
+            if i % 4 == 0:
+                first, second = race(publish, publish)
+                assert (first is None) != (second is None)
+            elif i % 4 == 1:
+                race(publish, lambda: runs.finish(turn, "cancelled"))
+            elif i % 4 == 2:
+                with SessionLocal.begin() as db:
+                    db.get(ChatRun, turn.run_id).lease_until = runs.now() - timedelta(seconds=2)
+                fresh = ChatRequest(question="Hi", conversation_id=cid)
+                def replace():
+                    return runs.admit(uid, 0, kb, fresh)
+                stale, current = race(publish, replace)
+                assert stale is None and current.status == "new"
+                runs.finish(current, "cancelled")
+            else:
+                other = ChatRequest(question="Hi", conversation_id=cid)
+                with pytest.raises(HTTPException) as busy:
+                    runs.admit(uid, 0, kb, other)
+                assert busy.value.status_code == 409
+                publish()
+                assert runs.replay(start())[0].content == "Hello"
+            with SessionLocal() as db:
+                run = db.get(ChatRun, turn.run_id)
+                assert run.status in {"cancelled", "expired", "completed"}
+                msgs = db.query(Message).filter_by(conversation_id=cid).order_by(Message.id)
+                assert [m.role for m in msgs] == (["user", "assistant"] if run.status == "completed" else [])
+        with SessionLocal() as db:
+            assert db.query(Conversation).count() == 100
+
+
+@pytest.mark.contracts
+def test_provider_window_serializes_across_sessions(pg, monkeypatch):
+    from app.ratelimit import reserve_provider, settings
+    monkeypatch.setattr(settings, "provider_tpm", 600)
+    def attempt(i):
+        try:
+            reserve_provider(100, now=100, hold=str(i), checking=200)
+            return True
+        except HTTPException as exc:
+            assert exc.status_code == 429
+            return False
+    with ThreadPoolExecutor(6) as pool:
+        assert sum(pool.map(attempt, range(8))) == 2

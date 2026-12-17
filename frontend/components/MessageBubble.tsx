@@ -14,7 +14,7 @@ function VerificationBadge({ v }: { v: Verification }) {
   if (v.verdict === "unavailable" || (v.revised && !v.rechecked)) {
     return <span className="text-xs text-(--primary-3)">Verification unavailable</span>;
   }
-  if (v.verdict === "pass") {
+  if (v.verdict === "pass" && v.unsupported?.length === 0) {
     return (
       <span
         className="mark-swipe inline-flex items-center gap-1 px-2 py-1 text-xs font-medium"
@@ -77,28 +77,12 @@ export function MessageBubble({
             message.streaming ? "streaming" : ""
           }`}
         >
-          {message.streaming && !message.content ? (
-            // Waiting on retrieval + the model's first token.
-            <span className="inline-flex items-center gap-1.5 text-(--primary-3)">
-              Thinking
-              <span className="inline-flex gap-0.5">
-                <span className="h-1 w-1 animate-bounce rounded-full bg-current" />
-                <span className="h-1 w-1 animate-bounce rounded-full bg-current [animation-delay:120ms]" />
-                <span className="h-1 w-1 animate-bounce rounded-full bg-current [animation-delay:240ms]" />
-              </span>
-            </span>
-          ) : (
-            // Markdown renders progressively during the stream (incomplete syntax
-            // just falls back to plain text), so there's no jarring re-layout when
-            // the answer finishes.
-            <>
-              <MarkdownMessage content={message.content} citations={citations} onCitation={onCitation} />
-              {message.streaming && <span className="streaming-cursor" />}
-            </>
-          )}
+          {message.incomplete && <p className="pen-note text-xs">Incomplete and unverified</p>}
+          <MarkdownMessage content={message.content} citations={citations} onCitation={onCitation}
+            provisional={message.streaming || message.incomplete} />
         </div>
 
-        {!message.streaming && message.content && (
+        {!message.streaming && !message.incomplete && message.content && (
           <div className="flex flex-wrap items-center gap-1 pl-4">
             {message.verification && <VerificationBadge v={message.verification} />}
             <button
@@ -154,7 +138,7 @@ export function MessageBubble({
               {examLinks.map((e, i) => (
                 <li key={i} className="text-sm text-foreground">
                   <span className="font-mono text-xs font-medium text-pen">
-                    {e.source_file} · p{e.page ?? "?"}
+                    {e.source_file} · p{e.page ?? "?"}{e.available === false && " · saved excerpt"}
                   </span>
                   <p className="line-clamp-2 text-primary-3">{e.snippet}</p>
                 </li>

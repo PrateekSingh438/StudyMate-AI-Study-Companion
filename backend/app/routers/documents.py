@@ -101,10 +101,13 @@ def retry_document(kb_id: int, doc_id: int, background: BackgroundTasks,
 
 
 @router.post("/{doc_id}/page/{page}")
-def document_page(kb_id: int, doc_id: int, page: int, snippet: str = Body("", embed=True, max_length=2000),
+def document_page(kb_id: int, doc_id: int, page: int, source_version: str | None = Body(None),
+                  snippet: str = Body("", embed=True, max_length=2000),
                   db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     doc = scoped(db, user, kb_id, doc_id)
     data = original(db, doc)
+    if source_version is not None and source_version != doc.source_version:
+        raise HTTPException(404, "Source changed")
     if not data or data.startswith(DEMO) or page < 1:
         raise HTTPException(404, "Page unavailable")
     charge(user.id, "preview", 30)

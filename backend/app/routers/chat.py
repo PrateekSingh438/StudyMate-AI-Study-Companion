@@ -1,49 +1,28 @@
-"""Streaming chat. Retrieve -> build prompt -> stream tokens -> persist -> send
-final metadata (citations + exam links). DB writes happen in a fresh session
-inside the generator because the request-scoped session closes when streaming
-starts. Exam links are computed inside the stream, after the tokens, so they
-never delay the first token.
-
-Also exposes conversation history endpoints (list / detail / rename / delete),
-each scoped to the authenticated user's knowledge bases."""
+"""Versioned SSE transport and owner-scoped conversation endpoints."""
+import asyncio
+from contextlib import suppress
 import json
 import logging
-import re
-from uuid import uuid4
-from anyio import from_thread
+
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-from ..database import get_db, SessionLocal
-from ..ratelimit import limiter, charge
+
+from ..agent.budgets import Budget, Exhausted
+from ..agent.graph import execute
+from ..agent.nodes import Context
 from ..auth import get_current_user, owned_kb
+from ..database import get_db
 from ..models import User, KnowledgeBase, Conversation, Message
-from ..schemas import ChatRequest, ConversationOut, ConversationDetail, ConversationUpdate, MessageOut
-from ..config import settings
-from ..rag.retriever import retrieve_with_retry
-from ..rag.query_router import route, CONVERSATIONAL_SYSTEM
-from ..rag.generator import build_messages, citations_from_hits, NOT_FOUND_ANSWER
-from ..rag.llm import chat, chat_stream, resolve_model, ProviderError
-from ..rag.exam_linker import find_related_exam_questions
-from ..rag.verifier import self_check, revise_answer
+from ..rag.llm import resolve_model, ProviderError
+from ..ratelimit import limiter
+from ..schemas import ChatRequest, ConversationOut, ConversationDetail, ConversationUpdate
+from ..services import chat_runs
+from ..services.evidence import history_message, validate_sources
 
 logger = logging.getLogger(__name__)
-
 router = APIRouter(prefix="/chat", tags=["chat"])
-
-# Inline citation tags ([S1], [S2]...) only mean something next to the sources of
-# the SAME turn. Strip them from history so the model doesn't imitate tags that
-# point at sources the current answer doesn't have.
-_TAG_RE = re.compile(r"\s*\[S\d+\]")
-# Words that signal the question leans on conversation context.
-_REFERENTIAL = re.compile(
-    r"\b(that|this|it|these|those|above|previous|last|again|more|same|elaborate)\b", re.I)
-
-_REWRITE_SYSTEM = (
-    "Rewrite the student's follow-up message as ONE standalone search query about "
-    "their study material, resolving references like 'that' or 'it' from the "
-    "conversation. Keep it short. Output ONLY the rewritten query."
-)
 
 
 def _owned_conversation_or_404(conv_id: int, user: User, db: Session) -> Conversation:
@@ -56,192 +35,186 @@ def _owned_conversation_or_404(conv_id: int, user: User, db: Session) -> Convers
     return conv
 
 
-def _retrieval_query(question: str, prior: list) -> str:
-    """A follow-up like "explain that again" retrieves garbage on its own. When the
-    question looks context-dependent, ask the (fast, default) LLM to rewrite it as
-    a standalone query; fall back to prepending the previous question if that
-    fails. Standalone questions pass through untouched."""
-    if not prior:
-        return question
-    if len(question.split()) > 12 and not _REFERENTIAL.search(question):
-        return question
-    last_user = next((m.content for m in reversed(prior) if m.role == "user"), None)
-    if not last_user:
-        return question
-    convo = "\n".join(f"{m.role}: {m.content[:300]}" for m in prior[-4:])
+def _event(kind, **fields):
+    return "data: " + json.dumps(dict(type=kind, **fields)) + "\n\n"
+
+
+def _done(turn, public_id, message_id, route, citations, links, verification, answer, replaced):
+    return _event("done", message_id=message_id, run_id=public_id,
+                  conversation_id=turn.scope.conversation_id, citations=citations,
+                  exam_links=links, verification=verification, route=route,
+                  **({"content": answer} if replaced else {}))
+
+
+class Writer:
+    def __init__(self, turn):
+        self.turn = turn
+        self.seq = turn.epoch * 100000
+
+    def send(self, kind, **fields):
+        self.seq += 1
+        return _event(kind, v=2, request_id=self.turn.request_id, run_id=self.turn.run_id,
+                      seq=self.seq, **fields)
+
+
+def _response(stream):
+    return StreamingResponse(stream, media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
+
+
+async def _stream(request, turn, public_id, question, model, v2=False, recovery=None):
+    budget = Budget(turn.complex, started=turn.started, run_id=turn.run_id, guard=lambda: chat_runs.authorize(turn))
+    loop = asyncio.get_running_loop()
+    tokens = asyncio.Queue()
+    context = Context(turn, question, model, budget,
+                      lambda token: loop.call_soon_threadsafe(tokens.put_nowait, token))
+    if turn.remaining:
+        budget.deadline = turn.started + turn.remaining
+    if turn.thread_id:
+        from ..agent.checkpoints import Saver
+        try:
+            context.saver = await asyncio.to_thread(Saver, context, recovery)
+        except Exception:
+            yield Writer(turn).send("error", code="recovery_unavailable", retryable=False)
+            return
+    writer = Writer(turn)
+    if v2:
+        context.event = lambda kind, **data: loop.call_soon_threadsafe(tokens.put_nowait, (kind, data))
+    heartbeat = loop.time() + 15
+    task = asyncio.create_task(execute(context))
+    task.add_done_callback(lambda _: tokens.put_nowait(None))
+    status = "cancelled"
     try:
-        rewritten = chat(
-            [{"role": "system", "content": _REWRITE_SYSTEM},
-             {"role": "user", "content": f"Conversation:\n{convo}\n\nFollow-up: {question}"}],
-            temperature=0.0, max_tokens=60).strip().strip('"')
-        if rewritten:
-            return rewritten
-    except Exception:
-        logger.warning("Follow-up query rewrite failed; using heuristic")
-    return f"{last_user} {question}"
-
-
-def _mark_used_citations(citations: list, answer: str) -> list:
-    """Flag which retrieved sources the answer actually cited, so the UI can show
-    real citations prominently and the merely-retrieved ones dimmed."""
-    used = set(re.findall(r"\[S(\d+)\]", answer))
-    for c in citations:
-        c["used"] = c["tag"].lstrip("S") in used
-    return citations
-
-
-def checked_answer(question, hits, draft, model):
-    def check(answer):
-        try:
-            result = self_check(answer, hits)
-        except Exception:
-            return {"verdict": "unavailable", "unsupported": [], "revised": False}
-        tags = re.findall(r"\[S(\d+)\]", answer)
-        valid = {str(i + 1) for i in range(len(hits))}
-        if result["verdict"] == "pass" and (not tags or any(tag not in valid for tag in tags)):
-            result["verdict"] = "unavailable"
-        return result
-
-    result = check(draft)
-    if result["verdict"] == "fail" and result["unsupported"]:
-        try:
-            new = revise_answer(question, hits, draft, result["unsupported"], model=model)
-        except Exception:
-            return draft, result
-        if new and new != draft:
-            return new, {**check(new), "revised": True, "rechecked": True}
-    return draft, result
+        if v2:
+            yield writer.send("run_started", conversation_id=turn.scope.conversation_id)
+        while True:
+            try:
+                token = await asyncio.wait_for(tokens.get(), min(.25, budget.remaining()))
+            except TimeoutError:
+                if await request.is_disconnected():
+                    return
+                if loop.time() >= heartbeat:
+                    heartbeat = loop.time() + 15
+                    yield ": heartbeat\n\n"
+                if v2:
+                    await asyncio.to_thread(chat_runs.authorize, turn)
+                continue
+            if await request.is_disconnected():
+                return
+            if token is None:
+                break
+            if isinstance(token, tuple):
+                yield writer.send(token[0], **token[1])
+            elif v2:
+                yield writer.send("token", content=token, provisional=True)
+            else:
+                yield _event("token", content=token)
+        state = await task
+        budget.take("nodes")
+        with budget.stage("commit") as seconds:
+            async with asyncio.timeout(seconds):
+                message_id = await asyncio.to_thread(
+                    chat_runs.publish, turn, question, context.answer, context.citations,
+                    context.links, context.verification, state["route"], dict(budget.used), budget.cancelled)
+        status = "completed"
+        if v2:
+            yield writer.send("done", conversation_id=turn.scope.conversation_id, message_id=message_id,
+                              route=state["route"], citations=context.citations, exam_links=context.links,
+                              verification=context.verification, content=context.answer)
+            return
+        yield _done(turn, public_id, message_id, state["route"], context.citations,
+                    context.links, context.verification, context.answer, context.replaced)
+    except Exception as exc:
+        budget.cancelled.set()
+        status = "failed"
+        logger.warning("Chat stopped run=%s reason=%s", turn.run_id, type(exc).__name__)
+        message = "Answer interrupted. Reload the conversation and try again."
+        if isinstance(exc, ProviderError):
+            message = str(exc)
+        if isinstance(exc, (Exhausted, TimeoutError)):
+            message = "Chat limit reached. Try a shorter question."
+        if v2:
+            stopped = None
+            with suppress(Exception):
+                stopped = await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
+            if stopped == "completed":
+                saved, route = await asyncio.to_thread(chat_runs.replay, turn)
+                yield writer.send("done", conversation_id=turn.scope.conversation_id, message_id=saved.id,
+                                  route=route, content=saved.content, citations=saved.citations,
+                                  exam_links=saved.exam_links, verification=saved.verification)
+            elif stopped == "cancelled":
+                yield writer.send("cancelled", conversation_id=turn.scope.conversation_id)
+            else:
+                limited = getattr(exc, "status", getattr(exc, "status_code", None)) == 429
+                yield writer.send("error", code="provider_limited" if limited else "interrupted",
+                                  retryable=True, **({"retry_after_s": 60} if limited else {}))
+        else:
+            yield _event("error", error=message)
+    finally:
+        budget.cancelled.set()
+        task.cancel()
+        with anyio.CancelScope(shield=True):
+            with suppress(asyncio.CancelledError, Exception):
+                await task
+            if status != "completed":
+                try:
+                    if status == "cancelled" and context.saver:
+                        await asyncio.to_thread(context.saver.debit, 0, True)
+                    else:
+                        await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
+                except Exception:
+                    logger.warning("Run cleanup deferred to lease expiry run=%s", turn.run_id)
 
 
 @router.post("/{kb_id}")
 @limiter.limit("30/minute")
 def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    owned_kb(kb_id, user, db)
-    question = payload.question
-    conversation_id = payload.conversation_id
-    model = resolve_model(payload.model, "stream")
-    regenerate = payload.regenerate
-    run_id = payload.run_id or uuid4().hex
+    v2 = payload.stream_version == 2
+    if v2 and not payload.request_id:
+        raise HTTPException(422, "Version 2 requires request_id")
     owner_id, version = user.id, user.session_version
-    prior = []
-    if conversation_id:
-        if not db.query(Conversation).filter_by(id=conversation_id, kb_id=kb_id).first():
-            raise HTTPException(404, "Conversation not found")
-        prior = db.query(Message).filter_by(conversation_id=conversation_id).order_by(
-            Message.id.desc()).limit(8).all()[::-1]
-    latest = prior[-1].id if prior else None
-    if regenerate:
-        if (len(prior) < 2 or latest != payload.target_id or prior[-1].role != "assistant"
-                or prior[-2].role != "user" or prior[-2].content != question):
-            raise HTTPException(409, "This conversation changed. Reload before regenerating.")
-        prior = prior[:-2]
-    if db.query(Message.id).filter_by(run_id=run_id).first():
-        raise HTTPException(409, "Request already saved")
     db.close()
-    charge(owner_id)
-    history = [{"role": m.role, "content": _TAG_RE.sub("", m.content)}
-               for m in prior[-6:]]
-
-    # Adaptive routing: pure small talk / meta-conversation turns skip the whole
-    # retrieval stack and answer from history with a light prompt. Everything
-    # else takes the full grounded pipeline.
-    query_route = route(question)
-    if query_route == "conversational":
-        hits, citations, retrieval_query = [], [], question
-        messages = ([{"role": "system", "content": CONVERSATIONAL_SYSTEM}]
-                    + history + [{"role": "user", "content": question}])
+    model = resolve_model(payload.model, "stream")
+    turn = chat_runs.admit(owner_id, version, kb_id, payload, auth_expires=request.state.auth_expires)
+    public_id = payload.run_id or turn.request_id
+    if turn.status == "new":
+        stream = _stream(request, turn, public_id, payload.question, model, v2)
     else:
-        retrieval_query = _retrieval_query(question, prior)
-        # Bounded agentic retry: if the relevance floor empties the pool, the
-        # query is reformulated once and searched again before we give up.
-        hits, retry_info = retrieve_with_retry(kb_id, retrieval_query, use_reranker=True)
-        retrieval_query = retry_info["final_query"]
-        citations = citations_from_hits(hits)
-        messages = build_messages(question, hits, history=history)
+        saved, route = chat_runs.replay(turn)
+        if v2:
+            writer = Writer(turn)
+            return _response(iter([writer.send("run_started", conversation_id=turn.scope.conversation_id),
+                                   writer.send("done", message_id=saved.id, route=route, content=saved.content,
+                                               conversation_id=turn.scope.conversation_id, citations=saved.citations,
+                                               exam_links=saved.exam_links, verification=saved.verification)]))
+        stream = iter([_event("token", content=saved.content),
+                       _done(turn, public_id, saved.id, route, saved.citations, saved.exam_links,
+                             saved.verification, saved.content, bool((saved.verification or {}).get("revised")))])
+    return _response(stream)
 
-    def persist(full, cites, verification):
-        with SessionLocal.begin() as s:
-            owner = s.query(User).filter_by(id=owner_id, session_version=version).first()
-            if not owner:
-                raise HTTPException(401, "Session revoked")
-            owned_kb(kb_id, owner, s, lock=True)
-            if conversation_id:
-                conv = s.query(Conversation).filter_by(id=conversation_id, kb_id=kb_id).with_for_update().first()
-                old = s.query(Message).filter_by(conversation_id=conversation_id).order_by(Message.id.desc()).first()
-                if not conv or (old.id if old else None) != latest:
-                    raise HTTPException(409, "Conversation changed")
-            else:
-                conv = Conversation(kb_id=kb_id, title=question[:60])
-                s.add(conv)
-                s.flush()
-            if not regenerate:
-                s.add(Message(conversation_id=conv.id, role="user", content=question))
-            answer = Message(conversation_id=conv.id, role="assistant", run_id=run_id,
-                             content=full, citations=json.dumps(cites),
-                             verification=json.dumps(verification) if verification else None)
-            s.add(answer)
-            s.flush()
-            if regenerate:
-                # Flush first so SQLite cannot reuse the target id.
-                s.delete(old)
-            return conv.id, answer.id
 
-    def failure(message):
-        return "data: " + json.dumps({"type": "error", "error": message}) + "\n\n"
+@router.get("/runs/{run_id}")
+def status(run_id: str, user: User = Depends(get_current_user)):
+    return chat_runs.snapshot(user, run_id)
 
-    def stream():
-        full = ""
-        if query_route == "retrieval" and not hits:
-            # Nothing relevant in the KB (even after the retry) — answer
-            # honestly without an LLM call.
-            full = NOT_FOUND_ANSWER
-            yield f"data: {json.dumps({'type': 'token', 'content': full})}\n\n"
-        else:
-            try:
-                for tok in chat_stream(messages, model=model):
-                    if from_thread.run(request.is_disconnected):
-                        return
-                    full += tok
-                    yield f"data: {json.dumps({'type': 'token', 'content': tok})}\n\n"
-            except Exception as exc:
-                logger.warning("Generation interrupted")
-                yield failure(str(exc) if isinstance(exc, ProviderError) else "Answer interrupted. Please retry.")
-                return
-        if not full.strip():
-            yield failure("Empty answer. Please retry.")
-            return
 
-        verification = None
-        if settings.self_check and hits and full.strip() != NOT_FOUND_ANSWER:
-            full, verification = checked_answer(question, hits, full, model)
+@router.get("/requests/{key}")
+def by_request(key: str, user: User = Depends(get_current_user)):
+    return chat_runs.snapshot(user, key=key)
 
-        cites = _mark_used_citations(citations, full)
-        # Related past-exam questions are nice-to-have metadata: computed after the
-        # tokens so they never delay the answer, and never allowed to break it.
-        exam_links = []
-        if hits:
-            try:
-                exam_links = find_related_exam_questions(kb_id, retrieval_query)
-            except Exception:
-                logger.warning("Exam-link lookup failed")
-        if from_thread.run(request.is_disconnected):
-            return
-        try:
-            cid, answer_id = persist(full, cites, verification)
-        except Exception:
-            logger.warning("Chat commit declined")
-            yield failure("Answer could not be saved. Reload the conversation and try again.")
-            return
-        done = {"type": "done", "message_id": answer_id, "run_id": run_id, "conversation_id": cid, "citations": cites,
-                "exam_links": exam_links, "verification": verification,
-                "route": query_route}
-        if verification and verification.get("revised"):
-            # The revised text replaces the streamed draft on the client.
-            done["content"] = full
-        yield "data: " + json.dumps(done) + "\n\n"
 
-    return StreamingResponse(stream(), media_type="text/event-stream")
+@router.post("/runs/{run_id}/cancel")
+def cancel(run_id: str, user: User = Depends(get_current_user)):
+    return chat_runs.snapshot(user, run_id, cancel=True)
+
+
+@router.post("/runs/{run_id}/resume")
+@limiter.limit("10/minute")
+def resume(request: Request, run_id: str, user: User = Depends(get_current_user)):
+    from ..agent.checkpoints import resume as recover
+    turn, data = recover(user.id, user.session_version, run_id, request.state.auth_expires)
+    return _response(_stream(request, turn, run_id, data["question"], data["model"], True, data))
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
@@ -249,7 +222,7 @@ def list_conversations(kb_id: int, db: Session = Depends(get_db),
                        user: User = Depends(get_current_user)):
     owned_kb(kb_id, user, db)
     return (db.query(Conversation)
-            .filter_by(kb_id=kb_id)
+            .filter(Conversation.kb_id == kb_id, Conversation.messages.any())
             .order_by(Conversation.created_at.desc())
             .all())
 
@@ -262,12 +235,11 @@ def get_conversation(conv_id: int, db: Session = Depends(get_db),
             .filter_by(conversation_id=conv.id)
             .order_by(Message.created_at.asc(), Message.id.asc())
             .all())
+    messages = [history_message(m) for m in msgs]
+    validate_sources(db, conv.kb_id, [(m.citations, m.exam_links, m.verification) for m in messages])
     return ConversationDetail(
         id=conv.id, title=conv.title, created_at=conv.created_at,
-        messages=[MessageOut(id=m.id, role=m.role, content=m.content,
-                             citations=json.loads(m.citations or "[]"),
-                             verification=json.loads(m.verification) if m.verification else None,
-                             created_at=m.created_at) for m in msgs],
+        messages=messages,
     )
 
 
