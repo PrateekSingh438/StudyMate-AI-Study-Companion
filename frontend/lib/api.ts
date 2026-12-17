@@ -100,6 +100,7 @@ export interface ChatMessage {
   verification?: Verification | null;
   created_at?: string;
   streaming?: boolean;
+  incomplete?: boolean;
 }
 export interface ConversationDetail {
   id: number;
@@ -403,6 +404,22 @@ export const getModels = () =>
   req<{ default: string; models: ModelInfo[] }>("/models", null);
 
 // ---- Streaming chat (SSE) ----
+export type Run = {
+  request_id: string; run_id: string; status: string; conversation_id: number;
+  kb_id: number; resumable: boolean;
+};
+
+export const runStatus = (token: string, request: string, run?: string) =>
+  req<Run>(run ? '/chat/runs/' + encodeURIComponent(run) : '/chat/requests/' + encodeURIComponent(request), token);
+export const cancelRun = (token: string, run: string) =>
+  req<Run>('/chat/runs/' + encodeURIComponent(run) + '/cancel', token, { method: "POST" });
+
+const stages: Record<string, string> = {
+  planning: "Planning searches", refining: "Refining the search", writing: "Writing an answer",
+  search_notes: "Searching notes", search_exam_papers: "Checking exam papers",
+  retrieve_evidence: "Looking for sources", verifying: "Checking sources", revision: "Revising the answer",
+};
+
 export async function streamChat(
   kbId: number,
   question: string,
@@ -418,13 +435,17 @@ export async function streamChat(
     // Present when the self-check revised the draft: replaces the streamed text.
     content?: string;
   }) => void,
-  opts: { model?: string; signal?: AbortSignal; regenerate?: boolean; targetId?: number } = {},
+  opts: { model?: string; signal?: AbortSignal; regenerate?: boolean; targetId?: number;
+    requestId?: string; resume?: string; progress?: (run: string, label: string) => void } = {},
 ) {
-  const runId = crypto.randomUUID();
-  const res = await fetch(`${API}/chat/${kbId}`, {
+  const runId = opts.requestId ?? crypto.randomUUID();
+  const path = opts.resume ? "runs/" + encodeURIComponent(opts.resume) + "/resume" : kbId;
+  const res = await fetch(`${API}/chat/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({
+    body: opts.resume ? undefined : JSON.stringify({
+      request_id: opts.requestId,
+      stream_version: opts.requestId ? 2 : undefined,
       question,
       conversation_id: conversationId,
       model: opts.model,
@@ -441,26 +462,57 @@ export async function streamChat(
     throw new Error(`Chat failed (${res.status})`);
   }
   const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) throw new Error("The answer was interrupted. Please retry.");
-    buffer += decoder.decode(value, { stream: true });
-    const parts = buffer.split("\n\n");
-    buffer = parts.pop() || "";
-    for (const part of parts) {
-      if (!part.startsWith("data: ")) continue;
-      const data = JSON.parse(part.slice(6));
-      if (data.type === "token") onToken(data.content);
-      else if (data.type === "error") throw new Error(data.error);
-      else if (data.type === "done") {
-        if (data.run_id !== runId || !data.message_id || !data.conversation_id) {
-          throw new Error("Incomplete chat result. Reload the conversation.");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let buffer = "", current = opts.resume, seq = 0, conversation = conversationId;
+  const interrupted = new Error("The answer was interrupted. Check the saved conversation.");
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done || opts.signal?.aborted) throw interrupted;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() || "";
+      if (buffer.length > 500000) throw interrupted;
+      for (const part of parts) {
+        if (part.startsWith(":")) continue;
+        if (!part.startsWith("data:")) throw interrupted;
+        let data;
+        try { data = JSON.parse(part.slice(5)); } catch { throw interrupted; }
+        if (data?.v === 2) {
+          if (data.request_id !== runId || (current && data.run_id !== current)) continue;
+          if (!Number.isSafeInteger(data.seq) || data.seq < 1 || !data.run_id) throw interrupted;
+          if (data.seq <= seq) continue;
+          if (!seq) {
+            if (data.type !== "run_started" || (!opts.resume && data.seq !== 1)
+                || (conversation && data.conversation_id !== conversation)) throw interrupted;
+            current = data.run_id;
+            conversation = data.conversation_id;
+            opts.progress?.(data.run_id, "Starting");
+          } else if (data.seq !== seq + 1 || data.type === "run_started") throw interrupted;
+          seq = data.seq;
+          const label = data.type === "status" ? stages[data.stage]
+            : data.type === "tool_started" ? stages[data.tool]
+            : data.type === "evidence_ready" ? (data.partial ? "Some sources are missing" : "Sources ready")
+            : data.type === "token" ? "Checking sources" : stages[data.type];
+          if (typeof label === "string") opts.progress?.(data.run_id, label);
+        } else if (opts.requestId || seq || data?.v != null) throw interrupted;
+        if (data.type === "token") {
+          if (typeof data.content !== "string") throw interrupted;
+          onToken(data.content);
+        } else if (data.type === "cancelled") throw new Error("Stopped");
+        else if (data.type === "error") {
+          if (data.code === "provider_limited") throw new Error("Model limit reached. Try again later.");
+          throw data.error ? new Error(data.error) : interrupted;
+        } else if (data.type === "done") {
+          if (data.run_id !== (current || runId) || !data.message_id || !data.conversation_id
+              || (conversation && conversation !== data.conversation_id)) throw interrupted;
+          if (seq && (!Array.isArray(data.citations) || !Array.isArray(data.exam_links))) throw interrupted;
+          onDone(data);
+          return;
         }
-        onDone(data);
-        return;
       }
     }
+  } finally {
+    await reader.cancel().catch(() => {});
   }
 }

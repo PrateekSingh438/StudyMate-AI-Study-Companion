@@ -60,8 +60,10 @@ export function CitationDrawer({
         }`}
       />
       <aside
+        inert={!open}
         aria-label="Source detail"
-        className={`drawer-slide fixed right-0 top-0 z-40 flex h-full w-full max-w-md flex-col border-l border-(--hairline) bg-surface shadow-2xl ${
+        aria-busy={!!loadingImg}
+        className={`drawer-slide motion-reduce:transition-none fixed right-0 top-0 z-40 flex h-full w-full max-w-md flex-col border-l border-(--hairline) bg-surface shadow-2xl ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
@@ -72,7 +74,7 @@ export function CitationDrawer({
                 <span className="cite-chip text-base">{citation.tag}</span>
                 <h2 className="font-display text-sm font-semibold text-foreground">Source detail</h2>
               </div>
-              <button onClick={onClose} title="Close" className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-primary-3 transition-colors hover:bg-(--soft) hover:text-primary">
+              <button onClick={onClose} aria-label="Close source" title="Close" className="grid h-11 w-11 cursor-pointer place-items-center rounded-lg text-primary-3 transition-colors hover:bg-(--soft) hover:text-primary">
                 <IconX size={16} />
               </button>
             </div>
@@ -81,7 +83,7 @@ export function CitationDrawer({
               <div className="flex flex-col gap-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-primary-3">File</span>
-                  <span className="font-medium text-foreground">{citation.source_file}</span>
+                  <span className="break-all pl-2 font-medium text-foreground">{citation.source_file}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-primary-3">Page</span>

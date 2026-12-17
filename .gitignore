@@ -20,6 +20,9 @@ backend/studymate.db
 backend/app/eval/results.json
 backend/historical-v*.json
 backend/hybrid-v*.json
+backend/paired-v*.json
+frontend/test-results/
+frontend/playwright-report/
 
 # Node / Next.js
 node_modules/

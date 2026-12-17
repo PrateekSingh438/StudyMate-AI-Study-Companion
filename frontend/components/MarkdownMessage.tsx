@@ -49,21 +49,26 @@ export function MarkdownMessage({
   content,
   citations,
   onCitation,
+  provisional,
 }: {
   content: string;
   citations: Citation[];
+  provisional?: boolean;
   onCitation: (c: Citation) => void;
 }) {
   return (
     <div className="md">
       <ReactMarkdown
+        disallowedElements={["img"]}
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
         components={{
           pre({ children }) {
+            if (provisional) return <pre>{children}</pre>;
             return <CodeBlock>{children}</CodeBlock>;
           },
           a({ href, children }) {
+            if (provisional) return <span>{children}</span>;
             if (href && href.startsWith("#cite-")) {
               const tag = href.slice("#cite-".length);
               const cit = citations.find((c) => c.tag === tag);

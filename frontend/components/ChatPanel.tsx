@@ -67,6 +67,10 @@ export function ChatPanel({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [stage, setStage] = useState("");
+  const [recovery, setRecovery] = useState<api.Run | null>(null);
+  const pending = useRef<{ key: string; run?: string; stopped?: boolean } | null>(null);
+  const selection = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true); // only auto-scroll while the user is at the bottom
   const abortRef = useRef<AbortController | null>(null);
@@ -103,6 +107,8 @@ export function ChatPanel({
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (abortRef.current) return;
+        selection.current++;
+        setRecovery(null);
         setActiveId(null);
         setMessages([]);
         textareaRef.current?.focus();
@@ -134,6 +140,8 @@ export function ChatPanel({
     }).catch(() => {});
     return () => {
       active = false;
+      pending.current = null;
+      selection.current = -1;
       abortRef.current?.abort();
     };
   }, [token, kbId]);
@@ -163,8 +171,10 @@ export function ChatPanel({
   async function selectConversation(id: number) {
     if (sending) return;
     try {
+      const ticket = ++selection.current;
       const detail = await api.getConversation(token, id);
-      if (abortRef.current) return;
+      if (abortRef.current || ticket !== selection.current) return;
+      setRecovery(null);
       setActiveId(id);
       setMessages(detail.messages);
       atBottomRef.current = true;
@@ -175,6 +185,8 @@ export function ChatPanel({
 
   function newChat() {
     if (sending) return;
+    selection.current++;
+    setRecovery(null);
     setActiveId(null);
     setMessages([]);
   }
@@ -220,11 +232,44 @@ export function ChatPanel({
     });
   }
 
-  function stop() {
-    abortRef.current?.abort();
+  async function stop() {
+    const entry = pending.current;
+    if (!entry || entry.stopped) return;
+    entry.stopped = true;
+    setStage("Stopping");
+    try {
+      const id = entry.run ?? (await api.runStatus(token, entry.key)).run_id;
+      await api.cancelRun(token, id);
+    } catch {
+      toast("Stop could not be confirmed. Check the conversation.", "error");
+    } finally {
+      if (pending.current === entry) abortRef.current?.abort();
+    }
   }
 
-  async function runStream(question: string, regenerate: boolean) {
+  async function reconcile(run: api.Run) {
+    if (run.kb_id !== kbId) return;
+    if (run.status === "completed") {
+      const ticket = ++selection.current;
+      const detail = await api.getConversation(token, run.conversation_id);
+      if (ticket !== selection.current) return;
+      setMessages(detail.messages);
+      setActiveId(detail.id);
+      setRecovery(null);
+      void loadConversations();
+    } else {
+      setRecovery(run.resumable || run.status === "active" ? run : null);
+    }
+  }
+
+  async function runStream(question: string, regenerate: boolean, resume?: api.Run) {
+    selection.current++;
+    const entry = { key: resume?.request_id ?? crypto.randomUUID(), run: resume?.run_id, stopped: false };
+    pending.current = entry;
+    setRecovery(null);
+    setStage(resume ? "Resuming" : "Connecting");
+    if (resume) finalizeLast({ content: "", streaming: true, incomplete: false,
+      verification: null, citations: [], exam_links: [] });
     setSending(true);
     atBottomRef.current = true;
 
@@ -241,6 +286,7 @@ export function ChatPanel({
 
     try {
       await api.streamChat(kbId, question, token, activeId, appendToken, (meta) => {
+        if (entry !== pending.current) return;
         finalizeLast({
           id: meta.message_id,
           citations: meta.citations,
@@ -251,17 +297,29 @@ export function ChatPanel({
         });
         if (!activeId) setActiveId(meta.conversation_id);
         loadConversations();
-      }, { model: model || undefined, signal: controller.signal, regenerate,
+      }, { requestId: entry.key, resume: resume?.run_id, progress(run, label) {
+          if (pending.current !== entry || entry.stopped) return;
+          entry.run = run;
+          setStage(label);
+        }, model: model || undefined, signal: controller.signal, regenerate,
         targetId: regenerate ? messages.at(-1)?.id : undefined });
     } catch (e) {
-      setMessages(messages);
-      if (!regenerate) setInput(question);
-      if (!controller.signal.aborted) {
+      if (pending.current !== entry) return;
+      if (regenerate) setMessages(messages);
+      else finalizeLast({ incomplete: true });
+      const snapshot = await api.runStatus(token, entry.key, entry.run).catch(() => null);
+      if (pending.current !== entry) return;
+      if (snapshot) await reconcile(snapshot).catch(() => setRecovery(snapshot));
+      if (snapshot?.status !== "completed" && !entry.stopped) {
         toast(e instanceof Error ? e.message : "The answer was interrupted.", "error");
       }
     } finally {
-      setSending(false);
-      abortRef.current = null;
+      if (pending.current === entry) {
+        pending.current = null;
+        setStage("");
+        setSending(false);
+        abortRef.current = null;
+      }
     }
   }
 
@@ -487,6 +545,7 @@ export function ChatPanel({
               variant="secondary"
               onClick={() => setToolsOpen((o) => !o)}
               aria-haspopup="menu"
+              aria-label="Study tools"
               aria-expanded={toolsOpen}
             >
               <IconSparkles size={16} /> <span className="hidden sm:inline">Study tools</span>
@@ -550,15 +609,33 @@ export function ChatPanel({
         </div>
 
         <div className="border-t border-(--hairline) p-3 ">
+          <div role="status" aria-live="polite" className="text-sm text-(--primary-2)">
+            {stage && <p className="mb-2">{stage}</p>}
+            {recovery && <div className="mb-2 flex flex-wrap items-center gap-3">
+              <span>Connection interrupted</span>
+              <Button variant="secondary" onClick={async () => {
+                if (recovery.resumable) {
+                  void runStream("", !!messages.at(-1)?.id, recovery);
+                  return;
+                }
+                const ticket = selection.current;
+                try {
+                  const updated = await api.runStatus(token, recovery.request_id, recovery.run_id);
+                  if (ticket === selection.current) await reconcile(updated);
+                } catch { toast("Unable to check this answer.", "error"); }
+              }}>{recovery.resumable ? "Resume answer" : "Check status"}</Button>
+            </div>}
+          </div>
           <div className="flex items-end gap-2 rounded-2xl border border-(--hairline) bg-white/70 p-2 backdrop-blur-sm transition-colors focus-within:border-[var(--hairline)] focus-within:ring-2 focus-within:ring-[var(--hairline)]   dark:focus-within:ring-[var(--hairline)]">
             <textarea
+              aria-label="Ask about your notes"
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               rows={1}
               placeholder="Ask about your notes…"
-              className="max-h-32 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm text-foreground outline-none "
+              className="min-w-0 max-h-32 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm text-foreground outline-none "
             />
             {sending ? (
               <Button variant="secondary" onClick={stop} title="Stop generating">

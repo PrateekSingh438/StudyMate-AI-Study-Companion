@@ -30,7 +30,8 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 
 - [x] Match remote Phase 3 and run baseline, create dedicated branch. Initial graph and stream increment f960e60.
 - [x] Exercise encrypted Postgres recovery at seven node boundaries and reject six invalid resumes. All 13 disposable PostgreSQL tests passed with fresh saver connections.
-- [ ] Finish scoped study workflows, client recovery and paired evaluation. Recheck Docker, fast, Postgres and release gates.
+- [x] Integrate sourced dialogs and course analytics in b78758c. Client recovery, status and provisional rendering tested on Chromium desktop and dark mobile, with a fixed local API. Frontend lint, tsc, 9 tests and build passed.
+- [ ] Complete paired evaluation. Recheck Docker, fast, Postgres and release gates.
 
 ## Phase 3 implementation checklist
 
