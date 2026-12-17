@@ -4,6 +4,8 @@ All tunables (DB URL, JWT secret, model ids, storage dirs, Groq key) live here s
 nothing is hardcoded elsewhere. Secrets come from .env (git-ignored), never code.
 """
 import os
+from typing import Literal
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,11 +49,21 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
     # Upload guards: reject oversized files outright, and cap how many pages get
     # the expensive OCR fallback (all pages also count toward max_pages).
-    max_upload_mb: int = 25
-    max_pages: int = 300
-    max_pixels: int = 12_000_000
-    max_text_chars: int = 1_000_000
-    max_ocr_pages: int = 100
+    storage_backend: Literal["postgres", "local", "azure"] = "postgres"
+    read_preference: Literal["legacy", "verified"] = "legacy"
+    azure_account: str = Field("", pattern=r"^[a-z0-9]{0,24}$")
+    azure_client_id: str = ""
+    azurite: bool = False
+    blob_container: str = "originals"
+    queue_name: str = "ingest"
+    queue_backend: Literal["inline", "azure"] = "inline"
+    max_user_bytes: int = Field(100 * 1024**2, gt=0, le=100 * 1024**2)
+    max_storage_bytes: int = Field(3_000_000_000, gt=0, le=3_000_000_000)
+    max_upload_mb: int = Field(25, gt=0, le=25)
+    max_pages: int = Field(200, gt=0, le=200)
+    max_pixels: int = Field(20_000_000, gt=0, le=20_000_000)
+    max_text_chars: int = Field(2_000_000, gt=0, le=2_000_000)
+    max_ocr_pages: int = Field(100, ge=0, le=100)
 
     # Google OAuth (optional — Google login is enabled only when these are set).
     google_client_id: str = ""

@@ -19,6 +19,7 @@ EMBED_DIM = 384
 
 class User(Base):
     __tablename__ = "users"
+    storage_id = Column(String, unique=True, default=lambda: uuid4().hex)
     id = Column(Integer, primary_key=True)
     session_version = Column(Integer, nullable=False, server_default="0")
     google_sub = Column(String, unique=True)
@@ -34,6 +35,7 @@ class User(Base):
 
 class KnowledgeBase(Base):
     __tablename__ = "knowledge_bases"
+    storage_id = Column(String, unique=True, default=lambda: uuid4().hex)
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)            # e.g. "Data Structures"
     multi_hop = Column(Boolean, nullable=False, server_default=false())
@@ -51,6 +53,13 @@ class Document(Base):
     __tablename__ = "documents"
     id = Column(Integer, primary_key=True)
     __table_args__ = (UniqueConstraint("id", "kb_id"),)
+    object_key = Column(String, unique=True)
+    location = Column(String)
+    sha256 = Column(String)
+    size_bytes = Column(Integer)
+    etag = Column(String)
+    content_type = Column(String)
+    upload_digest = Column(String, unique=True)
     active_index = Column(Integer, nullable=False, server_default="1")
     source_version = Column(String, default=lambda: uuid4().hex)
     generation = Column(String, default=lambda: uuid4().hex)
@@ -160,6 +169,22 @@ class Budget(Base):
     key = Column(String, primary_key=True)
     window = Column(Integer, nullable=False)
     used = Column(Integer, nullable=False)
+
+
+class ObjectWork(Base):
+    __tablename__ = "object_work"
+    key = Column(String, primary_key=True)
+    location = Column(String, nullable=False)
+    due = Column(DateTime, nullable=False, index=True)
+    size = Column(Integer, nullable=False)
+    digest = Column(String, unique=True)
+    fingerprint = Column(String)
+
+
+class Tombstone(Base):
+    __tablename__ = "tombstones"
+    token = Column(String, primary_key=True)
+    deleted = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class FileCleanup(Base):

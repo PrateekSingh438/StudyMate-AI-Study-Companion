@@ -13,6 +13,7 @@ backend/.env
 # Local data stores
 backend/chroma_data/
 backend/uploads/
+backend/model-cache/
 backend/*.db
 backend/studymate.db
 

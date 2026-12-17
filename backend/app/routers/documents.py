@@ -2,7 +2,7 @@
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Form, HTTPException, Response, UploadFile
+from fastapi import Header, APIRouter, BackgroundTasks, Body, Depends, Form, HTTPException, Response, UploadFile
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,8 @@ from ..ratelimit import charge
 from ..schemas import DocumentOut
 from ..services.decode import decode
 from ..services.ingest_service import DEMO, ingest_document
-from ..services.purge import original, purge_document
+from ..services.purge import purge_document
+from ..storage.originals import original, reserve
 
 router = APIRouter(prefix="/kb/{kb_id}/documents", tags=["documents"])
 
@@ -38,6 +39,7 @@ def schedule(db, background, doc):
 
 @router.post("", response_model=DocumentOut)
 def upload_document(kb_id: int, file: UploadFile, background: BackgroundTasks,
+                    request_key: str | None = Header(None, alias="Idempotency-Key", max_length=128),
                     doc_type: str = Form("notes"), db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
     owned_kb(kb_id, user, db)
@@ -54,13 +56,8 @@ def upload_document(kb_id: int, file: UploadFile, background: BackgroundTasks,
     if (len(name) > 240 or ext not in signatures or not data.startswith(signatures[ext])
             or (ext == ".webp" and data[8:12] != b"WEBP")):
         raise HTTPException(400, "Expected a PDF, JPEG, PNG or WebP file")
-    charge(user.id, "ingest", 10)
-    owned_kb(kb_id, user, db, lock=True)
-    doc = Document(kb_id=kb_id, filename=name, doc_type=doc_type)
-    db.add(doc)
-    db.flush()
-    db.add(DocumentFile(doc_id=doc.id, kb_id=kb_id, content=data))
-    return schedule(db, background, doc)
+    doc, created = reserve(db, kb_id, user, name, doc_type, data, request_key)
+    return schedule(db, background, doc) if created else doc
 
 
 @router.get("", response_model=list[DocumentOut])
@@ -87,7 +84,7 @@ def retry_document(kb_id: int, doc_id: int, background: BackgroundTasks,
     data = original(db, doc)
     if not data:
         raise HTTPException(400, "Original file unavailable. Please re-upload.")
-    if doc.generation is None and not db.get(DocumentFile, doc.id):
+    if not doc.object_key and doc.generation is None and not db.get(DocumentFile, doc.id):
         db.add(DocumentFile(kb_id=kb_id, doc_id=doc.id, content=data))
     result = db.execute(update(Document).where(
         Document.id == doc.id, Document.kb_id == kb_id, Document.status != "processing",
@@ -112,9 +109,25 @@ def document_page(kb_id: int, doc_id: int, page: int, source_version: str | None
         raise HTTPException(404, "Page unavailable")
     charge(user.id, "preview", 30)
     ext = Path(doc.filename).suffix.lower()
+    version = doc.source_version
     db.close()
     try:
         png = decode(data, ext, page, snippet)
     except Exception:
         raise HTTPException(404, "Page unavailable") from None
+    if scoped(db, user, kb_id, doc_id).source_version != version:
+        raise HTTPException(404, "Source changed")
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/{doc_id}/download")
+def download(kb_id: int, doc_id: int, db: Session = Depends(get_db),
+             user: User = Depends(get_current_user)):
+    doc = scoped(db, user, kb_id, doc_id)
+    charge(user.id, "preview", 30)
+    data = original(db, doc)
+    if not data or data.startswith(DEMO):
+        raise HTTPException(404, "Original unavailable")
+    return Response(data, media_type="application/octet-stream",
+                    headers={"Cache-Control": "no-store", "Content-Disposition": "attachment",
+                             "X-Content-Type-Options": "nosniff"})

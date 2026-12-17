@@ -10,6 +10,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 from fastapi.responses import JSONResponse
 from .config import settings
+from .storage import IntegrityFailure, Unavailable
 from .database import init_db
 from .rag.llm import ProviderError
 from .services.ingest_service import recover
@@ -142,6 +143,12 @@ app.include_router(quiz_router.router)
 app.include_router(insights_router.router)
 app.include_router(stats_router.router)
 app.include_router(models_router.router)
+
+
+@app.exception_handler(IntegrityFailure)
+@app.exception_handler(Unavailable)
+async def storage_error(request, exc):
+    return JSONResponse({"detail": "Original temporarily unavailable"}, status_code=503)
 
 
 @app.exception_handler(ProviderError)

@@ -1,5 +1,9 @@
 # StudyMate progress and chat handoff
 
+**17 December 2026 | Phase 5 local work in progress | Staging pending**
+
+Verified Phase 4 local HEAD and remote branch at 528dd7e6acabccdb72314cfbf23b782c9fe808b7 including e4e4ae6 and the report. Actions returned 404. All 110 baseline tests passed on disposable pgvector. The first three storage tests failed before implementation.
+
 **Updated 17 December 2026 | Phase 4 local implementation | Experimental, rollout held**
 
 Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pairs passed. Both GitHub connector lookups returned 404. Local pgvector only. The initial v2 and dependent-query tests failed before implementation.
@@ -7,6 +11,10 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 **Previous update 16 December 2026 · Phase 3 implemented and locally verified · Hosted CI unconfirmed**
 
 ## Start here
+
+Phase 5 local work on `feat/phase-5-azure-staging` from 528dd7e. Verify the pushed SHA and rerun offline storage and jobs tests before resuming. No cloud authorization.
+
+## Previous Phase 4 starting point
 
 Resume [feat/phase-4-multi-hop](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-4-multi-hop) based on 13138d6. Check local and remote tips, working tree and ancestry of e4e4ae6. Leave .agents untracked. See [Phase 4](docs/phase-4.md) for configuration, evidence, limitations and rollback. Keep both graph flags off. No merge, deployment, paid inference or Phase 5 work is authorized.
 
@@ -27,7 +35,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
-| 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
+| 5 | Azure staging and storage | In progress locally. No Azure spend or staging |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
 ## Phase 4 implementation checklist
