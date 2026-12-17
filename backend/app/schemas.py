@@ -144,8 +144,9 @@ class ConversationDetail(BaseModel):
 
 # ---- Practice questions ----
 class PracticeRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     topic: str = Field(min_length=1, max_length=500)
-    n: int = 5
+    n: int = Field(5, ge=1, le=20)
 
 
 class PracticeResponse(BaseModel):
@@ -153,9 +154,8 @@ class PracticeResponse(BaseModel):
 
 
 # ---- Quiz ----
-class QuizRequest(BaseModel):
-    topic: str = Field(min_length=1, max_length=500)
-    n: int = 5
+class QuizRequest(PracticeRequest):
+    n: int = Field(5, ge=1, le=15)
 
 
 class QuizQuestion(BaseModel):
@@ -197,8 +197,9 @@ class StudyInsightsResponse(BaseModel):
 
 # ---- Study plan ----
 class StudyPlanRequest(BaseModel):
-    days: int = 7
-    hours_per_day: int = 2
+    model_config = ConfigDict(strict=True, extra="forbid")
+    days: int = Field(7, ge=1, le=30)
+    hours_per_day: int = Field(2, ge=1, le=12)
 
 
 class StudyPlanDay(BaseModel):

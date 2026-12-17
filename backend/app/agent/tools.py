@@ -62,19 +62,22 @@ class Ref(Strict):
 
 
 def search(turn: Turn, budget: Budget, task: Task, args: Search):
+    return scoped_search(turn.scope.kb_id, lambda: authorize(turn), budget, task, args)
+
+
+def scoped_search(kb, guard, budget: Budget, task: Task, args: Search):
     """Do one retrieval only. Verify active SQL rows before exposing any text."""
     budget.take("tools")
     budget.take("searches")
     if budget.persist:
         budget.persist()
-    kb = turn.scope.kb_id
     kind = {"retrieve_evidence": None, "search_notes": "notes", "search_exam_papers": "exam"}[task.operation]
     n = min(max(1, settings.retrieve_candidates), budget.limits["candidates"])
     stage = current_stage.get()
     if not stage or not _cpu.acquire(timeout=stage.remaining()):
         raise Exhausted("CPU capacity")
     try:
-        authorize(turn)
+        guard()
         stage.remaining()
         hits = retriever.retrieve(kb, args.query, top_n=n, top_k=args.k, use_reranker=True, doc_type=kind)
         stage.remaining()
