@@ -276,3 +276,50 @@ def test_provider_window_serializes_across_sessions(pg, monkeypatch):
             return False
     with ThreadPoolExecutor(6) as pool:
         assert sum(pool.map(attempt, range(8))) == 2
+
+
+@pytest.mark.jobs
+def test_hundred_ingestion_fences(job, monkeypatch):
+    """Pause after embedding, change authority in a second transaction and redeliver."""
+    from app.jobs.dispatch import enqueue
+    from app.models import Outbox
+    build = ingest.build_chunks
+    published = 0
+
+    for index in range(100):
+        with SessionLocal.begin() as db:
+            doc = db.query(Document).one()
+            doc.status, doc.generation, doc.attempts = "processing", uuid4().hex, 0
+            doc.claim = doc.lease_until = None
+            item = enqueue(db, doc)
+            key = (doc.id, doc.generation, item.id)
+        action = index % 5
+
+        def interleave(*args):
+            rows = build(*args)
+            rows[0].text = f"attempt-{index}"
+            with SessionLocal.begin() as db:
+                doc = db.get(Document, key[0])
+                if action == 0:
+                    doc.claim = uuid4().hex
+                elif action == 1:
+                    doc.lease_until = datetime.utcnow() - timedelta(seconds=1)
+                elif action == 2:
+                    doc.generation = uuid4().hex
+                elif action == 3:
+                    db.query(Outbox).one().owner = uuid4().hex
+                else:
+                    assert ingest.execute(*key) == 30
+            return rows
+
+        monkeypatch.setattr(ingest, "build_chunks", interleave)
+        outcome = ingest.execute(*key)
+        with SessionLocal() as db:
+            found = db.query(Chunk).filter_by(text=f"attempt-{index}").count()
+        assert found == int(action == 4)
+        if found:
+            assert outcome == 0 and ingest.execute(*key) == 0
+            published += 1
+        else:
+            assert outcome is None
+    assert published == 20

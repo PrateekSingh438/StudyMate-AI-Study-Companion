@@ -25,7 +25,7 @@ def verify_password(p: str, h: str) -> bool:
 
 def create_access_token(user: User) -> str:
     expire = datetime.utcnow() + timedelta(minutes=settings.access_token_expire_minutes)
-    return jwt.encode({"sub": str(user.id), "exp": expire, "ver": user.session_version,
+    return jwt.encode({"sub": str(user.id), "tenant": user.storage_id, "exp": expire, "ver": user.session_version,
                        "iss": "studymate", "aud": "studymate-api"},
                       settings.secret_key, algorithm=settings.algorithm)
 
@@ -40,7 +40,7 @@ def get_current_user(request: Request, token: str = Depends(oauth2), db: Session
     except (JWTError, KeyError, ValueError):
         raise err
     user = db.get(User, uid)
-    if not user or user.session_version != payload.get('ver'):
+    if not user or user.storage_id != payload.get("tenant") or user.session_version != payload.get('ver'):
         raise err
     request.state.auth_expires = int(payload["exp"])
     return user

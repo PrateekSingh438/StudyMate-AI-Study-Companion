@@ -3,7 +3,7 @@ import os
 from datetime import datetime
 from ..storage import adapter, Unavailable, IntegrityFailure
 from ..storage.originals import original
-from ..models import ObjectWork, Tombstone
+from ..models import ObjectWork, Tombstone, Grant, KnowledgeBase, Budget
 from pathlib import Path
 
 from sqlalchemy import text
@@ -32,7 +32,23 @@ def purge_document(db, doc):
     db.delete(doc)
 
 
+def purge_account(db, user):
+    for kb in db.query(KnowledgeBase).filter_by(owner_id=user.id).order_by(KnowledgeBase.id).with_for_update():
+        purge_course(db, kb)
+    db.query(Grant).filter_by(user_id=user.id).delete()
+    db.query(QuizAttempt).filter_by(user_id=user.id).delete()
+    db.query(Budget).filter(Budget.key.in_([f"{k}:{user.id}" for k in
+                            ("demo", "generation", "ingest", "preview")])).delete()
+    db.add(Tombstone(token=user.storage_id))
+    db.flush()
+    db.delete(user)
+
+
 def purge_course(db, kb):
+    db.add(Tombstone(token=kb.storage_id))
+    prefix = f"{kb.owner.storage_id}/{kb.storage_id}/"
+    db.query(ObjectWork).filter(ObjectWork.key.startswith(prefix)).update(
+        {"due": datetime.utcnow()}, synchronize_session=False)
     for doc in db.query(Document).filter_by(kb_id=kb.id).with_for_update():
         purge_document(db, doc)
     db.query(QuizAttempt).filter_by(kb_id=kb.id).delete()

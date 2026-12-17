@@ -7,7 +7,7 @@ from ..database import get_db
 from ..models import User, KnowledgeBase
 from ..schemas import UserCreate, UserOut, Token, ProfileUpdate, ChangePassword
 from ..auth import hash_password, verify_password, create_access_token, get_current_user
-from ..services.purge import purge_course
+from ..services.purge import purge_course, purge_account
 from .google import router as google_router
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -82,5 +82,13 @@ def delete_all_data(db: Session = Depends(get_db), user: User = Depends(get_curr
     quiz history, vectors, and uploaded files. The account itself is kept."""
     for kb in db.query(KnowledgeBase).filter_by(owner_id=user.id).order_by(KnowledgeBase.id).with_for_update():
         purge_course(db, kb)
+    db.commit()
+    return {"deleted": True}
+
+
+@router.delete("/me")
+def delete_account(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    active = db.query(User).filter_by(id=user.id, session_version=user.session_version).with_for_update().one()
+    purge_account(db, active)
     db.commit()
     return {"deleted": True}

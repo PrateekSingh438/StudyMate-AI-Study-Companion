@@ -14,6 +14,8 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 
 Phase 5 local work on `feat/phase-5-azure-staging` from 528dd7e. Verify the pushed SHA and rerun offline storage and jobs tests before resuming. No cloud authorization.
 
+First commits b8df758 and 6c5c396 cover verified external storage and durable outbox delivery. Twenty-three focused tests passed locally including receipt rotation, lost ACK and SQL races. The first migration and restore tests failed before implementation, then passed with the readiness, admission and authentication checks (17 passed). Local Git commits only at this checkpoint. Automatic approval review rejected the combined push pending destination confirmation.
+
 ## Previous Phase 4 starting point
 
 Resume [feat/phase-4-multi-hop](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-4-multi-hop) based on 13138d6. Check local and remote tips, working tree and ancestry of e4e4ae6. Leave .agents untracked. See [Phase 4](docs/phase-4.md) for configuration, evidence, limitations and rollback. Keep both graph flags off. No merge, deployment, paid inference or Phase 5 work is authorized.
