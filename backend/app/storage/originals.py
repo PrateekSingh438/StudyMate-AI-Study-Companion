@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, text
 
 from ..auth import owned_kb
+from ..cost import transfer
 from ..config import settings
 from ..models import Budget, Document, DocumentFile, KnowledgeBase, ObjectWork, Tombstone, User
 from ..ratelimit import charge_in
@@ -40,6 +41,8 @@ def reserve(db, kb_id, user, name, kind, data, request_key):
     uid, version = user.id, user.session_version
     lock(db)
     kb = owned_kb(kb_id, user, db, lock=True)
+    if not user.storage_id or not kb.storage_id:
+        raise HTTPException(409, "Storage identifiers unavailable")
     prefix = f"{user.storage_id}/{kb.storage_id}/"
     checksum, size = digest(data), len(data)
     token = digest((prefix + request_key).encode()) if request_key else None
@@ -53,6 +56,7 @@ def reserve(db, kb_id, user, name, kind, data, request_key):
         if prior or db.get(Tombstone, token) or (pending and pending.fingerprint != fingerprint):
             raise HTTPException(409, "Upload key unavailable")
     charge_in(db, uid, "ingest", 10)
+    transfer(db, size)
     if not pending and (usage(db, user) + size > settings.max_user_bytes
                         or usage(db) + size > settings.max_storage_bytes):
         raise HTTPException(413, "Storage allowance reached")
@@ -61,7 +65,9 @@ def reserve(db, kb_id, user, name, kind, data, request_key):
     key = None
     if location != "postgres":
         key = pending.key if pending else prefix + uuid4().hex + "/" + uuid4().hex
-        if not pending:
+        if pending:
+            pending.due = datetime.utcnow()+timedelta(days=1)
+        else:
             db.add(ObjectWork(key=key, size=size, location=location, digest=token,
                               fingerprint=fingerprint, due=datetime.utcnow()+timedelta(days=1)))
         db.commit()
@@ -79,7 +85,8 @@ def reserve(db, kb_id, user, name, kind, data, request_key):
             raise HTTPException(409, "Reservation unavailable")
         db.delete(pending)
     doc = Document(kb_id=kb_id, filename=name, doc_type=kind, sha256=checksum, size_bytes=size,
-                   content_type=mime, location=location, object_key=key, upload_digest=token)
+                   content_type=mime, location=location, object_key=key, upload_digest=token,
+                   source_version=key.split("/")[2] if key else uuid4().hex)
     db.add(doc)
     db.flush()
     doc.etag = etag if key else Postgres(db, doc).put(data)
@@ -106,7 +113,7 @@ def original(db, doc):
 
     if not doc.object_key:
         return fallback()
-    if not doc.object_key.startswith(f"{doc.kb.owner.storage_id}/{doc.kb.storage_id}/"):
+    if not doc.object_key.startswith(f"{doc.kb.owner.storage_id}/{doc.kb.storage_id}/{doc.source_version}/"):
         raise IntegrityFailure
     if settings.read_preference == "legacy":
         raw = fallback()

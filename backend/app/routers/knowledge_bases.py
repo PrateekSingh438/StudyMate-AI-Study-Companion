@@ -1,9 +1,11 @@
 """Knowledge base CRUD. Every route depends on get_current_user and filters by
 owner_id, so a user can only ever see or touch their own knowledge bases."""
-from fastapi import APIRouter, Depends, BackgroundTasks
+from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..jobs.dispatch import enqueue
+from ..storage.originals import lock, usage
+from ..config import settings
 from ..models import User, KnowledgeBase, Document, DocumentFile
 from ..schemas import KBCreate, KBOut
 from ..auth import get_current_user, owned_kb
@@ -39,6 +41,10 @@ def _seed_doc(db: Session, kb_id: int, filename: str, doc_type: str, text: str):
 def create_demo_kb(background: BackgroundTasks, db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
     charge(user.id, "demo", 3)
+    lock(db)
+    size = len(DEMO_NOTES.encode()) + len(DEMO_EXAM.encode()) + 2 * len(b"STUDYMATE-DEMO:")
+    if usage(db, user) + size > settings.max_user_bytes or usage(db) + size > settings.max_storage_bytes:
+        raise HTTPException(413, "Storage allowance reached")
     kb = KnowledgeBase(name="Data Structures (Demo)", owner_id=user.id)
     db.add(kb)
     db.flush()

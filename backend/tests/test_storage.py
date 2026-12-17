@@ -73,6 +73,13 @@ def azurite(monkeypatch):
         q.delete_queue()
 
 
+def test_external_validation_before_reservation(client, owner, local):
+    from app.models import ObjectWork
+    assert send(client, local, owner, data=b"%PDF-invalid").status_code == 400
+    with SessionLocal() as db:
+        assert not db.query(Document).count() and not db.query(ObjectWork).count()
+
+
 def test_azure_exclusive_etag(azurite):
     from app.storage import adapter, IntegrityFailure
     blob = adapter("azure")

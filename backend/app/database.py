@@ -15,11 +15,12 @@ from .config import settings
 connect_args = (
     {"check_same_thread": False}
     if settings.database_url.startswith("sqlite")
-    else {}
+    else {'connect_timeout': 2}
 )
 
 pool_options = ({} if settings.database_url.startswith("sqlite") else
-                dict(pool_size=3, max_overflow=1, pool_timeout=2, pool_pre_ping=True))
+                dict(pool_size=3 if settings.process_role == 'api' else 1,
+                     max_overflow=1 if settings.process_role == 'api' else 0, pool_timeout=2, pool_pre_ping=True))
 engine = create_engine(settings.database_url, connect_args=connect_args, hide_parameters=True, **pool_options)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 

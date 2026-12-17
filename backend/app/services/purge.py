@@ -1,8 +1,7 @@
 """Keep SQL cleanup atomic. Only legacy uploads have disk copies to remove."""
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from ..storage import adapter, Unavailable, IntegrityFailure
-from ..storage.originals import original
 from ..models import ObjectWork, Tombstone, Grant, KnowledgeBase, Budget
 from pathlib import Path
 
@@ -47,8 +46,10 @@ def purge_account(db, user):
 def purge_course(db, kb):
     db.add(Tombstone(token=kb.storage_id))
     prefix = f"{kb.owner.storage_id}/{kb.storage_id}/"
-    db.query(ObjectWork).filter(ObjectWork.key.startswith(prefix)).update(
-        {"due": datetime.utcnow()}, synchronize_session=False)
+    # A writer can still be completing a verified PUT outside the SQL transaction.
+    db.query(ObjectWork).filter(ObjectWork.key.startswith(prefix),
+                                ObjectWork.due > datetime.utcnow()).update(
+        {"due": datetime.utcnow() + timedelta(minutes=15)}, synchronize_session=False)
     for doc in db.query(Document).filter_by(kb_id=kb.id).with_for_update():
         purge_document(db, doc)
     db.query(QuizAttempt).filter_by(kb_id=kb.id).delete()
@@ -65,6 +66,7 @@ def drain_cleanup():
             try:
                 adapter(work.location).delete(work.key)
             except (IntegrityFailure, Unavailable):
+                work.due = datetime.utcnow() + timedelta(minutes=5)
                 continue
             db.delete(work)
         for job in db.query(FileCleanup).order_by(FileCleanup.id).limit(50).with_for_update(skip_locked=True):

@@ -1,14 +1,14 @@
 """Page-local sentence packing with hard word and model limits."""
 import re
 
-from .providers import embedder, cross_encoder
+from .providers import embedder, pair_tokenizer
 from .store import contextual_text
 
 QUERY_TOKENS = 96
 
 
 def tokenizers():
-    return embedder().tokenizer, cross_encoder().tokenizer
+    return embedder().tokenizer, pair_tokenizer()
 
 
 def _parts(words, fits):

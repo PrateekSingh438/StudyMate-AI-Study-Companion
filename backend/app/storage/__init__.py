@@ -30,8 +30,10 @@ class Postgres:
         self.db, self.doc = db, doc
 
     def read(self):
+        from sqlalchemy import func
         row = self.db.query(DocumentFile.content).filter_by(
-            kb_id=self.doc.kb_id, doc_id=self.doc.id).first()
+            kb_id=self.doc.kb_id, doc_id=self.doc.id).filter(
+                func.length(DocumentFile.content) <= settings.max_upload_mb * 1024**2).first()
         return row.content if row else None
 
     def put(self, data):
@@ -84,10 +86,14 @@ class Objects:
             raise
         except Exception as exc:
             status = getattr(exc, "status_code", None)
-            if isinstance(exc, (ValueError, PermissionError)) or (
-                    status and status < 500 and status not in (404, 408, 429)):
-                raise IntegrityFailure from None
-            raise Unavailable from None
+            if status in (404, 408, 429) or (status and status >= 500):
+                raise Unavailable from None
+            if isinstance(exc, (FileNotFoundError, TimeoutError, ConnectionError)):
+                raise Unavailable from None
+            if isinstance(exc, getattr(self.driver, "transport_errors", ())):
+                raise Unavailable from None
+            # Never fall back on denied access, precondition failures or unknown errors.
+            raise IntegrityFailure from None
 
     def put(self, key, data, mime):
         if not 0 < len(data) <= settings.max_upload_mb * 1024**2:

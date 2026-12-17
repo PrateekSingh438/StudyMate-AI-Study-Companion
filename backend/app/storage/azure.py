@@ -2,7 +2,7 @@
 from functools import lru_cache
 
 from azure.core import MatchConditions
-from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
+from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError, ServiceRequestError, ServiceResponseError
 from azure.identity import ManagedIdentityCredential
 from azure.storage.blob import ContainerClient, ContentSettings
 from azure.storage.queue import QueueClient
@@ -36,6 +36,8 @@ def queue():
 
 
 class Azure:
+    transport_errors = (ServiceRequestError, ServiceResponseError)
+
     def create(self, key, data, mime):
         client = container().get_blob_client(key)
         try:

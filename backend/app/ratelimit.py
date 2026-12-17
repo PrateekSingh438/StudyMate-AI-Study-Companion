@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from .config import settings
+from .cost import allowed
 from .database import SessionLocal
 from .models import Budget
 
@@ -23,6 +24,8 @@ def charge(user_id: int, operation="generation", limit=20, shared_limit=100):
 
 
 def charge_in(db, user_id: int, operation="generation", limit=20, shared_limit=100):
+    if operation in ("ingest", "demo") and not allowed(operation):
+        raise HTTPException(429, "Indexing paused")
     window = int(time.time()) // 60
     insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
     for key, cap in (("shared", shared_limit), (str(user_id), limit)):
@@ -63,6 +66,8 @@ def release_check(db, run_id):
 
 def reserve_provider(tokens: int, now=None, *, hold=None, checking=0):
     """One anonymous receipt per attempt, plus an optional next-check reservation."""
+    if not allowed("provider"):
+        raise HTTPException(429, "Generation paused")
     with SessionLocal.begin() as db:
         if db.bind.dialect.name == "postgresql":
             db.execute(text("SET LOCAL lock_timeout = '1500ms'"))

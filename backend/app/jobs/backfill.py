@@ -9,6 +9,9 @@ from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..config import settings
+from ..cost import transfer, allowed
+from ..services.decode import validate
+from fastapi import HTTPException
 from ..database import SessionLocal
 from ..models import Document, DocumentFile, ObjectWork, Tombstone
 from ..storage import IntegrityFailure, Unavailable, adapter, digest, verify
@@ -24,8 +27,11 @@ def _copy(doc_id, identity, raw, mime, location):
     token = digest(repr(("migration", identity, location, digest(raw))).encode())
     with SessionLocal.begin() as db:
         lock(db)
+        transfer(db, len(raw))
         work = db.query(ObjectWork).filter_by(digest=token).first()
-        if not work:
+        if work:
+            work.due = datetime.utcnow()+timedelta(days=1)
+        else:
             if usage(db) + len(raw) > settings.max_storage_bytes:
                 raise Unavailable
             key = f"{owner}/{course}/{source}/{uuid4().hex}"
@@ -50,6 +56,8 @@ def _copy(doc_id, identity, raw, mime, location):
 
 
 def batch(location, after=0, dry_run=False):
+    if not dry_run and not allowed("ingest"):
+        raise RuntimeError("Migration paused")
     summary = dict(cursor=after, dry_run=dry_run, scanned=0, bytes=0, eligible=0, copied=0,
                    verified=0, verified_bytes=0, failures=0, exceptions=[])
     with SessionLocal() as db:
@@ -65,12 +73,17 @@ def batch(location, after=0, dry_run=False):
                 if not doc or not doc.kb or not doc.kb.owner or not source or doc.source_version != source:
                     raise IntegrityFailure
                 identity = _identity(doc)
-                mime = MIME.get(Path(doc.filename).suffix.lower())
+                if not all(identity[:3]):
+                    raise IntegrityFailure
+                suffix = Path(doc.filename).suffix.lower()
+                mime = MIME.get(suffix)
                 size = doc.size_bytes or size
+                if summary['bytes'] + size > 50 * 1024**2 and summary['scanned']:
+                    break
                 if size > settings.max_upload_mb * 1024**2:
                     reason = "oversize"
                 elif doc.object_key:
-                    if not doc.object_key.startswith("/".join(identity[:2])+"/"):
+                    if not doc.object_key.startswith("/".join(identity[:3])+"/"):
                         raise IntegrityFailure
                     if summary["bytes"] + size > 50 * 1024**2:
                         break
@@ -92,11 +105,12 @@ def batch(location, after=0, dry_run=False):
                 summary["eligible"] += 1
                 if not dry_run:
                     if raw:
+                        validate(raw, suffix)
                         _copy(doc_id, identity, raw, mime, location)
                         summary["copied"] += 1
                     summary["verified"] += 1
                     summary["verified_bytes"] += size
-        except (Unavailable, IntegrityFailure, SQLAlchemyError, OSError):
+        except (Unavailable, IntegrityFailure, SQLAlchemyError, OSError, HTTPException, ValueError):
             summary["failures"] += 1
             reason = "verification-failed"
         if reason:

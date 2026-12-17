@@ -12,15 +12,17 @@ from sqlalchemy import func
 from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
 
 from ..config import settings
+from ..runtime import report
+from ..cost import allowed
 from ..database import SessionLocal
-from ..jobs.dispatch import enqueue, notify, quarantine, repair
+from ..jobs.dispatch import enqueue, notify_pending, quarantine, repair
 from ..models import Chunk, Document, Outbox, KnowledgeBase, User
 from ..rag.chunker import chunk_document
 from ..rag.store import build_chunks
 from ..storage import Unavailable
-from ..storage.originals import lock
+from ..storage.originals import lock, original
 from .decode import decode
-from .purge import drain_cleanup, original
+from .purge import drain_cleanup
 
 DEMO = b"STUDYMATE-DEMO:"
 draining = Event()
@@ -35,12 +37,14 @@ def now(db):
 
 def ingest_document(doc_id, generation):
     if settings.queue_backend == "azure":
-        notify()
+        notify_pending()
     else:
         execute(doc_id, generation)
 
 
 def current(db, doc_id, generation, job_id, claim=None):
+    if db.bind.dialect.name == "sqlite":
+        lock(db)
     item = (db.query(Document, KnowledgeBase, User).join(KnowledgeBase, Document.kb_id == KnowledgeBase.id)
             .join(User, User.id == KnowledgeBase.owner_id).filter(
                 Document.id == doc_id, Document.generation == generation,
@@ -50,7 +54,7 @@ def current(db, doc_id, generation, job_id, claim=None):
     doc, kb, user = item
     job = db.query(Outbox).filter_by(doc_id=doc_id).with_for_update().first()
     if job is None and job_id is None:
-        job = enqueue(db, doc)
+        job = enqueue(db, doc, adopting=True)
     if (not job or job.generation != generation or job.owner != user.storage_id
             or job.source != doc.source_version or (job_id and job.id != job_id)):
         return
@@ -72,6 +76,8 @@ def execute(doc_id, generation, job_id=None, *, receipt=None):
         stamp = now(db)
         if job.available > stamp:
             return min(120, math.ceil((job.available-stamp).total_seconds()))
+        if not allowed("ingest"):
+            return 120
         if draining.is_set() or db.query(Document.id).filter(
                 Document.status == "processing", Document.lease_until > stamp).first():
             return 30
@@ -80,9 +86,12 @@ def execute(doc_id, generation, job_id=None, *, receipt=None):
             return 0
         doc.claim, doc.lease_until = token, stamp + LEASE
         doc.attempts += 1
+        attempt = doc.attempts
+        age = max(0, (stamp-job.available).total_seconds())
         fence = (doc_id, generation, job.id, token)
         kb_id, name, kind = doc.kb_id, doc.filename, doc.doc_type
     finished, lost = Event(), Event()
+    success = False
 
     def valid():
         return not (draining.is_set() or lost.is_set()) and monotonic() - started < 900
@@ -110,8 +119,10 @@ def execute(doc_id, generation, job_id=None, *, receipt=None):
         reason = "invalid"
         try:
             with SessionLocal() as db:
-                doc = db.get(Document, doc_id)
-                data = original(db, doc) if doc else None
+                pair = current(db, *fence)
+                if not pair:
+                    return None
+                data = original(db, pair[0])
             if not data or len(data) > settings.max_upload_mb * 1024**2:
                 raise ValueError
             if data.startswith(DEMO):
@@ -145,6 +156,7 @@ def execute(doc_id, generation, job_id=None, *, receipt=None):
                 doc.status, doc.active_index, doc.num_chunks = "ready", 2, len(rows)
                 doc.skipped_pages = skipped
                 doc.claim = doc.lease_until = doc.error = None
+            success = True
             return 0
         except (Unavailable, OperationalError, PoolTimeout, TimeoutError, TimeoutExpired):
             reason = "transient"
@@ -154,6 +166,10 @@ def execute(doc_id, generation, job_id=None, *, receipt=None):
         thread.join()
         if not valid():
             return None
+        if receipt:
+            renew()
+            if not valid():
+                return None
         with SessionLocal.begin() as db:
             pair = current(db, *fence)
             if not pair:
@@ -163,11 +179,12 @@ def execute(doc_id, generation, job_id=None, *, receipt=None):
                 delay = (30, 120)[doc.attempts-1]
                 doc.claim = doc.lease_until = None
                 job.available = now(db) + timedelta(seconds=delay)
-                job.sent = None
+                job.sent = now(db) if receipt else None
                 return delay
             quarantine(doc, job, "exhausted" if reason == "transient" else reason)
             return 0
     finally:
+        report("ingest", started, attempt=attempt, queue_seconds=age, success=success, lost=lost.is_set())
         finished.set()
         thread.join()
 

@@ -47,6 +47,9 @@ def handle(receipt):
 
 
 def once():
+    from ..cost import allowed
+    if not allowed("ingest"):
+        return
     client = queue()
     msg = next(iter(client.receive_messages(messages_per_page=1, visibility_timeout=120)), None)
     if msg and not draining.is_set():

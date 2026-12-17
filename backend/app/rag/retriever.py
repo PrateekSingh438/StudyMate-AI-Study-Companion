@@ -56,7 +56,7 @@ def _select_diverse(hits, top_k):
 def retrieve(kb_id, query, top_n=None, top_k=None, use_reranker=True, doc_type=None, use_hybrid=True):
     top_n = top_n or settings.retrieve_candidates
     top_k = top_k or settings.retrieve_top_k
-    trace = {"kb_id": kb_id, "query_length": len(query), "hybrid": use_hybrid,
+    trace = {"query_length": len(query), "hybrid": use_hybrid,
              "reranker": use_reranker}
     t0 = time.perf_counter()
     if use_hybrid:
@@ -118,12 +118,12 @@ def retrieve_with_retry(kb_id, query, **kwargs):
              {"role": "user", "content": query}],
             temperature=0.0, max_tokens=60).strip().strip('"')
     except Exception:
-        trace_logger.info(json.dumps({"kb_id": kb_id, "retry": "rewrite_failed"}))
+        trace_logger.info(json.dumps({"retry": "rewrite_failed"}))
         return hits, info
     if alt and alt.lower() != query.lower():
         hits = retrieve(kb_id, alt, **kwargs)
         info = {"final_query": alt, "retried": True}
         trace_logger.info(json.dumps(
-            {"kb_id": kb_id, "retry": "reformulated",
+            {"retry": "reformulated",
              "recovered": len(hits)}))
     return hits, info

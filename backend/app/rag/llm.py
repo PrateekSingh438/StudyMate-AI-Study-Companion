@@ -125,3 +125,9 @@ def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = 
     _settle(ticket, last)
     if not (content and finished):
         raise ProviderError()
+
+
+def close_client():
+    if getattr(_client, "cache_info", None) and _client.cache_info().currsize:
+        _client().close()
+        _client.cache_clear()

@@ -2,21 +2,24 @@
 from datetime import datetime, timedelta
 import json
 import logging
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import exists, or_, update
+from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
 
+from ..runtime import report
 from ..config import settings
 from ..database import SessionLocal
 from ..models import Chunk, Document, KnowledgeBase, Outbox
 from ..storage.originals import lock
 
 
-def enqueue(db, doc):
+def enqueue(db, doc, *, adopting=False):
     db.flush()
     lock(db)
-    if db.query(Document).filter_by(status="processing").count() > settings.max_jobs:
+    if not adopting and db.query(Document).filter_by(status="processing").count() > settings.max_jobs:
         raise HTTPException(429, "Indexing queue full")
     item = db.query(Outbox).filter_by(doc_id=doc.id).first()
     if not item:
@@ -30,7 +33,17 @@ def enqueue(db, doc):
     return item
 
 
+def notify_pending():
+    try:
+        notify()
+    except (OperationalError, PoolTimeout):
+        logging.warning("Dispatch deferred")
+
+
 def notify(limit=10, *, stranded=False):
+    from ..cost import allowed
+    if not allowed("ingest"):
+        return
     from ..storage.azure import queue
     now = datetime.utcnow()
     with SessionLocal() as db:
@@ -41,13 +54,19 @@ def notify(limit=10, *, stranded=False):
                    .join(Document).filter(due, Document.status == "processing",
                                           or_(Document.lease_until.is_(None), Document.lease_until <= now))
                    .order_by(Outbox.available).limit(limit).all())
+    start = monotonic()
     for key, seq, when in pending:
         try:
-            queue().send_message(json.dumps({"job": key, "generation": seq}),
-                                 visibility_timeout=max(0, int((when-now).total_seconds())))
             with SessionLocal.begin() as db:
-                db.query(Outbox).filter_by(id=key, sequence=seq, available=when).update({"sent": now})
+                row = (db.query(Outbox).filter_by(id=key, sequence=seq, available=when)
+                       .filter(due).with_for_update(skip_locked=True).first())
+                if not row:
+                    continue
+                queue().send_message(json.dumps({"job": key, "generation": seq}),
+                                     visibility_timeout=max(0, int((when-now).total_seconds())))
+                row.sent = now
         except Exception:
+            report("dispatch_failed", start, pending=len(pending))
             logging.warning("Outbox send deferred")
             break
 
@@ -65,7 +84,7 @@ def repair():
                     .filter(Document.status == "processing", KnowledgeBase.owner_id.is_not(None),
                             or_(Outbox.id.is_(None), Document.lease_until <= now))
                     .with_for_update(of=Document, skip_locked=True).limit(100)):
-            item = db.query(Outbox).filter_by(doc_id=doc.id).first() or enqueue(db, doc)
+            item = db.query(Outbox).filter_by(doc_id=doc.id).first() or enqueue(db, doc, adopting=True)
             if doc.lease_until and doc.lease_until <= now:
                 item.sent = None
                 doc.claim = doc.lease_until = None

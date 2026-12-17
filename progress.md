@@ -14,7 +14,9 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 
 Phase 5 local work on `feat/phase-5-azure-staging` from 528dd7e. Verify the pushed SHA and rerun offline storage and jobs tests before resuming. No cloud authorization.
 
-First commits b8df758 and 6c5c396 cover verified external storage and durable outbox delivery. Twenty-three focused tests passed locally including receipt rotation, lost ACK and SQL races. The first migration and restore tests failed before implementation, then passed with the readiness, admission and authentication checks (17 passed). Local Git commits only at this checkpoint. Automatic approval review rejected the combined push pending destination confirmation.
+First commits b8df758 and 6c5c396 cover verified external storage and durable outbox delivery. Twenty-three focused tests passed locally including receipt rotation, lost ACK and SQL races. The first migration and restore tests failed before implementation, then passed with the readiness, admission and authentication checks (17 passed). Local Git commits only at this checkpoint. The first push required destination confirmation. With that approval, origin matched 6c5c396 and then 058b9e5. GitHub redirects the historic origin to StudyMate-AI-Study-Companion.
+
+The first expanded run passed 127 tests. After adding real worker exits, 22 storage and job cases passed including 100 forced publication interleavings. Frontend lint, TypeScript, nine tests, two Chromium scenarios and both the Next and frontend Docker builds passed. Every historical and hybrid rank matched. Seed 438 matched 86/86 pairs. The first maximum-page scan timed out at 240 s. A bounded 600 s decoder run and container verification are in progress.
 
 ## Previous Phase 4 starting point
 

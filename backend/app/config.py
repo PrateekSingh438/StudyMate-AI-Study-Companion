@@ -5,7 +5,7 @@ nothing is hardcoded elsewhere. Secrets come from .env (git-ignored), never code
 """
 import os
 from typing import Literal
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     upload_dir: str = "./uploads"
     # Upload guards: reject oversized files outright, and cap how many pages get
     # the expensive OCR fallback (all pages also count toward max_pages).
+    combined_hours: float = Field(0, ge=0)
+    term_spend_usd: float = Field(0, ge=0)
+    forecast_usd: float = Field(0, ge=0)
+    verified_grants: bool = False
+    monthly_transfer_kib: int = Field(3_400_000, gt=0, le=3_400_000)
+    telemetry: bool = False
+    suspended: bool = False
+    warm_models: bool = False
+    auto_migrate: bool = True
+    process_role: Literal["api", "worker", "repair"] = "api"
     storage_backend: Literal["postgres", "local", "azure"] = "postgres"
     read_preference: Literal["legacy", "verified"] = "legacy"
     azure_account: str = Field("", pattern=r"^[a-z0-9]{0,24}$")
@@ -65,6 +75,11 @@ class Settings(BaseSettings):
     max_pixels: int = Field(20_000_000, gt=0, le=20_000_000)
     max_text_chars: int = Field(2_000_000, gt=0, le=2_000_000)
     max_ocr_pages: int = Field(100, ge=0, le=100)
+
+    @field_validator("max_pages", mode="before")
+    @classmethod
+    def cap_previous_default(cls, value):
+        return min(200, int(value))
 
     # Google OAuth (optional — Google login is enabled only when these are set).
     google_client_id: str = ""
