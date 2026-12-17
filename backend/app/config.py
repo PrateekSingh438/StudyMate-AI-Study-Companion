@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     blob_container: str = "originals"
     queue_name: str = "ingest"
     queue_backend: Literal["inline", "azure"] = "inline"
+    max_jobs: int = Field(50, ge=1, le=100)
     max_user_bytes: int = Field(100 * 1024**2, gt=0, le=100 * 1024**2)
     max_storage_bytes: int = Field(3_000_000_000, gt=0, le=3_000_000_000)
     max_upload_mb: int = Field(25, gt=0, le=25)

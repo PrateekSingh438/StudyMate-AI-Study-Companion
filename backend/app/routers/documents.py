@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, owned_kb
 from ..config import settings
+from ..jobs.dispatch import enqueue
 from ..database import get_db
 from ..models import Document, DocumentFile, User
 from ..ratelimit import charge
@@ -30,7 +31,7 @@ def scoped(db, user, kb_id, doc_id, lock=False):
 
 
 def schedule(db, background, doc):
-    db.flush()
+    enqueue(db, doc)
     snapshot = DocumentOut.model_validate(doc)
     background.add_task(ingest_document, doc.id, doc.generation)
     db.commit()

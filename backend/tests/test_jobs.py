@@ -1,0 +1,84 @@
+import json
+from datetime import datetime, timedelta
+from unittest.mock import Mock
+
+import pytest
+
+from app.config import settings
+from app.database import SessionLocal
+from app.models import Chunk, Document
+from app.services import ingest_service as ingest
+from test_storage import azurite, local, send
+
+pytestmark = pytest.mark.jobs
+
+
+def test_dispatch_loss_receipt_and_duplicate(local, owner, client, monkeypatch, azurite):
+    from app.jobs import dispatch, worker
+    from app.models import Outbox
+    _, queue = azurite
+    monkeypatch.setattr(settings, "queue_backend", "azure")
+    monkeypatch.setattr(settings, "storage_backend", "azure")
+    with monkeypatch.context() as fault:
+        fault.setattr(queue, "send_message", Mock(side_effect=TimeoutError))
+        assert send(client, local, owner).is_success
+    with SessionLocal() as db:
+        assert db.query(Outbox).one().sent is None
+    dispatch.repair()
+    msg = next(iter(queue.receive_messages(visibility_timeout=120)))
+    assert set(json.loads(msg.content)) == {"job", "generation"}
+    receipt = worker.Receipt(queue, msg)
+    old = receipt.token
+    receipt.renew()
+    assert receipt.token != old
+    queue.send_message(msg.content)
+    with monkeypatch.context() as fault:
+        fault.setattr(queue, "delete_message", Mock(side_effect=TimeoutError))
+        with pytest.raises(TimeoutError):
+            worker.handle(receipt)
+    worker.once()
+    with SessionLocal() as db:
+        doc = db.query(Document).one()
+        assert doc.attempts == 1 and doc.status == "ready" and db.query(Chunk).count()
+    receipt.ack()
+    queue.send_message("invalid")
+    worker.once()
+    assert not list(queue.peek_messages())
+
+
+def test_backoff_and_quarantine(local, owner, client, monkeypatch):
+    from app.models import Outbox
+    from app.storage import Unavailable
+    monkeypatch.setattr(ingest, "original", Mock(side_effect=Unavailable))
+    send(client, local, owner)
+    for attempt, seconds in enumerate((30, 120), 1):
+        with SessionLocal.begin() as db:
+            job = db.query(Outbox).one()
+            assert db.query(Document).one().attempts == attempt
+            assert seconds-5 <= (job.available - datetime.utcnow()).total_seconds() <= seconds
+            job.available = datetime.utcnow()
+        ingest.recover()
+    with SessionLocal() as db:
+        doc = db.query(Document).one()
+        assert doc.status == "failed" and doc.attempts == 3
+        assert db.query(Outbox).one().quarantine == "exhausted"
+
+
+def test_stolen_receipt_fences_publication(local, owner, client, monkeypatch):
+    from app.jobs import worker
+    from app.models import Outbox
+    monkeypatch.setattr(ingest, "ingest_document", Mock())
+    monkeypatch.setattr("app.routers.documents.ingest_document", Mock())
+    send(client, local, owner)
+    with SessionLocal() as db:
+        job = db.query(Outbox).one()
+        payload = json.dumps(dict(job=job.id, generation=job.sequence))
+    receipt = Mock(content=payload)
+    receipt.renew.side_effect = TimeoutError
+    worker.handle(receipt)
+    receipt.ack.assert_not_called()
+    with SessionLocal.begin() as db:
+        assert not db.query(Chunk).count()
+        doc = db.query(Document).one()
+        assert doc.status == "processing"
+        doc.lease_until = datetime.utcnow() - timedelta(seconds=5)

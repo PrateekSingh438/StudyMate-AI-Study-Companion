@@ -171,6 +171,19 @@ class Budget(Base):
     used = Column(Integer, nullable=False)
 
 
+class Outbox(Base):
+    __tablename__ = "outbox"
+    id = Column(String, primary_key=True)
+    doc_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), unique=True, nullable=False)
+    owner = Column(String, nullable=False)
+    source = Column(String, nullable=False)
+    generation = Column(String)
+    sequence = Column(Integer, nullable=False)
+    available = Column(DateTime, nullable=False, index=True)
+    sent = Column(DateTime)
+    quarantine = Column(String)
+
+
 class ObjectWork(Base):
     __tablename__ = "object_work"
     key = Column(String, primary_key=True)

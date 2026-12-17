@@ -3,6 +3,7 @@ owner_id, so a user can only ever see or touch their own knowledge bases."""
 from fastapi import APIRouter, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 from ..database import get_db
+from ..jobs.dispatch import enqueue
 from ..models import User, KnowledgeBase, Document, DocumentFile
 from ..schemas import KBCreate, KBOut
 from ..auth import get_current_user, owned_kb
@@ -30,6 +31,7 @@ def _seed_doc(db: Session, kb_id: int, filename: str, doc_type: str, text: str):
     db.flush()
     # The demo is a trusted, server-provided text source.
     db.add(DocumentFile(doc_id=doc.id, kb_id=kb_id, content=b"STUDYMATE-DEMO:" + text.encode()))
+    enqueue(db, doc)
     return doc.id, doc.generation
 
 

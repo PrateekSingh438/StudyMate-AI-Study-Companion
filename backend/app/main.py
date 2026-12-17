@@ -63,6 +63,8 @@ def _check_secret_key():
 
 
 def _maintenance(stop):
+    if settings.queue_backend == 'azure':
+        return
     while not stop.wait(30):
         try:
             expire_abandoned()
