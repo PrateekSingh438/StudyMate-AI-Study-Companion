@@ -80,6 +80,7 @@ class Budget:
         self.deadline = (clock() if started is None else started) + self.limits["seconds"]
         self.cancelled = Event()
         self.used = Counter()
+        self.persist = None
 
     def require(self, key, value):
         if value < 0 or value > self.limits[key]:
@@ -121,6 +122,8 @@ class Budget:
         held = self.limits["input"] + 300 if checking else 0
         self.require("tokens", self.used["tokens"] + prompt + output + held)
         self.used.update(calls=1, generated=output, tokens=prompt + output)
+        if self.persist:
+            self.persist(28)
         return prompt, output
 
     def settle(self, ticket, prompt, output):

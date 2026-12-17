@@ -27,6 +27,8 @@ async def invoke(name: str, context: Context) -> State:
         if name == "search" or context.task.operation == "retrieve_evidence":
             context.event("tool_started", tool=tool, task_id=name)
     check = settings.self_check and name in {"draft", "revise"} and bool(context.hits)
+    if context.saver:
+        await asyncio.to_thread(context.saver.debit)
     with budget.stage(name, checking=check) as seconds:
         async with asyncio.timeout(seconds):
             if name in {"route", "grade", "validate", "safe", "merge", "plan"}:
@@ -50,14 +52,18 @@ def _node(name):
     async def step(state: State, runtime: Runtime[Context]):
         if state["next_node"] != name or state["scope"] != runtime.context.turn.scope:
             raise ValueError("Unexpected transition")
-        return await invoke(name, runtime.context)
+        context = runtime.context
+        update = await invoke(name, context)
+        if context.saver:
+            await asyncio.to_thread(context.saver.save, name, update)
+        return update
     return step
 
 
 @lru_cache
 def compiled():
     graph = StateGraph(State, context_schema=Context)
-    graph.add_edge(START, "route")
+    graph.add_conditional_edges(START, lambda state: state["next_node"], {n: n for n in NODES})
     for name in NODES:
         graph.add_node(name, _node(name))
         graph.add_conditional_edges(name, lambda state: state["next_node"],
@@ -69,6 +75,10 @@ async def execute(context: Context):
     turn = context.turn
     state = State(schema_version=1, scope=turn.scope, run_id=turn.run_id, status="running",
                   history_ids=[m.id for m in turn.history], next_node="route")
+    if context.saver:
+        state.update(next_node=context.saver.data["next"], route="retrieval")
+        if state["next_node"] == "ready":
+            return {**state, "status": "ready"}
     if turn.graph:
         with tracing_context(enabled=False):
             state = await compiled().ainvoke(state, context=context,

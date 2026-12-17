@@ -68,6 +68,15 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
     tokens = asyncio.Queue()
     context = Context(turn, question, model, budget,
                       lambda token: loop.call_soon_threadsafe(tokens.put_nowait, token))
+    if turn.remaining:
+        budget.deadline = turn.started + turn.remaining
+    if turn.thread_id:
+        from ..agent.checkpoints import Saver
+        try:
+            context.saver = await asyncio.to_thread(Saver, context, recovery)
+        except Exception:
+            yield Writer(turn).send("error", code="recovery_unavailable", retryable=False)
+            return
     writer = Writer(turn)
     if v2:
         context.event = lambda kind, **data: loop.call_soon_threadsafe(tokens.put_nowait, (kind, data))
@@ -125,7 +134,9 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
         if isinstance(exc, (Exhausted, TimeoutError)):
             message = "Chat limit reached. Try a shorter question."
         if v2:
-            stopped = await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
+            stopped = None
+            with suppress(Exception):
+                stopped = await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
             if stopped == "cancelled":
                 yield writer.send("cancelled", conversation_id=turn.scope.conversation_id)
             else:
@@ -142,7 +153,10 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
                 await task
             if status != "completed":
                 try:
-                    await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
+                    if status == "cancelled" and context.saver:
+                        await asyncio.to_thread(context.saver.debit, 0, True)
+                    else:
+                        await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
                 except Exception:
                     logger.warning("Run cleanup deferred to lease expiry run=%s", turn.run_id)
 
@@ -188,6 +202,14 @@ def by_request(key: str, user: User = Depends(get_current_user)):
 @router.post("/runs/{run_id}/cancel")
 def cancel(run_id: str, user: User = Depends(get_current_user)):
     return chat_runs.snapshot(user, run_id, cancel=True)
+
+
+@router.post("/runs/{run_id}/resume")
+@limiter.limit("10/minute")
+def resume(request: Request, run_id: str, user: User = Depends(get_current_user)):
+    from ..agent.checkpoints import resume as recover
+    turn, data = recover(user.id, user.session_version, run_id, request.state.auth_expires)
+    return _response(_stream(request, turn, run_id, data["question"], data["model"], True, data))
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 
+from sqlalchemy import text
 from ..config import settings
 from ..database import SessionLocal
 from ..models import Chunk, Document, DocumentFile, FileCleanup, QuizAttempt
@@ -24,6 +25,8 @@ def original(db, doc):
 
 
 def purge_document(db, doc):
+    db.execute(text("DELETE FROM graph_checkpoints WHERE run_id IN "
+                    "(SELECT id FROM chat_runs WHERE kb_id=:kb)"), {"kb": doc.kb_id})
     for model in (Chunk, DocumentFile):
         db.query(model).filter_by(kb_id=doc.kb_id, doc_id=doc.id).delete()
     db.add(FileCleanup(kb_id=doc.kb_id, doc_id=doc.id, filename=doc.filename))

@@ -92,7 +92,7 @@ def choose(c: Context):
     if short and not c.turn.history:
         c.answer = "Which topic in your study material should I explain?"
         return dict(route=intent, next_node="safe")
-    if c.turn.complex:
+    if c.budget.limits['tasks'] > 1:
         return dict(route=intent, next_node="plan")
     c.budget.take("tasks")
     operation = "retrieve_evidence"

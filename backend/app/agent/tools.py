@@ -65,6 +65,8 @@ def search(turn: Turn, budget: Budget, task: Task, args: Search):
     """Do one retrieval only. Verify active SQL rows before exposing any text."""
     budget.take("tools")
     budget.take("searches")
+    if budget.persist:
+        budget.persist()
     kb = turn.scope.kb_id
     kind = {"retrieve_evidence": None, "search_notes": "notes", "search_exam_papers": "exam"}[task.operation]
     n = min(max(1, settings.retrieve_candidates), budget.limits["candidates"])

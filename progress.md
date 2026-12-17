@@ -26,6 +26,12 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
+## Phase 4 implementation checklist
+
+- [x] Match remote Phase 3 and run baseline, create dedicated branch. Initial graph and stream increment f960e60.
+- [x] Exercise encrypted Postgres recovery at seven node boundaries and reject six invalid resumes. All 13 disposable PostgreSQL tests passed with fresh saver connections.
+- [ ] Finish scoped study workflows, client recovery and paired evaluation. Recheck Docker, fast, Postgres and release gates.
+
 ## Phase 3 implementation checklist
 
 - [x] Confirm Phase 2 remote base, implementation and local baseline. 50 fast tests passed and 71 cached model windows passed. Actions API returned 404.

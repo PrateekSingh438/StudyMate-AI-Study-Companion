@@ -1,5 +1,5 @@
 """SQL is the sole authority for admission, cancellation and publication."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
@@ -134,11 +134,17 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
             advanced = bool(kb.graph_enabled and kb.multi_hop and plan(payload.question))
             turn = Turn(scope, uuid4().hex, key, kb.graph_enabled, "new", tuple(prior[-6:]),
                         monotonic(), advanced)
-            db.add(ChatRun(id=turn.run_id, owner_id=owner_id, kb_id=kb_id, conversation_id=conv.id,
+            run = ChatRun(id=turn.run_id, owner_id=owner_id, kb_id=kb_id, conversation_id=conv.id,
                            request_id=key, digest=digest, status="active", graph=turn.graph,
                            expected_latest=latest, target_id=latest if payload.regenerate else None,
-                           lease_until=now() + timedelta(seconds=75 if advanced else 40)))
+                           lease_until=now() + timedelta(seconds=75 if advanced else 40))
+            db.add(run)
             db.flush()
+            if advanced and payload.stream_version == 2:
+                from ..agent.checkpoints import allocate
+                from ..rag.llm import resolve_model
+                thread = allocate(db, run, turn, payload.question, resolve_model(payload.model))
+                turn = replace(turn, thread_id=thread)
             provider_admission(db)
             charge_in(db, owner_id)
             if monotonic() - started >= 3:
@@ -178,6 +184,7 @@ def expire_abandoned():
     """Clear dead workers even if the client never retries their request."""
     with SessionLocal.begin() as db:
         _timeouts(db)
+        db.execute(text("DELETE FROM graph_checkpoints WHERE expires <= :now"), {"now": now()})
         db.query(ChatRun).filter_by(status="active").filter(
             ChatRun.lease_until <= now()).update({"status": "expired"})
 
@@ -187,9 +194,13 @@ def finish(turn, status, usage=None):
         raise ValueError(status)
     with SessionLocal.begin() as db:
         _timeouts(db)
-        release_check(db, turn.run_id)
-        db.query(ChatRun).filter_by(id=turn.run_id, owner_id=turn.scope.owner_id,
+        changed = db.query(ChatRun).filter_by(id=turn.run_id, owner_id=turn.scope.owner_id,
                                     status="active", epoch=turn.epoch).update(dict(status=status, usage=json.dumps(usage)))
+        if changed:
+            release_check(db, turn.run_id)
+            if turn.thread_id:
+                from ..agent.checkpoints import remove
+                remove(db, turn.run_id)
         return db.query(ChatRun.status).filter_by(id=turn.run_id).scalar()
 
 
@@ -205,9 +216,14 @@ def snapshot(user, run_id=None, *, key=None, cancel=False):
         if cancel and row.status in {"active", "expired", "failed"}:
             row.status = "cancelled"
             release_check(db, row.id)
+            if row.thread_id:
+                from ..agent.checkpoints import remove
+                remove(db, row.id)
         status = "expired" if row.status == "active" and row.lease_until <= now() else row.status
+        recoverable = status == "expired" and bool(row.thread_id) and bool(db.scalar(text(
+            "SELECT 1 FROM graph_checkpoints WHERE run_id=:r AND expires>:now"), dict(r=row.id, now=now())))
         return dict(run_id=row.id, request_id=row.request_id, conversation_id=row.conversation_id,
-                    kb_id=row.kb_id, status=status, resumable=False)
+                    kb_id=row.kb_id, status="interrupted" if recoverable else status, resumable=recoverable)
 
 
 def replay(turn):
@@ -259,6 +275,9 @@ def publish(turn, question, content, cites, links, verification, route, usage, c
                                                              usage=json.dumps(usage)))
                 if updated != 1:
                     raise HTTPException(409, "Lost publication lease")
+                if turn.thread_id:
+                    from ..agent.checkpoints import remove
+                    remove(db, turn.run_id)
                 release_check(db, turn.run_id)
                 _check_expiry(s.auth_expires)
                 if cancelled is not None and cancelled.is_set():
