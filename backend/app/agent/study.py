@@ -84,7 +84,7 @@ def analyze_exam_topics(hits):
         m = hit["metadata"]
         if m["doc_type"] != "exam":
             continue
-        for match in re.finditer(r"(?:^|[.?\n])\s*(?:Q?\d+[.)]\s*)?([^?\n]{4,400}\?)", hit["text"]):
+        for match in re.finditer(r"(?:^|(?<=[.?\n]))\s*(?:Q?\d+[.)]\s*)?([^?\n]{4,400}\?)", hit["text"]):
             line = " ".join(match[1].split())
             key = m["doc_id"], m["source_version"], line.casefold()
             questions.setdefault(key, (line, m["page"]))
@@ -110,13 +110,14 @@ def schedule(scope, days, hours, budget):
     budget.take("tools")
     exams = analyze_exam_topics(hits)
     ranked = []
+    has_notes = any(h["metadata"]["doc_type"] == "notes" for h in hits)
     for t in topics:
         matched = [h for h in hits if t.name in h["text"].casefold()]
         if not matched or t.attempts < 2:
             continue
         count = sum(t.name in line.casefold() for line, _ in exams.values())
         notes = [h for h in matched if h["metadata"]["doc_type"] == "notes"]
-        weight = .5 + .2 + (.3 if exams else 0)
+        weight = .5 + (.2 if has_notes else 0) + (.3 if exams else 0)
         priority = (.5*(1-t.percentage/100) + .3*count/max(1, len(exams)) + .2*bool(notes)) / weight
         reason = f"{t.name} · {t.percentage}% across {t.attempts} self-reported quizzes"
         if exams:

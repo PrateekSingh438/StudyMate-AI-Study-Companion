@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Python deps first for better layer caching.
 COPY requirements*.txt ./
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=6
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
     && pip install --no-cache-dir -r requirements.txt
 

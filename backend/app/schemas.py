@@ -1,7 +1,7 @@
 """Pydantic request/response models — the API's typed contract, kept separate
 from the ORM models. Phase 1 covers auth; later phases extend this file."""
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, ConfigDict, Field
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, model_validator
 
 
 # ---- Auth ----
@@ -66,9 +66,16 @@ class StatsResponse(BaseModel):
 
 class QuizAttemptCreate(BaseModel):
     kb_id: int
-    topic: str
-    score: int
-    total: int
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
+    topic: str = Field(min_length=1, max_length=500)
+    score: int = Field(ge=0)
+    total: int = Field(ge=1, le=15)
+
+    @model_validator(mode="after")
+    def valid_score(self):
+        if self.score > self.total:
+            raise ValueError("Score exceeds the question count")
+        return self
 
 
 class Token(BaseModel):

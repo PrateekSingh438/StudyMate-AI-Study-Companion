@@ -114,3 +114,44 @@ def test_blocked(paused, change):
             db.execute(text("update graph_checkpoints set expires=now() - interval '1 hour'"))
     with pytest.raises(HTTPException):
         resume(2 if change == "owner" else 1, int(change == "revoke"), turn.run_id, None)
+
+
+def test_uncertain_charge_and_interruption(paused):
+    from app.agent.budgets import Budget
+    from app.agent.checkpoints import Saver, resume
+    turn, body, calls = paused
+    c = nodes.Context(turn, body.question, llm.DEFAULT_MODEL, Budget(True), lambda _: None)
+    saver = Saver(c, None)
+    c.budget.reserve(750, 1100, True)
+    with SessionLocal.begin() as db:
+        blob = bytes(db.scalar(text("SELECT payload FROM graph_checkpoints")))
+        assert body.question.encode() not in blob
+        db.get(ChatRun, turn.run_id).lease_until = runs.now()
+    new, data = resume(1, 0, turn.run_id, None)
+    assert data["usage"]["tokens"] == 1850 and data["usage"]["calls"] == 1
+    assert 0 < new.remaining <= 47
+    with pytest.raises(HTTPException):
+        saver.debit()
+    with pytest.raises(HTTPException):
+        resume(1, 0, turn.run_id, None)
+    with SessionLocal.begin() as db:
+        from app.models import Conversation
+        db.delete(db.get(Conversation, turn.scope.conversation_id))
+    with SessionLocal() as db:
+        assert not db.scalar(text("SELECT count(*) FROM graph_checkpoints"))
+
+
+def test_disconnect_does_not_replay_automatically(paused):
+    from app.agent.checkpoints import resume
+    turn, body, calls = paused
+    async def disconnect():
+        async def gone():
+            return True
+        return [f async for f in _stream(SimpleNamespace(is_disconnected=gone), turn, turn.run_id,
+                                         body.question, llm.DEFAULT_MODEL, True)]
+    assert len(asyncio.run(disconnect())) == 1
+    with SessionLocal() as db:
+        assert runs.snapshot(db.get(User, 1), turn.run_id)["resumable"]
+        assert not db.query(Message).count()
+    new, data = resume(1, 0, turn.run_id, None)
+    assert asyncio.run(drain(new, body.question, data))[-1]["type"] == "done"

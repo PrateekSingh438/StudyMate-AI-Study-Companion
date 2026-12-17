@@ -1,4 +1,4 @@
-"""Shared serial nodes. The scoped context dies with the v1 response."""
+"""Shared serial nodes. Only the saver projects a bounded subset of runtime state."""
 from collections.abc import Callable
 from dataclasses import dataclass, field
 import re
@@ -231,7 +231,7 @@ def safe(c: Context):
 def exam(c: Context):
     if c.plan:
         if c.missing and c.answer != NOT_FOUND_ANSWER:
-            c.answer += "\n\n**Missing evidence** ? " + ", ".join(c.missing)
+            c.answer += "\n\n**Missing evidence**\n" + ", ".join(c.missing)
             c.replaced = True
             c.verification = dict(verdict="unavailable", unsupported=[])
         return dict(next_node="ready")

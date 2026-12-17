@@ -17,19 +17,19 @@ def validate_sources(db, kb_id, messages):
     known = {}
     for start in range(0, len(keys), 250):
         rows = (db.query(Chunk.doc_id, Chunk.index_version, Chunk.chunk_index, Document.source_version,
-                         Chunk.page, Chunk.source_file)
+                         Chunk.page, Chunk.source_file, Document.active_index)
                 .join(Document, Document.id == Chunk.doc_id)
                 .filter(Document.kb_id == kb_id, Chunk.kb_id == kb_id,
                         tuple_(Chunk.doc_id, Chunk.index_version, Chunk.chunk_index)
                         .in_(keys[start:start + 250])))
-        known.update((row[:3], row[3:]) for row in rows)
+        known.update((row[:3], row[3:6]) for row in rows if row[1] == row[6])
     for cites, links, verification in messages:
         for item in cites + links:
             item["available"] = bool(item.get("source_version") and item.get("page")
                                      and known.get(key(item)) == (item["source_version"],
                                                                   item["page"], item.get("source_file")))
         if verification and verification.get("verdict") == "pass":
-            if (not any(c.get("used") for c in cites)
+            if (verification.get("unsupported") != [] or not any(c.get("used") for c in cites)
                     or any(not c["available"] for c in cites if c.get("used", True))
                     or (verification.get("revised") and not verification.get("rechecked"))):
                 verification["verdict"] = "unavailable"

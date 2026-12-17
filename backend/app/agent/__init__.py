@@ -1,1 +1,1 @@
-"""Single-turn control flow. No graph checkpoints or remote tracing."""
+"""Budgeted turns with optional scoped graph recovery and no remote tracing."""
