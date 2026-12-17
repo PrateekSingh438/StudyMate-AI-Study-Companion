@@ -35,7 +35,8 @@ class Plan(Strict):
     def ordered(self):
         depths = {}
         for task in self.tasks:
-            if len(set(task.depends_on)) != len(task.depends_on) or task.id in depths or any(parent not in depths for parent in task.depends_on):
+            if (len(set(task.depends_on)) != len(task.depends_on) or task.id in depths
+                    or any(parent not in depths for parent in task.depends_on)):
                 raise ValueError("Duplicate or out-of-order task")
             depths[task.id] = 1 + max((depths[p] for p in task.depends_on), default=0)
             if depths[task.id] > 2:

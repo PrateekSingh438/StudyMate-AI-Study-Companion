@@ -43,4 +43,7 @@ def test_plan_scoped(client, owner, course, evidence):
     plan = client.post(f"/kb/{course}/study-plan", headers=owner, json={"days":30, "hours_per_day":12})
     days = plan.json()["days"]
     assert [item["day"] for item in days] == list(range(1,31))
+    from datetime import date, timedelta
+    assert all(day["hours"] == 12 and date.fromisoformat(day["date"]) ==
+               date.fromisoformat(days[0]["date"]) + timedelta(days=i) for i, day in enumerate(days))
     assert all("notes.pdf" in item["focus"] and item["tasks"] for item in days)

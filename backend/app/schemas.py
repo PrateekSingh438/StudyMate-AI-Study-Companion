@@ -210,7 +210,9 @@ class StudyPlanRequest(BaseModel):
 
 
 class StudyPlanDay(BaseModel):
-    day: int
+    day: int = Field(ge=1, le=30)
+    date: str
+    hours: int = Field(ge=1, le=12)
     focus: str
     topics: list[str] = []
     tasks: list[str] = []

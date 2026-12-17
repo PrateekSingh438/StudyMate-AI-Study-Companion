@@ -1,5 +1,6 @@
 """Direct and LangGraph dispatch share exactly the same guarded transitions."""
 import asyncio
+from dataclasses import replace
 from functools import lru_cache
 
 from langgraph.graph import END, START, StateGraph
@@ -8,6 +9,8 @@ from langsmith import tracing_context
 
 from ..config import settings
 from ..services.chat_runs import authorize
+from . import facets
+from .budgets import Exhausted
 from .nodes import Context, NODES
 from .state import State
 
@@ -29,15 +32,37 @@ async def invoke(name: str, context: Context) -> State:
     check = settings.self_check and name in {"draft", "revise"} and bool(context.hits)
     if context.saver:
         await asyncio.to_thread(context.saver.debit)
-    with budget.stage(name, checking=check) as seconds:
-        async with asyncio.timeout(seconds):
-            if name in {"route", "grade", "validate", "safe", "merge", "plan"}:
-                update = NODES[name](context)
-            else:
-                if name not in {"search", "exam", "facet"}:  # search authorizes after acquiring the CPU slot
-                    await asyncio.to_thread(authorize, context.turn)
-                budget.remaining()
-                update = await asyncio.to_thread(NODES[name], context)
+    if name == "facet":
+        task = facets.pending(context)
+        has_query = bool(facets.resolve(task, context.results))
+        if has_query:
+            context.event("tool_started", tool=task.operation, task_id=task.id)
+        # A cancelled native call may return later. Only adopt a timely result.
+        worker = replace(context, results=dict(context.results))
+        try:
+            with budget.stage(name) as seconds:
+                async with asyncio.timeout(seconds):
+                    update = await asyncio.to_thread(NODES[name], worker)
+            context.results = worker.results
+        except (TimeoutError, Exhausted) as exc:
+            budget.remaining()
+            if isinstance(exc, Exhausted) and str(exc) not in {"stage timeout", "CPU capacity"}:
+                raise
+            context.results.setdefault(task.id, [])
+            update = dict(next_node="merge")
+        if has_query:
+            context.event("tool_completed", task_id=task.id, tool=task.operation,
+                          count=len(context.results[task.id]))
+    else:
+        with budget.stage(name, checking=check) as seconds:
+            async with asyncio.timeout(seconds):
+                if name in {"route", "grade", "validate", "safe", "merge", "plan"}:
+                    update = NODES[name](context)
+                else:
+                    if name not in {"search", "exam"}:  # search authorizes after acquiring the CPU slot
+                        await asyncio.to_thread(authorize, context.turn)
+                    budget.remaining()
+                    update = await asyncio.to_thread(NODES[name], context)
     if name in {"search", "exam"} and not context.plan:
         if name == "search" or context.task.operation == "retrieve_evidence":
             context.event("tool_completed", tool=tool, task_id=name,

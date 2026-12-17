@@ -194,8 +194,9 @@ def finish(turn, status, usage=None):
         raise ValueError(status)
     with SessionLocal.begin() as db:
         _timeouts(db)
-        changed = db.query(ChatRun).filter_by(id=turn.run_id, owner_id=turn.scope.owner_id,
-                                    status="active", epoch=turn.epoch).update(dict(status=status, usage=json.dumps(usage)))
+        changed = db.query(ChatRun).filter_by(
+            id=turn.run_id, owner_id=turn.scope.owner_id, status="active", epoch=turn.epoch
+        ).update(dict(status=status, usage=json.dumps(usage)))
         if changed:
             release_check(db, turn.run_id)
             if turn.thread_id:
@@ -213,7 +214,7 @@ def snapshot(user, run_id=None, *, key=None, cancel=False):
         if not row:
             raise HTTPException(404, "Run not found")
         _course(db, user.id, user.session_version, row.kb_id)
-        if cancel and row.status in {"active", "expired", "failed"}:
+        if cancel and row.status in {"active", "expired"}:
             row.status = "cancelled"
             release_check(db, row.id)
             if row.thread_id:

@@ -137,7 +137,12 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
             stopped = None
             with suppress(Exception):
                 stopped = await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
-            if stopped == "cancelled":
+            if stopped == "completed":
+                saved, route = await asyncio.to_thread(chat_runs.replay, turn)
+                yield writer.send("done", conversation_id=turn.scope.conversation_id, message_id=saved.id,
+                                  route=route, content=saved.content, citations=saved.citations,
+                                  exam_links=saved.exam_links, verification=saved.verification)
+            elif stopped == "cancelled":
                 yield writer.send("cancelled", conversation_id=turn.scope.conversation_id)
             else:
                 limited = getattr(exc, "status", getattr(exc, "status_code", None)) == 429

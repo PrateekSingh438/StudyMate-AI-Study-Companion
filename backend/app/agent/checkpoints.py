@@ -5,7 +5,7 @@ message history, runtime objects, tokens or document text in graph state.
 """
 from base64 import urlsafe_b64encode
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 from hashlib import sha256
 import json
@@ -61,7 +61,8 @@ def allocate(db, run, turn, question, model):
     data = dict(version=1, thread=thread, run=run.id, owner=run.owner_id, kb=run.kb_id,
                 auth=turn.scope.auth_version, course=turn.scope.course_version,
                 question=question, model=model, next="route", receipts={}, usage={},
-                remaining=75, lease=12, epoch=0)
+                remaining=75, lease=12, epoch=0,
+                absolute=(runs.now() + WINDOW + timedelta(seconds=75)).isoformat())
     run.lease_until = runs.now() + timedelta(seconds=12)
     db.execute(text("INSERT INTO graph_checkpoints VALUES (:t,:r,:data,:expires)"),
                dict(t=thread, r=run.id, data=seal(data), expires=run.lease_until + WINDOW))
@@ -116,6 +117,10 @@ def resume(owner, version, run_id, expires):
                              monotonic(), True, row.epoch, row.thread_id)
             data = load(db, turn)
             # A dead worker may have spent its entire outstanding lease.
+            if runs.now() >= datetime.fromisoformat(data["absolute"]):
+                raise HTTPException(409, "Recovery window closed")
+            if data["receipts"] and list(data["receipts"].values())[-1] != data["next"]:
+                raise HTTPException(409, "Inconsistent operation receipt")
             remaining = data["remaining"] - data["lease"]
             if remaining <= 3:
                 raise HTTPException(409, "Compute budget exhausted")
@@ -185,7 +190,7 @@ class Saver:
             if result.rowcount != 1:
                 raise HTTPException(409, "Stale worker")
             result = conn.execute("UPDATE graph_checkpoints SET payload=%s, expires=%s WHERE thread_id=%s",
-                                  (seal(self.data), until + WINDOW, t.thread_id))
+                                  (seal(self.data), min(until + WINDOW, datetime.fromisoformat(self.data["absolute"])), t.thread_id))
             if result.rowcount != 1:
                 raise HTTPException(409, "Missing thread")
 
@@ -194,6 +199,8 @@ class Saver:
         d = self.data
         key = sha256(json.dumps([c.turn.run_id, name, d.get("results"), d.get("answer"),
                                  d.get("repair")], sort_keys=True).encode()).hexdigest()
+        if key in d["receipts"] and d["receipts"][key] != update["next_node"]:
+            raise ValueError("Conflicting operation receipt")
         d["receipts"][key] = update["next_node"]
         d.update(next=update["next_node"], results={k: list(map(reference, v)) for k, v in c.results.items()},
                  hits=list(map(reference, c.hits)), missing=c.missing, answer=c.answer, conflict=c.conflict,

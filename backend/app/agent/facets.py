@@ -62,14 +62,32 @@ def start(c):
     return dict(next_node="facet")
 
 
+def missing_papers(c):
+    if len(c.plan.tasks) != 3 or c.plan.tasks[-1].id != "papers":
+        return []
+    covered = words(" ".join(h["text"] for h in c.results.get("papers", [])))
+    return [t.query for t in c.plan.tasks[:2] if not words(t.query) & covered]
+
+
+def pending(c):
+    for task in c.plan.tasks:
+        if task.id not in c.results:
+            return task
+    # Supplement a partially covered exam search without discarding earlier hits.
+    return next(t for t in c.plan.tasks if t.id == c.repair)
+
+
 def retrieve(c):
-    task = next(t for t in c.plan.tasks if t.id not in c.results)
+    task = pending(c)
     query = resolve(task, c.results)
     if c.repair == task.id:
-        query = " ".join(sorted(words(query)))[:490] + " definition"
+        if task.id == "papers":
+            missing = missing_papers(c)
+            query = ("exam questions on " + " or ".join(missing or [query]))[:512]
+        else:
+            query = " ".join(sorted(words(query)))[:490] + " definition"
     hits = []
     if query:
-        c.event("tool_started", task_id=task.id, tool=task.operation)
         try:
             hits, _ = search(c.turn, c.budget, task, Search(query=query))
         except Exhausted as exc:
@@ -77,7 +95,11 @@ def retrieve(c):
                 raise
         required = words(resolve(task, c.results))
         hits = [h for h in hits if not required or words(h["text"]) & required]
-        c.event("tool_completed", task_id=task.id, tool=task.operation, count=len(hits))
+    previous = c.results.get(task.id, [])
+    if previous:
+        known = {Ref.model_validate(h["metadata"]).key() for h in previous}
+        extra = [h for h in hits if Ref.model_validate(h["metadata"]).key() not in known]
+        hits = [previous[0], *extra, *previous[1:]][:5]
     c.results[task.id] = hits
     return dict(next_node="merge")
 
@@ -87,11 +109,15 @@ def merge(c):
     if len(c.results) < len(tasks):
         return dict(next_node="facet")
     missing = [t for t in tasks if not c.results[t.id]]
+    uncovered = missing_papers(c)
+    if uncovered and c.results["papers"]:
+        missing.append(tasks[-1])
     if missing and not c.budget.used["rewrites"]:
         task = missing[0]
         if resolve(task, c.results):
             c.budget.take("rewrites")
-            del c.results[task.id]
+            if not c.results[task.id]:
+                del c.results[task.id]
             if not task.depends_on:
                 for child in tasks:
                     if task.id in child.depends_on:
@@ -99,6 +125,9 @@ def merge(c):
             c.repair = task.id
             return dict(next_node="facet")
     c.missing = ["exam papers" if t.id == "papers" else t.query for t in missing]
+    if uncovered:
+        c.missing = [s for s in c.missing if s != "exam papers"]
+        c.missing.extend("exam papers for " + topic for topic in uncovered)
     unique = {}
     for rank, group in enumerate(zip_longest(*(c.results[t.id] for t in tasks)), 1):
         for task, hit in zip(tasks, group):

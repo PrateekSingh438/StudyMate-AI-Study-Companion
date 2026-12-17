@@ -182,6 +182,12 @@ def validate(c: Context):
     if c.plan:
         covered = {task for i, h in enumerate(c.hits, 1) if str(i) in tags for task in h["ranks"]}
         valid = valid and all(not rows or task in covered for task, rows in c.results.items())
+        if len(c.plan.tasks) == 3 and c.plan.tasks[-1].id == "papers":
+            cited = facets.words(" ".join(h["text"] for i, h in enumerate(c.hits, 1)
+                                         if str(i) in tags and "papers" in h["ranks"]))
+            for task in c.plan.tasks[:2]:
+                if task.query not in facets.missing_papers(c) and not facets.words(task.query) & cited:
+                    valid = False
     if not valid:
         c.verification = dict(verdict="fail", unsupported=["Missing or invalid source tags"])
         return dict(next_node="safe" if c.replaced or not settings.self_check else "revise")

@@ -98,13 +98,36 @@ def label(i, hit):
     return f"[S{i}] {m['source_file']} · p. {m['page']}"
 
 
+def sample(kb, kind=None):
+    with SessionLocal() as db:
+        query = store._active(kb).where(Document.status == "ready")
+        if kind:
+            query = query.where(Chunk.doc_type == kind)
+        rows = db.execute(query.order_by(Chunk.chunk_index, Chunk.doc_id).limit(100))
+        return [dict(text=row.text, metadata=store._meta(row, version)) for row, version in rows if row.text]
+
+
+def analyze_exams(kb):
+    hits = sample(kb, "exam")
+    if not hits:
+        return None
+    observed = analyze_exam_topics(hits)
+    # Only count observed question spans, grouped by a literal topic phrase.
+    groups = defaultdict(list)
+    for line, page in observed.values():
+        topic = re.sub(r"^(?:what (?:is|are)|how (?:do|does)|define|explain|discuss|describe|trace|compare)\s+",
+                       "", line, flags=re.I)
+        words = re.findall(r"[\w+-]+", topic)
+        if words:
+            groups[" ".join(words[:3]).casefold()].append((line, page))
+    return [dict(topic=name, count=len(matches), example=f"p. {matches[0][1]} - {matches[0][0]}")
+            for name, matches in sorted(groups.items(), key=lambda item: -len(item[1]))]
+
+
 def schedule(scope, days, hours, budget):
     budget.take("tools")
     topics = get_weak_topics(scope.owner_id, scope.kb_id)
-    with SessionLocal() as db:
-        rows = db.execute(store._active(scope.kb_id).where(Document.status == "ready").order_by(
-            Chunk.doc_id, Chunk.chunk_index).limit(100))
-        hits = [dict(text=row.text, metadata=store._meta(row, version)) for row, version in rows if row.text]
+    hits = sample(scope.kb_id)
     if not hits:
         return dict(has_docs=False)
     budget.take("tools")
@@ -130,13 +153,15 @@ def schedule(scope, days, hours, budget):
         (h["metadata"]["source_file"], h) for h in hits if not any(h == row[2] for row in ranked)]
     choices = choices[:8]
     days_out = []
+    start = runs.now().date()
     for day in range(days):
         offset = day % len(choices)
         reason, hit = choices[offset]
         focus = label(offset+1, hit)
         tasks = [f"Review for {hours*25} min, practise for {hours*25} min and check errors for {hours*10} min.",
                  f"Use {hours} one-hour blocks with breaks between them. Revisit missed questions."]
-        days_out.append(dict(day=day+1, focus=focus, topics=[reason], tasks=tasks))
+        days_out.append(dict(day=day+1, date=(start + timedelta(days=day)).isoformat(),
+                             hours=hours, focus=focus, topics=[reason], tasks=tasks))
     return dict(has_docs=True, overview="Draft · " + explanation, days=days_out)
 
 

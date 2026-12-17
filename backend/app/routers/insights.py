@@ -3,15 +3,15 @@ richer cross-document study insights (notes + exams -> ranked high-yield topics)
 Both verify KB ownership."""
 from functools import lru_cache
 from time import monotonic
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-from ..agent.study import artifact
+from ..agent.study import analyze_exams, artifact
 from ..database import get_db
 from ..auth import get_current_user, owned_kb
 from ..models import User, Document
 from ..schemas import (ExamAnalysisResponse, StudyInsightsResponse,
                        StudyPlanRequest, StudyPlanResponse)
-from ..rag.exam_analysis import analyze_exams
+from ..agent.budgets import Budget, Exhausted
 from ..rag.topic_analysis import analyze_study_topics
 from ..ratelimit import limiter, charge
 
@@ -26,7 +26,8 @@ def _cached(analyze, kb_id, owner_id, version, period):
 def _topics(analyze, kb_id, user, db):
     owned_kb(kb_id, user, db)
     charge(user.id)
-    version = tuple(db.query(Document.id, Document.generation, Document.status, Document.num_chunks)
+    version = tuple(db.query(Document.id, Document.source_version, Document.active_index,
+                             Document.generation, Document.status, Document.num_chunks)
                     .filter_by(kb_id=kb_id).order_by(Document.id))
     db.close()
     return _cached(analyze, kb_id, user.id, version, int(monotonic() // 300))
@@ -35,7 +36,13 @@ def _topics(analyze, kb_id, user, db):
 @router.get("/exam-analysis", response_model=ExamAnalysisResponse)
 def exam_analysis(kb_id: int, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    topics = _topics(analyze_exams, kb_id, user, db)
+    budget = Budget()
+    try:
+        with budget.stage("analytics"):
+            budget.take("tools")
+            topics = _topics(analyze_exams, kb_id, user, db)
+    except Exhausted:
+        raise HTTPException(503, "Exam analysis timed out") from None
     if topics is None:
         return ExamAnalysisResponse(has_exams=False, topics=[])
     return ExamAnalysisResponse(has_exams=True, topics=topics)

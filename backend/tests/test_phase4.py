@@ -82,3 +82,37 @@ def test_disagreement_buffered(client, owner, course, monkeypatch):
     assert not any(f["type"] == "token" for f in frames)
     assert frames[-1]["verification"]["verdict"] == "unavailable"
     assert "disagree" in frames[-1]["content"] and len(frames[-1]["citations"]) == 2
+
+
+def test_facet_timeout_is_partial(client, owner, course, evidence, monkeypatch):
+    from app.agent import facets
+    flag(course, True)
+    with SessionLocal.begin() as db:
+        db.get(KnowledgeBase, course).multi_hop = True
+    real = facets.search
+    def delayed(turn, budget, task, args):
+        if task.id == "topic1":
+            raise TimeoutError()
+        return real(turn, budget, task, args)
+    monkeypatch.setattr(facets, "search", delayed)
+    monkeypatch.setattr(nodes, "chat_stream", lambda *a, **kw: iter(["Trees have nodes [S1]."]))
+    monkeypatch.setattr(nodes, "self_check", lambda *a: dict(verdict="pass", unsupported=[]))
+    frames = events(client, owner, course, question="Compare trees and graphs", stream_version=2,
+                    request_id=uuid4().hex)
+    assert frames[-1]["type"] == "done"
+    assert "Missing evidence" in frames[-1]["content"]
+    assert frames[-1]["verification"]["verdict"] == "unavailable"
+
+
+def test_compare_requires_both_exam_facets():
+    from types import SimpleNamespace
+    from app.agent import facets
+    from app.agent.budgets import Budget
+    plan = facets.plan("Compare sorting and hashing and include exam questions")
+    c = SimpleNamespace(plan=plan, budget=Budget(True), repair="",
+                        results={"topic0":[{"text":"sorting"}], "topic1":[{"text":"hashing"}],
+                                 "papers":[{"text":"Explain sorting."}]})
+    assert facets.merge(c)["next_node"] == "facet"
+    assert facets.pending(c).id == "papers"
+    assert facets.missing_papers(c) == ["hashing"]
+    assert c.budget.used["rewrites"] == 1
