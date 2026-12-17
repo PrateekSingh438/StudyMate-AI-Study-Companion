@@ -103,6 +103,7 @@ class DocumentOut(BaseModel):
 
 # ---- Chat / conversations ----
 class ChatRequest(BaseModel):
+    stream_version: int = Field(default=1, ge=1, le=2)
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: int | None = Field(None, gt=0)

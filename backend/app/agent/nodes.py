@@ -13,6 +13,7 @@ from ..rag.retriever import _BROADEN_SYSTEM
 from ..rag.verifier import check_messages, self_check, revise_answer
 from ..services.chat_runs import Turn, authorize
 from .budgets import Budget, Exhausted, input_bound, clip_tokens
+from . import facets
 from .tools import Plan, Search, Task, search
 
 _TAG = re.compile(r"\[S(\d+)\]")
@@ -39,6 +40,14 @@ class Context:
     replaced: bool = False
     followup: bool = False
 
+    event: Callable = field(default=lambda *a, **kw: None)
+    plan: Plan | None = None
+    results: dict = field(default_factory=dict)
+    missing: list = field(default_factory=list)
+    repair: str = ""
+    conflict: bool = False
+    saver: object | None = None
+
     def history(self):
         return [{"role": m.role, "content": _TAG.sub("", m.content)[:300]} for m in self.turn.history]
 
@@ -56,13 +65,14 @@ def _messages(c, talk):
         messages = [{"role": "system", "content": CONVERSATIONAL_SYSTEM}, *history,
                     {"role": "user", "content": c.question}]
     else:
+        output = 1100 if c.budget.limits['tasks'] > 1 else 650
         if settings.self_check:
-            limit = min(limit, c.budget.limits["tokens"] - c.budget.used["tokens"] - 650 - 2500)
+            limit = min(limit, c.budget.limits["tokens"] - c.budget.used["tokens"] - output - c.budget.limits["input"] - 300)
         empty = [dict(h, text="") for h in c.hits]
         space = limit - input_bound(build_messages(c.question, empty))
         if settings.self_check:
             # Count the separate verifier template and reserve room for the whole draft.
-            space = min(space, c.budget.limits["input"] - input_bound(check_messages("", empty)) - 650)
+            space = min(space, c.budget.limits["input"] - input_bound(check_messages("", empty)) - output)
         per_hit = space // len(c.hits) - 4  # allow for merges at span boundaries
         if per_hit < 16:
             raise Exhausted("question length")
@@ -82,6 +92,8 @@ def choose(c: Context):
     if short and not c.turn.history:
         c.answer = "Which topic in your study material should I explain?"
         return dict(route=intent, next_node="safe")
+    if c.turn.complex:
+        return dict(route=intent, next_node="plan")
     c.budget.take("tasks")
     operation = "retrieve_evidence"
     if re.search(r"\b(?:only (?:my )?notes|notes only)\b", c.question, re.I):
@@ -142,7 +154,7 @@ def generate(c: Context):
         c.emit(text)
 
     last = None
-    for token in chat_stream(_messages(c, not c.hits), model=c.model):
+    for token in chat_stream(_messages(c, not c.hits), model=c.model, max_tokens=1100):
         c.budget.remaining()
         pending.append(token)
         if last is None or c.budget.clock() - last >= .1:
@@ -165,6 +177,11 @@ def validate(c: Context):
         c.verification = None
         return dict(next_node="exam")
     valid = tags and tags <= {str(i + 1) for i in range(len(c.hits))}
+    if c.conflict:
+        return dict(next_node="ready")
+    if c.plan:
+        covered = {task for i, h in enumerate(c.hits, 1) if str(i) in tags for task in h["ranks"]}
+        valid = valid and all(not rows or task in covered for task, rows in c.results.items())
     if not valid:
         c.verification = dict(verdict="fail", unsupported=["Missing or invalid source tags"])
         return dict(next_node="safe" if c.replaced or not settings.self_check else "revise")
@@ -182,6 +199,8 @@ def verify(c: Context):
     if result["verdict"] == "fail":
         retry = not c.replaced and result["unsupported"]
         return dict(next_node="revise" if retry else "safe", verdict="fail")
+    if c.plan and result["verdict"] != "pass":
+        return dict(next_node="safe")
     return dict(next_node="exam", verdict=result["verdict"])
 
 
@@ -210,6 +229,12 @@ def safe(c: Context):
 
 
 def exam(c: Context):
+    if c.plan:
+        if c.missing and c.answer != NOT_FOUND_ANSWER:
+            c.answer += "\n\n**Missing evidence** ? " + ", ".join(c.missing)
+            c.replaced = True
+            c.verification = dict(verdict="unavailable", unsupported=[])
+        return dict(next_node="ready")
     if c.task.operation == "search_notes":
         return dict(next_node="ready")
     if c.task.operation == "search_exam_papers":
@@ -227,5 +252,6 @@ def exam(c: Context):
     return dict(next_node="ready")
 
 
-NODES = dict(route=choose, talk=generate, rewrite=rewrite, search=retrieve, grade=grade,
+NODES = dict(plan=facets.start, facet=facets.retrieve, merge=facets.merge,
+             route=choose, talk=generate, rewrite=rewrite, search=retrieve, grade=grade,
              draft=generate, validate=validate, verify=verify, revise=revise, safe=safe, exam=exam)

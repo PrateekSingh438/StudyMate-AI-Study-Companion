@@ -16,7 +16,7 @@ SIMPLE = dict(steps=16, nodes=18, tasks=1, parallel=1, cpu=1, tools=7, searches=
 COMPLEX = dict(SIMPLE, steps=24, nodes=30, tasks=3, parallel=2, tools=12, searches=5,
                chunks=8, input=3200, generated=2800, calls=6, tokens=7200, seconds=75)
 # Seconds and maximum completion tokens, including reasoning.
-STAGES = dict(route=(.1, 0), talk=(6, 180), plan=(8, 300), search=(8, 0), exam=(8, 0),
+STAGES = dict(facet=(8, 0), merge=(.25, 0), analytics=(2, 0), route=(.1, 0), talk=(6, 180), plan=(8, 300), search=(8, 0), exam=(8, 0),
               grade=(.25, 0), rewrite=(5, 64), draft=(14, 650), validate=(.2, 0),
               verify=(9, 300), revise=(14, 650), safe=(.1, 0), commit=(3, 0))
 

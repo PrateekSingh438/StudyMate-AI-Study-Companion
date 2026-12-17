@@ -36,6 +36,7 @@ class KnowledgeBase(Base):
     __tablename__ = "knowledge_bases"
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)            # e.g. "Data Structures"
+    multi_hop = Column(Boolean, nullable=False, server_default=false())
     graph_enabled = Column(Boolean, nullable=False, server_default=false())
     owner_id = Column(Integer, ForeignKey("users.id"))
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -185,6 +186,8 @@ class ChatRun(Base):
     conversation_id = Column(Integer, nullable=False)
     request_id = Column(String, nullable=False)
     digest = Column(String, nullable=False)
+    epoch = Column(Integer, nullable=False, server_default="0")
+    thread_id = Column(String)
     expected_latest = Column(Integer)
     target_id = Column(Integer)
     graph = Column(Boolean, nullable=False)

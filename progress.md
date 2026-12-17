@@ -1,6 +1,10 @@
 # StudyMate progress and chat handoff
 
-**Updated 16 December 2026 · Phase 3 implemented and locally verified · Hosted CI unconfirmed**
+**Updated 17 December 2026 | Phase 4 in progress on feat/phase-4-multi-hop**
+
+Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pairs passed. Both GitHub connector lookups returned 404. Local pgvector only. The initial v2 and dependent-query tests failed before implementation.
+
+**Previous update 16 December 2026 · Phase 3 implemented and locally verified · Hosted CI unconfirmed**
 
 ## Start here
 
@@ -18,7 +22,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 1 | Stabilize the current application | Implemented and locally verified. Release pending |
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
-| 4 | Multi-hop reasoning, persistence and live experience | Planned after Phase 3 |
+| 4 | Multi-hop reasoning, persistence and live experience | In progress, experimental and off by default |
 | 5 | Azure staging and storage | Planned after lifecycle and retrieval gates |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 

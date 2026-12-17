@@ -16,16 +16,32 @@ async def invoke(name: str, context: Context) -> State:
     budget = context.budget
     budget.take("steps")
     budget.take("nodes")
+    if name == "verify":
+        context.event("verifying", attempt=budget.used["checks"] + 1)
+    elif name == "revise":
+        context.event("revision", stage="rechecking")
+    elif name in {"plan", "rewrite", "draft", "talk"}:
+        context.event("status", stage={"plan": "planning", "rewrite": "refining"}.get(name, "writing"))
+    elif name in {"search", "exam"} and not context.plan:
+        tool = context.task.operation if name == "search" else "search_exam_papers"
+        if name == "search" or context.task.operation == "retrieve_evidence":
+            context.event("tool_started", tool=tool, task_id=name)
     check = settings.self_check and name in {"draft", "revise"} and bool(context.hits)
     with budget.stage(name, checking=check) as seconds:
         async with asyncio.timeout(seconds):
-            if name in {"route", "grade", "validate", "safe"}:
+            if name in {"route", "grade", "validate", "safe", "merge", "plan"}:
                 update = NODES[name](context)
             else:
-                if name not in {"search", "exam"}:  # search authorizes after acquiring the CPU slot
+                if name not in {"search", "exam", "facet"}:  # search authorizes after acquiring the CPU slot
                     await asyncio.to_thread(authorize, context.turn)
                 budget.remaining()
                 update = await asyncio.to_thread(NODES[name], context)
+    if name in {"search", "exam"} and not context.plan:
+        if name == "search" or context.task.operation == "retrieve_evidence":
+            context.event("tool_completed", tool=tool, task_id=name,
+                          count=len(context.hits if name == "search" else context.links))
+    if name in {"grade", "merge"} and update["next_node"] in {"draft", "validate", "safe"}:
+        context.event("evidence_ready", source_count=len(context.hits), partial=bool(context.missing))
     return {**update, "usage": dict(budget.used),
             "status": "ready" if update["next_node"] == "ready" else "running"}
 

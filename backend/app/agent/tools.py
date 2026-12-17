@@ -23,18 +23,19 @@ class Strict(BaseModel):
 class Task(Strict):
     id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     operation: Literal["retrieve_evidence", "search_notes", "search_exam_papers"] = "retrieve_evidence"
+    query: str = Field(default="", max_length=512)
     depends_on: list[str] = Field(default_factory=list, max_length=2)
 
 
 class Plan(Strict):
-    """Validate ordered dependencies only. Phase 3 dispatches one server-authored task."""
+    """Validate ordered dependencies only. Only server-authored operations are permitted."""
     tasks: list[Task] = Field(min_length=1, max_length=3)
 
     @model_validator(mode="after")
     def ordered(self):
         depths = {}
         for task in self.tasks:
-            if task.id in depths or any(parent not in depths for parent in task.depends_on):
+            if len(set(task.depends_on)) != len(task.depends_on) or task.id in depths or any(parent not in depths for parent in task.depends_on):
                 raise ValueError("Duplicate or out-of-order task")
             depths[task.id] = 1 + max((depths[p] for p in task.depends_on), default=0)
             if depths[task.id] > 2:

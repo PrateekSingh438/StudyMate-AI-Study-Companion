@@ -1,4 +1,4 @@
-"""SSE v1 transport and owner-scoped conversation endpoints."""
+"""Versioned SSE transport and owner-scoped conversation endpoints."""
 import asyncio
 from contextlib import suppress
 import json
@@ -46,28 +46,60 @@ def _done(turn, public_id, message_id, route, citations, links, verification, an
                   **({"content": answer} if replaced else {}))
 
 
-async def _stream(request, turn, public_id, question, model):
-    budget = Budget(started=turn.started, run_id=turn.run_id, guard=lambda: chat_runs.authorize(turn))
+class Writer:
+    def __init__(self, turn):
+        self.turn = turn
+        self.seq = turn.epoch * 100000
+
+    def send(self, kind, **fields):
+        self.seq += 1
+        return _event(kind, v=2, request_id=self.turn.request_id, run_id=self.turn.run_id,
+                      seq=self.seq, **fields)
+
+
+def _response(stream):
+    return StreamingResponse(stream, media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
+
+
+async def _stream(request, turn, public_id, question, model, v2=False, recovery=None):
+    budget = Budget(turn.complex, started=turn.started, run_id=turn.run_id, guard=lambda: chat_runs.authorize(turn))
     loop = asyncio.get_running_loop()
     tokens = asyncio.Queue()
     context = Context(turn, question, model, budget,
                       lambda token: loop.call_soon_threadsafe(tokens.put_nowait, token))
+    writer = Writer(turn)
+    if v2:
+        context.event = lambda kind, **data: loop.call_soon_threadsafe(tokens.put_nowait, (kind, data))
+    heartbeat = loop.time() + 15
     task = asyncio.create_task(execute(context))
     task.add_done_callback(lambda _: tokens.put_nowait(None))
     status = "cancelled"
     try:
+        if v2:
+            yield writer.send("run_started", conversation_id=turn.scope.conversation_id)
         while True:
             try:
                 token = await asyncio.wait_for(tokens.get(), min(.25, budget.remaining()))
             except TimeoutError:
                 if await request.is_disconnected():
                     return
+                if loop.time() >= heartbeat:
+                    heartbeat = loop.time() + 15
+                    yield ": heartbeat\n\n"
+                if v2:
+                    await asyncio.to_thread(chat_runs.authorize, turn)
                 continue
             if await request.is_disconnected():
                 return
             if token is None:
                 break
-            yield _event("token", content=token)
+            if isinstance(token, tuple):
+                yield writer.send(token[0], **token[1])
+            elif v2:
+                yield writer.send("token", content=token, provisional=True)
+            else:
+                yield _event("token", content=token)
         state = await task
         budget.take("nodes")
         with budget.stage("commit") as seconds:
@@ -76,6 +108,11 @@ async def _stream(request, turn, public_id, question, model):
                     chat_runs.publish, turn, question, context.answer, context.citations,
                     context.links, context.verification, state["route"], dict(budget.used), budget.cancelled)
         status = "completed"
+        if v2:
+            yield writer.send("done", conversation_id=turn.scope.conversation_id, message_id=message_id,
+                              route=state["route"], citations=context.citations, exam_links=context.links,
+                              verification=context.verification, content=context.answer)
+            return
         yield _done(turn, public_id, message_id, state["route"], context.citations,
                     context.links, context.verification, context.answer, context.replaced)
     except Exception as exc:
@@ -87,7 +124,16 @@ async def _stream(request, turn, public_id, question, model):
             message = str(exc)
         if isinstance(exc, (Exhausted, TimeoutError)):
             message = "Chat limit reached. Try a shorter question."
-        yield _event("error", error=message)
+        if v2:
+            stopped = await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
+            if stopped == "cancelled":
+                yield writer.send("cancelled", conversation_id=turn.scope.conversation_id)
+            else:
+                limited = getattr(exc, "status", getattr(exc, "status_code", None)) == 429
+                yield writer.send("error", code="provider_limited" if limited else "interrupted",
+                                  retryable=True, **({"retry_after_s": 60} if limited else {}))
+        else:
+            yield _event("error", error=message)
     finally:
         budget.cancelled.set()
         task.cancel()
@@ -105,19 +151,43 @@ async def _stream(request, turn, public_id, question, model):
 @limiter.limit("30/minute")
 def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
+    v2 = payload.stream_version == 2
+    if v2 and not payload.request_id:
+        raise HTTPException(422, "Version 2 requires request_id")
     owner_id, version = user.id, user.session_version
     db.close()
     model = resolve_model(payload.model, "stream")
     turn = chat_runs.admit(owner_id, version, kb_id, payload, auth_expires=request.state.auth_expires)
     public_id = payload.run_id or turn.request_id
     if turn.status == "new":
-        stream = _stream(request, turn, public_id, payload.question, model)
+        stream = _stream(request, turn, public_id, payload.question, model, v2)
     else:
         saved, route = chat_runs.replay(turn)
+        if v2:
+            writer = Writer(turn)
+            return _response(iter([writer.send("run_started", conversation_id=turn.scope.conversation_id),
+                                   writer.send("done", message_id=saved.id, route=route, content=saved.content,
+                                               conversation_id=turn.scope.conversation_id, citations=saved.citations,
+                                               exam_links=saved.exam_links, verification=saved.verification)]))
         stream = iter([_event("token", content=saved.content),
                        _done(turn, public_id, saved.id, route, saved.citations, saved.exam_links,
                              saved.verification, saved.content, bool((saved.verification or {}).get("revised")))])
-    return StreamingResponse(stream, media_type="text/event-stream")
+    return _response(stream)
+
+
+@router.get("/runs/{run_id}")
+def status(run_id: str, user: User = Depends(get_current_user)):
+    return chat_runs.snapshot(user, run_id)
+
+
+@router.get("/requests/{key}")
+def by_request(key: str, user: User = Depends(get_current_user)):
+    return chat_runs.snapshot(user, key=key)
+
+
+@router.post("/runs/{run_id}/cancel")
+def cancel(run_id: str, user: User = Depends(get_current_user)):
+    return chat_runs.snapshot(user, run_id, cancel=True)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

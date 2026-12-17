@@ -37,6 +37,10 @@ class Turn:
     status: str
     history: tuple[Message, ...] = ()
     started: float = 0
+    complex: bool = False
+    epoch: int = 0
+    thread_id: str | None = None
+    remaining: float = 0
 
 
 def now():
@@ -89,7 +93,7 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
     _check_expiry(auth_expires)
     started = monotonic()
     key = payload.request_id or payload.run_id or uuid4().hex
-    body = payload.model_dump(exclude={"run_id", "request_id"})
+    body = payload.model_dump(exclude={"run_id", "request_id", "stream_version"})
     digest = sha256(json.dumps([kb_id, body], sort_keys=True).encode()).hexdigest()
     try:
         with SessionLocal.begin() as db:
@@ -126,11 +130,14 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
             for message in prior:
                 db.expunge(message)
             scope = Scope(owner_id, version, kb_id, conv.id, _version(db, kb_id), auth_expires)
-            turn = Turn(scope, uuid4().hex, key, kb.graph_enabled, "new", tuple(prior[-6:]), monotonic())
+            from ..agent.facets import plan
+            advanced = bool(kb.graph_enabled and kb.multi_hop and plan(payload.question))
+            turn = Turn(scope, uuid4().hex, key, kb.graph_enabled, "new", tuple(prior[-6:]),
+                        monotonic(), advanced)
             db.add(ChatRun(id=turn.run_id, owner_id=owner_id, kb_id=kb_id, conversation_id=conv.id,
                            request_id=key, digest=digest, status="active", graph=turn.graph,
                            expected_latest=latest, target_id=latest if payload.regenerate else None,
-                           lease_until=now() + timedelta(seconds=40)))
+                           lease_until=now() + timedelta(seconds=75 if advanced else 40)))
             db.flush()
             provider_admission(db)
             charge_in(db, owner_id)
@@ -155,7 +162,7 @@ def _check(db, turn, lock=False):
     query = db.query(ChatRun).filter_by(id=turn.run_id, owner_id=s.owner_id, kb_id=s.kb_id,
                                         conversation_id=s.conversation_id)
     run = (query.with_for_update() if lock else query).first()
-    if not run or run.status != "active" or run.lease_until <= now():
+    if not run or run.epoch != turn.epoch or run.status != "active" or run.lease_until <= now():
         raise HTTPException(409, "Run no longer active")
     if s.course_version != _version(db, s.kb_id, lock):
         raise HTTPException(409, "Sources changed")
@@ -182,7 +189,25 @@ def finish(turn, status, usage=None):
         _timeouts(db)
         release_check(db, turn.run_id)
         db.query(ChatRun).filter_by(id=turn.run_id, owner_id=turn.scope.owner_id,
-                                    status="active").update(dict(status=status, usage=json.dumps(usage)))
+                                    status="active", epoch=turn.epoch).update(dict(status=status, usage=json.dumps(usage)))
+        return db.query(ChatRun.status).filter_by(id=turn.run_id).scalar()
+
+
+def snapshot(user, run_id=None, *, key=None, cancel=False):
+    with SessionLocal.begin() as db:
+        _timeouts(db, lock=cancel)
+        query = db.query(ChatRun).filter_by(owner_id=user.id)
+        run = (query.filter_by(request_id=key) if key else query.filter_by(id=run_id))
+        row = (run.with_for_update() if cancel else run).first()
+        if not row:
+            raise HTTPException(404, "Run not found")
+        _course(db, user.id, user.session_version, row.kb_id)
+        if cancel and row.status in {"active", "expired", "failed"}:
+            row.status = "cancelled"
+            release_check(db, row.id)
+        status = "expired" if row.status == "active" and row.lease_until <= now() else row.status
+        return dict(run_id=row.id, request_id=row.request_id, conversation_id=row.conversation_id,
+                    kb_id=row.kb_id, status=status, resumable=False)
 
 
 def replay(turn):
@@ -204,7 +229,7 @@ def replay(turn):
 
 
 def publish(turn, question, content, cites, links, verification, route, usage, cancelled=None):
-    deadline = min(turn.started + 40, monotonic() + 3)
+    deadline = min(turn.started + (turn.remaining or (75 if turn.complex else 40)), monotonic() + 3)
     s = turn.scope
     _check_expiry(s.auth_expires)
     for attempt in range(2):
