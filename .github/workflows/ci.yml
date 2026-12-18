@@ -40,7 +40,16 @@ jobs:
             -e AZURITE_ACCOUNTS=phasefive:c3ludGhldGljLXRlc3Qtb25seQ== \
             mcr.microsoft.com/azure-storage/azurite:3.35.0 azurite --silent \
             --skipApiVersionCheck --blobHost 0.0.0.0 --queueHost 0.0.0.0
-          curl --retry 20 --retry-delay 1 --retry-connrefused -s -o /dev/null http://127.0.0.1:10001/
+          # Docker can reset connections while Azurite is still binding its ports.
+          # Anonymous requests to the service roots return HTTP errors once ready.
+          for port in 10000 10001; do
+            curl --silent --show-error --output /dev/null --max-time 3 \
+              --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 45 \
+              "http://127.0.0.1:${port}/" || {
+                docker logs --tail 30 emulator
+                exit 1
+              }
+          done
       - run: python -m pytest -q -m "(storage or jobs) and not postgres"
         env:
           STUDYMATE_TEST_AZURITE: '1'

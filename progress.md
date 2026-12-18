@@ -1,6 +1,6 @@
 # StudyMate progress and chat handoff
 
-**18 December 2026 | Phase 5 locally verified | Azure account preflight checked | Hosted CI and staging pending**
+**18 December 2026 | Phase 5 locally verified | Azure account preflight checked | Hosted CI retry pending**
 
 Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Last implementation and infrastructure SHA `1c550f7b897b3af2532dc33dc6835baf87f6e43f` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, cloud provisioning, production change, live inference or Phase 6. Azure expenditure $0.
 
@@ -15,6 +15,8 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 **Previous update 16 December 2026 · Phase 3 implemented and locally verified · Hosted CI unconfirmed**
 
 ## Start here
+
+Check the latest Actions run for the Azurite startup fix on the Phase 5 branch. See the [CI checkpoint](#phase-5-ci-checkpoint).
 
 Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december) where needed. Account preflight is recorded below. East Asia is the new candidate region, pending staging preparation. Leave both course flags false. A final estimate and separate deployment authorization are required. The prior push approval covers the Phase 5 Git branch only.
 
@@ -129,6 +131,8 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 ## Next chat
 
+Confirm the backend reached both integration steps and the required check passed after the startup fix. Use the signed-in Actions page if the connector returns 404.
+
 Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the read-only account preflight below. Prepare a synthetic database, private image digest, staging origin and updated East Asia pricing and parameters. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
 
 ## Prior Phase 4 next brief
@@ -191,3 +195,7 @@ Update the header, branch guidance, tracker and next brief. Keep prior phase rec
 - [x] Azure policy allows East Asia and excludes the original Central India candidate. Resource provider metadata confirms East Asia supports managed environments, container apps, jobs and storage accounts. The subscription quota allows one environment with zero used. Environment-level Consumption cores and actual deployment/identity permissions still require staging validation.
 - [x] Public [retail prices](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) give $0.216 per active hour at 2 vCPU / 4 GiB in East Asia, $0.024 per GB-month of Hot LRS and $0.12 per GB of paid egress in the first paid tier. Using the existing conservative volume assumptions, eight equivalent staging hours cost about $1.93, twenty regular hours cost $4.93/month, and twelve regular months plus $20 experiments cost $79.15. Grant availability remains unverified. Reprice before deployment. Update the storage-cost coefficients and the region parameter before any authorized provisioning.
 - [ ] Hosted Actions lookup for `d95da7a` returned 404 again. Confirm the branch run with repository access. Prepare a separate synthetic Neon database, reviewed private image digest, restricted preview ingress and all protected staging parameters. Obtain separate deployment authorization and verify a stop procedure, budget alerts and live environment quota before testing. Phase 6 stays on hold.
+
+## Phase 5 CI checkpoint
+
+**18 December 2026** | Branch `feat/phase-5-azure-staging` after `0b4e151`. [Run 33](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/actions/runs/50294583842) passed frontend, both image jobs and templates. Backend fast tests passed, then the emulator probe exited with curl code 56 before storage and PostgreSQL tests. A loopback reset reproduced exit 56 with the old flags. Bounded retries with `--retry-all-errors` recovered with exit 0. CI now probes both ports and prints emulator diagnostics on failure. Workflow YAML parsed locally. Verify the new hosted run before staging. No merge, deployment or Azure spending.
