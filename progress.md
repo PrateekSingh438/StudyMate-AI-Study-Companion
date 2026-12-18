@@ -1,8 +1,8 @@
 # StudyMate progress and chat handoff
 
-**18 December 2026 | Phase 5 read-only registry access verified | East Asia prepared | Azure staging pending**
+**18 December 2026 | Phase 5 East Asia image published | Read-only access verified | Azure staging pending**
 
-Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Previously published image source `6120cff3ef99ba573c613845596b5d4a9626e8f8` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, Azure provisioning, production change, live inference or Phase 6. Azure expenditure $0.
+Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Current staging image source `07bf0a19368470d8690df4a2a49dfdaf6d157805` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, Azure provisioning, production change, live inference or Phase 6. Azure expenditure $0.
 
 **17 December 2026 | Phase 5 initial checkpoint | Staging pending**
 
@@ -49,7 +49,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
-| 5 | Azure staging and storage | Neon roles verified. Run 37 passed on the first image. Pull access verified. East Asia updates need CI and a refreshed image |
+| 5 | Azure staging and storage | Neon roles verified. Run 39 passed. Private East Asia image verified. Azure deployment pending |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
 ## Phase 4 implementation checklist
@@ -133,7 +133,7 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 Run 35 passed both backend integration steps and the required check. Use the signed-in Actions page if the connector returns 404.
 
-Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Review the [East Asia checkpoint](#phase-5-east-asia-preparation). Verify new CI and refresh the image before any Azure deployment. Confirm the test origin, tester IP and budget recipient. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
+Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Use the [East Asia image](#phase-5-east-asia-image) for the next staging plan. Confirm the test origin, tester IP and budget recipient. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
 
 ## Prior Phase 4 next brief
 
@@ -234,3 +234,17 @@ ghcr.io/prateeksingh438/studymate-api-staging-7b2f9c@sha256:82b5a6561954a0312f3d
 Updated the Bicep defaults, runtime cost estimate and runbook from the East Asia retail API. Without grants the supervised 8-equivalent-hour scenario is $1.93, the 20-hour month $4.93 and the annual plan including $20 experiments $79.15. Forecasts do not cap charges. Local Bicep template and synthetic parameters compiled in memory. All three isolated control tests and diff checks passed.
 
 The published digest above predates the East Asia cost changes. Verify hosted CI, publish a fresh private image with approval and pin its verified digest. Confirm the HTTPS test frontend, tester CIDR, alert recipient, UTC stop time and owner credential rotation before requesting deployment. No Azure provisioning, expenditure, merge, production change, live inference or Phase 6.
+
+## Phase 5 East Asia image
+
+**18 December 2026** | [Run 39](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/actions/runs/50351654884) passed for verified branch revision `07bf0a19368470d8690df4a2a49dfdaf6d157805`. The local Linux amd64 build passed offline API and job imports and the East Asia cost check. This handoff changes documentation only.
+
+Use this immutable reference for the API, worker and repair in the proposed staging deployment. It supersedes the earlier image from `6120cff`.
+
+```text
+ghcr.io/prateeksingh438/studymate-api-staging-7b2f9c@sha256:11d8903a1e8757ad43e65696c63432017917933dad8162419ea1e1d2be0f9f3b
+```
+
+The local and published digests matched. GitHub reported private visibility and anonymous manifest access returned HTTP 401. The separate read-only token verified the full commit tag, index, Linux manifest, configuration and revision and sampled all 14 layers. A full cold pull from Azure remains untested.
+
+Next confirm the test frontend origin, tester CIDR, alert recipient, stop time and exposed owner credential rotation. Review the resource plan and obtain separate deployment approval. No merge, Azure resources, spend, production changes, live inference or Phase 6.
