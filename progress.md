@@ -1,6 +1,6 @@
 # StudyMate progress and chat handoff
 
-**18 December 2026 | Phase 5 locally verified | Azure account preflight checked | Hosted CI retry pending**
+**18 December 2026 | Phase 5 implementation CI passed | Neon staging schema verified | Azure staging pending**
 
 Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Last implementation and infrastructure SHA `1c550f7b897b3af2532dc33dc6835baf87f6e43f` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, cloud provisioning, production change, live inference or Phase 6. Azure expenditure $0.
 
@@ -16,7 +16,7 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 
 ## Start here
 
-Check the latest Actions run for the Azurite startup fix on the Phase 5 branch. See the [CI checkpoint](#phase-5-ci-checkpoint).
+Hosted run 35 passed at `9465195`. See the [Neon checkpoint](#phase-5-neon-checkpoint) before preparing runtime roles.
 
 Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december) where needed. Account preflight is recorded below. East Asia is the new candidate region, pending staging preparation. Leave both course flags false. A final estimate and separate deployment authorization are required. The prior push approval covers the Phase 5 Git branch only.
 
@@ -49,7 +49,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
-| 5 | Azure staging and storage | Local implementation and tests passed. Hosted CI unconfirmed. Azure staging required |
+| 5 | Azure staging and storage | Local checks and hosted run 35 passed. Neon initialized. Azure staging required |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
 ## Phase 4 implementation checklist
@@ -131,9 +131,9 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 ## Next chat
 
-Confirm the backend reached both integration steps and the required check passed after the startup fix. Use the signed-in Actions page if the connector returns 404.
+Run 35 passed both backend integration steps and the required check. Use the signed-in Actions page if the connector returns 404.
 
-Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the read-only account preflight below. Prepare a synthetic database, private image digest, staging origin and updated East Asia pricing and parameters. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
+Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Prepare least-privilege runtime access to the initialized synthetic database, private image digest, staging origin and East Asia pricing and parameters. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
 
 ## Prior Phase 4 next brief
 
@@ -198,4 +198,13 @@ Update the header, branch guidance, tracker and next brief. Keep prior phase rec
 
 ## Phase 5 CI checkpoint
 
+**Update** | [Run 35](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/actions/runs/50302313422) passed all six jobs at `9465195` including the required check. Azurite started in 16 seconds and the storage and PostgreSQL steps both passed.
+
 **18 December 2026** | Branch `feat/phase-5-azure-staging` after `0b4e151`. [Run 33](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/actions/runs/50294583842) passed frontend, both image jobs and templates. Backend fast tests passed, then the emulator probe exited with curl code 56 before storage and PostgreSQL tests. A loopback reset reproduced exit 56 with the old flags. Bounded retries with `--retry-all-errors` recovered with exit 0. CI now probes both ports and prints emulator diagnostics on failure. Workflow YAML parsed locally. Verify the new hosted run before staging. No merge, deployment or Azure spending.
+
+## Phase 5 Neon checkpoint
+
+**18 December 2026** | On `feat/phase-5-azure-staging` at implementation and CI tip `9465195`, initialized the approved isolated Singapore staging schema over a direct TLS connection with certificate and hostname verification. PostgreSQL 18.7 started with an empty public schema. Alembic applied all six revisions under the migration lock in one transaction through `006_outbox`, including pgvector 0.8.7.
+
+- Verified before commit and after reconnecting. All 18 expected tables including Alembic metadata, 44 indexes, all mapped columns, valid HNSW and GIN indexes, and a 384-dimensional cosine comparison passed. Zero application rows. A second upgrade to head preserved the revision row.
+- Only the staging database schema was initialized. Runtime roles, pooled access, application load testing, private image publication and Azure deployment remain pending. Keep the owner connection restricted to migrations. Preserve the additive schema on rollback. No merge, production changes, live inference or Azure expenditure.
