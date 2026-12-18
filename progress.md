@@ -1,8 +1,8 @@
 # StudyMate progress and chat handoff
 
-**18 December 2026 | Phase 5 East Asia image published | Read-only access verified | Azure staging pending**
+**19 December 2026 | Phase 5 East Asia staging deployed | HTTPS probes passed | End-to-end testing pending**
 
-Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Current staging image source `07bf0a19368470d8690df4a2a49dfdaf6d157805` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, Azure provisioning, production change, live inference or Phase 6. Azure expenditure $0.
+Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Current staging image source `07bf0a19368470d8690df4a2a49dfdaf6d157805` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). See the [Azure deployment](#phase-5-east-asia-deployment) for active resources and delayed billing. No merge, production change, live inference or Phase 6.
 
 **17 December 2026 | Phase 5 initial checkpoint | Staging pending**
 
@@ -18,7 +18,7 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 
 Hosted run 35 passed at `9465195`. See the [runtime role checkpoint](#phase-5-runtime-roles) for subsequent changes.
 
-Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december) where needed. Account preflight is recorded below. East Asia is the new candidate region, pending staging preparation. Leave both course flags false. A final estimate and separate deployment authorization are required. The prior push approval covers the Phase 5 Git branch only.
+Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december) where needed. Account preflight is recorded below. East Asia staging is deployed. Leave both course flags false. The staging approval covers this isolated deployment with a USD 12 ceiling. Verify delayed costs and remaining allowance before further tests.
 
 ## Earlier Phase 5 checkpoints
 
@@ -49,7 +49,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
-| 5 | Azure staging and storage | Neon roles verified. Run 39 passed. Private East Asia image verified. Azure deployment pending |
+| 5 | Azure staging and storage | Neon roles verified. Run 39 passed. East Asia API and jobs deployed. End-to-end tests pending |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
 ## Phase 4 implementation checklist
@@ -133,7 +133,7 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 Run 35 passed both backend integration steps and the required check. Use the signed-in Actions page if the connector returns 404.
 
-Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Use the [East Asia image](#phase-5-east-asia-image) for the next staging plan. Confirm the test origin, tester IP and budget recipient. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
+Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Review the [Azure deployment](#phase-5-east-asia-deployment). Confirm DNS, delayed costs and replica counts before a synthetic test. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
 
 ## Prior Phase 4 next brief
 
@@ -248,3 +248,14 @@ ghcr.io/prateeksingh438/studymate-api-staging-7b2f9c@sha256:11d8903a1e8757ad43e6
 The local and published digests matched. GitHub reported private visibility and anonymous manifest access returned HTTP 401. The separate read-only token verified the full commit tag, index, Linux manifest, configuration and revision and sampled all 14 layers. A full cold pull from Azure remains untested.
 
 Next confirm the test frontend origin, tester CIDR, alert recipient, stop time and exposed owner credential rotation. Review the resource plan and obtain separate deployment approval. No merge, Azure resources, spend, production changes, live inference or Phase 6.
+
+## Phase 5 East Asia deployment
+
+**19 December 2026 IST** | On `feat/phase-5-azure-staging` after verified remote `fe0e0bc`. The user authorized isolated Azure staging up to USD 12, confirmed rotating the exposed Neon owner password and approved single-IP ingress, local browser origin and account email alerts. The old encrypted owner file predates rotation. Do not reuse it. Only the separate runtime logins were sent via secure parameters. The owner and live provider credentials stayed outside Azure.
+
+- Azure for Students, East Asia, `rg-studymate-stage-ea`. ARM validation passed after omitting the unsupported log destination. Initial what-if reported 20 creates, seven unsupported role assignments and no deletions or changes. Read back four identities, three container grants and four queue grants. Storage rejects shared keys and anonymous Blob access. Confirm data-plane permissions in synthetic tests.
+- The initial environment was Express and both jobs failed. The API alone deployed. After validation and preview, the in-place update using API `2026-07-01` with explicit WorkloadProfiles succeeded. Azure restored the API, and the jobs-only retry succeeded. Only Consumption is enabled. The quota reported 100 Consumption cores. No paid log destination. Historical failed deployments remain visible.
+- Verified the [pinned image](#phase-5-east-asia-image) on `sm-stage-api` (0?1 replicas), `sm-stage-worker` (event, maximum one execution) and `sm-stage-repair` (every six hours UTC). Read back the HTTPS restriction and one approved IPv4. The local resolver retained the earlier address and failed TLS. Google and Cloudflare resolved the updated Azure IP. Connecting to that IP with the original hostname and certificate validation returned HTTP 200 on `/health`, `/startup` and `/ready`, including the Neon revision check and CORS for `http://localhost:3000`. Never bypass TLS checks.
+- Ended supervised requests after the probes. At 18:39 UTC on 18 December Azure confirmed the active API revision was `ScaledToZero` with zero replicas. Neither job had executed during the initial checks. The queue scaler and six-hour repair schedule remain enabled.
+- The budget feed uses INR. Replaced the initial 5 billing units with INR 400 and verified six enabled actual and forecast rules. Alert delivery is untested. The budget is advisory. Reconcile delayed charges, retained storage, polling and periodic repair costs against the USD 12 ceiling. The local template compiled and diff checks passed. Run 39 covered the image source, not these infrastructure changes.
+- No production change, live inference, merge or Phase 6. Still pending normal local DNS verification, synthetic upload and job execution, recovery, performance, billing reconciliation and Vercel preview integration.

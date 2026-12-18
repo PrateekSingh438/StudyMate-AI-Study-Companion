@@ -1,6 +1,6 @@
 # Phase 5 | Storage and synthetic Azure staging
 
-**18 December 2026. Local implementation verified. Azure staging pending.** The branch is `feat/phase-5-azure-staging` from Phase 4 `528dd7e`. No Azure changes, live provider calls, real migration, merge, production rollout or Phase 6. Azure spend by this work is **$0**. Hosted Actions could not be confirmed. The [staging gates](#staging-gates) require separate approval.
+**18 December 2026. East Asia staging started.** The branch is `feat/phase-5-azure-staging` from Phase 4 `528dd7e`. Hosted run 39 passed for image source `07bf0a1`. See the [deployment record](../progress.md#phase-5-east-asia-deployment) for cloud checks and outstanding [staging gates](#staging-gates). Reconcile delayed charges in Cost Management. Production, live inference and Phase 6 remain outside this staging window.
 
 ## Storage and lifecycle
 
@@ -75,13 +75,15 @@ python -m app.jobs.backfill --destination local --apply --manifest copy-1.manife
 
 | Component | Staging configuration |
 | --- | --- |
-| Environment | One [Consumption](https://learn.microsoft.com/en-us/azure/container-apps/containers) environment. Console JSON and platform metrics, no paid log destination. |
+| Environment | One [workload profiles environment](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/2026-07-01/managedenvironments) with only the Consumption profile. Console JSON and platform metrics, no paid log destination. |
 | API | Single active revision, 0 to 1 replicas, 2 vCPU and 4 GiB, HTTP scale target 2, TLS ingress on port 8000 restricted to the tester CIDR. Exact preview CORS origin. Startup and readiness every 5 s with 30 and 3 failures respectively. Liveness every 30 s with 3 failures. |
 | Ingestion | [Event job](https://learn.microsoft.com/en-us/azure/container-apps/jobs), 2 vCPU and 4 GiB, one message per execution, 30 s queue polling, target 1, 0 to 1 executions per interval, one replica, 900 s deadline. |
 | Repair | UTC cron `0 */6 * * *`, 0.25 vCPU and 0.5 GiB, one replica, 300 s deadline. Both jobs disable platform retries. |
 | Storage | One Standard LRS StorageV2 account named with a deterministic suffix, Hot tier, private originals container and ingest queue. HTTPS, minimum TLS 1.2, anonymous and shared-key access disabled. No cross-tenant replication, Blob versioning or soft delete. Access uses authenticated public service endpoints. No Private Link. |
 | Identities | Four user-assigned [managed identities](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity), six custom roles, seven grants scoped to the individual container or queue. |
-| Budget | Resource-group monthly budget of 5 billing currency units with actual and forecast email thresholds at 50%, 80% and 100%. Confirm USD or convert the amount before deployment. |
+| Budget | This subscription reports INR. The monthly staging alert amount is ₹400 with actual and forecast email thresholds at 50%, 80% and 100%. Verify the billing currency and adjust the budget module before reuse. Alerts do not stop spending. |
+
+Before starting jobs, read the environment with API version `2026-07-01`. Require `environmentMode=WorkloadProfiles`, `provisioningState=Succeeded` and only the Consumption profile. The older API omitted the mode, and Express also reported a Consumption profile. Express rejected both jobs. A mode change can temporarily archive the API. Recheck its hostname, ingress and readiness after the operation finishes. Omit the log destination when disabled. Azure rejected the literal string `none`.
 
 Use the [Microsoft storage permission matrix](https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory) to test both allowed and denied operations. The API has new-Blob add and read, plus message add. The worker reads originals and processes messages. Receipt rotation also requires message write, which can send messages. Repair can delete objects and send notifications. The scaler reads queue metadata. Its identity is attached to the worker job for scaling. The application selects its own client ID. Verify the effective access of both attached identities, duplicate-create behavior and the absence of broad inherited grants.
 

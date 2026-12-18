@@ -1,5 +1,8 @@
 param prefix string
 param start string
+@description('Monthly alert amount in the subscription billing currency. This staging account reports INR.')
+@minValue(1)
+param monthlyAlertAmount int = 400
 @secure()
 param alertEmail string
 
@@ -18,7 +21,7 @@ resource monthly 'Microsoft.Consumption/budgets@2023-05-01' = {
   name: '${prefix}-monthly'
   properties: {
     category: 'Cost'
-    amount: 5
+    amount: monthlyAlertAmount
     timeGrain: 'Monthly'
     timePeriod: { startDate: start }
     notifications: toObject(notices, x => x.name, x => x.properties)
