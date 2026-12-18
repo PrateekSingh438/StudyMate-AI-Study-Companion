@@ -32,7 +32,7 @@ Generic chatbots answer exam questions from *their* training data, not *your* sy
 | Backend | FastAPI, SQLAlchemy, Pydantic, slowapi, python-jose |
 | Retrieval / ML | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), rank-bm25, pypdf, PyMuPDF, RapidOCR |
 | LLM | Groq — GPT-OSS 20B / 120B |
-| Data | PostgreSQL + pgvector (vectors, metadata, and uploaded file bytes); SQLite fallback for local dev |
+| Data | PostgreSQL + pgvector for application state and default originals, optional local files or private Azure Blob, SQLite for local development |
 | Infra | Docker · Hugging Face Spaces (API) · Vercel (frontend) · Neon (Postgres) |
 
 ## System Architecture
@@ -48,7 +48,7 @@ flowchart LR
     P --- P1[users · KBs · documents<br/>conversations · chunks + vectors<br/>raw file bytes]
 ```
 
-Everything persistent — vectors, metadata, and uploaded file bytes — lives in Postgres, so the ephemeral container disk on the free tier can be wiped without losing data.
+By default, all persistent state — vectors, metadata, and uploaded file bytes — lives in Postgres, so the ephemeral container disk on the free tier can be wiped without losing data. The [Phase 5 runbook](docs/phase-5.md) covers opt-in private storage, durable jobs, recovery, measurements and the pending Azure staging gates.
 
 ## Processing Pipeline
 
@@ -89,12 +89,12 @@ flowchart TD
 ### Option A — Docker (Postgres + backend + frontend)
 
 ```bash
-cp .env.example .env          # set GROQ_API_KEY and a long random SECRET_KEY
+cp .env.example .env          # set a long random SECRET_KEY
 docker compose up --build
 # Frontend → http://localhost:3000   Backend → http://localhost:8000/docs
 ```
 
-The bundled `pgvector/pgvector:pg16` image has the vector extension preinstalled. First request downloads the embedding/reranker models into a cached volume.
+The bundled `pgvector/pgvector:pg16` image has the vector extension preinstalled. The Linux x86-64 API build installs CPU Torch and verifies pinned model files. Allow network access during build or supply the matching public model snapshots under the ignored `backend/model-cache/`. The finished image loads models offline. Create a fresh signing key and leave the provider key empty for offline use.
 
 ### Option B — Local dev
 
@@ -105,7 +105,7 @@ Without a `DATABASE_URL`, the backend defaults to Postgres; point it at SQLite f
 cd backend
 python -m venv .venv && .venv\Scripts\activate     # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env           # set SECRET_KEY and GROQ_API_KEY, optionally DATABASE_URL=sqlite:///./studymate.db
+cp .env.example .env           # set SECRET_KEY, optionally DATABASE_URL=sqlite:///./studymate.db
 uvicorn app.main:app --reload --port 8000 --no-access-log
 ```
 
@@ -134,6 +134,8 @@ Generate a unique key with `python -c "import secrets; print(secrets.token_hex(3
 | `SELF_CHECK` | Toggle the post-answer verifier pass (default on) |
 | `CONTEXTUAL_EMBEDDINGS` | Prefix chunks with doc title/page before embedding (default on) |
 | `MAX_UPLOAD_MB` / `MAX_OCR_PAGES` | Upload size cap and OCR page ceiling |
+| `STORAGE_BACKEND` / `READ_PREFERENCE` | Default `postgres` / `legacy`. Back up the uploads volume if using `local`. |
+| `QUEUE_BACKEND` | Default `inline`. See [Azurite setup](docs/phase-5.md#local-development) for separate jobs. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | Google OAuth (optional) |
 | `FRONTEND_URL` / `CORS_ORIGINS` | OAuth redirect target and allowed origins |
 
@@ -158,16 +160,19 @@ frontend/
                PracticeDialog · QuizDialog · StudyPlanDialog · ExamInsightsDialog
                StudyInsightsDialog · NavBar · AuthForm · Toast · ServerWaking · icons · ui · motion
   lib/         api.ts (REST + SSE client) · auth.tsx · theme.tsx
+infra/azure/   synthetic staging templates and parameter bindings
 docker-compose.yml · deploy/
 ```
 
 ## Results
 
 ```bash
-cd backend && python -m app.eval.run_eval    # writes app/eval/results.json
+cd backend
+python -m app.eval.run_eval --suite historical --offline
+python -m app.eval.run_eval --suite hybrid --offline
 ```
 
-The harness runs a `{chunk_size} × {reranker}` ablation over a hand-labeled dataset (86 questions, 18 documents, k = 3) and reports RAGAS-style metrics plus LLM-as-judge faithfulness:
+The offline runs check retrieval with cached models. See [benchmark setup](docs/phase-2.md) for the disposable database and fixtures. The historical report used a `{chunk_size} × {reranker}` ablation over a hand-labeled dataset (86 questions, 18 documents, k = 3) and included LLM-as-judge faithfulness. Offline checks skip the judge.
 
 | Config | Hit-rate@3 | Recall@3 | Precision@3 | MRR | Faithfulness |
 |---|---|---|---|---|---|
@@ -190,13 +195,11 @@ The cross-encoder reranker is the single highest-leverage stage: MRR rises from 
 
 - Free-tier cold start (~30–60s after idle).
 - The eval set is small (86 labeled questions) — directional evidence, not a large-scale benchmark.
-- Uploaded file bytes live in Postgres; at real scale they belong in object storage.
+- Azure staging, scale-to-zero behavior, identity permissions and billing controls await authorized verification.
 - Sessions live in page memory. A full page refresh requires signing in again.
 
 ## Future Improvements
 
-- Object storage for uploads and per-user storage limits.
-- Latency and cost instrumentation on top of the existing traces.
-- Query-complexity routing (multi-hop decomposition for compound questions).
-- Async task queue for ingestion at higher concurrency.
+- Validate queue wake, cloud latency and resource costs against the local measurements.
+- Reassess experimental multi-hop routing on independently graded coursework. Both graph features remain off by default.
 - HttpOnly-cookie auth with refresh tokens.

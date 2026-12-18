@@ -1,6 +1,10 @@
 # StudyMate progress and chat handoff
 
-**17 December 2026 | Phase 5 local work in progress | Staging pending**
+**18 December 2026 | Phase 5 locally implemented and verified | Hosted CI unconfirmed | Azure staging pending**
+
+Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Last implementation and infrastructure SHA `1c550f7b897b3af2532dc33dc6835baf87f6e43f` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, cloud provisioning, production change, live inference or Phase 6. Azure expenditure $0.
+
+**17 December 2026 | Phase 5 initial checkpoint | Staging pending**
 
 Verified Phase 4 local HEAD and remote branch at 528dd7e6acabccdb72314cfbf23b782c9fe808b7 including e4e4ae6 and the report. Actions returned 404. All 110 baseline tests passed on disposable pgvector. The first three storage tests failed before implementation.
 
@@ -12,7 +16,9 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 
 ## Start here
 
-Phase 5 local work on `feat/phase-5-azure-staging` from 528dd7e. Verify the pushed SHA and rerun offline storage and jobs tests before resuming. No cloud authorization.
+Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december). Leave both course flags false. Staging requires account evidence, a fresh estimate and separate approval. The prior push approval covers the Phase 5 Git branch only.
+
+## Earlier Phase 5 checkpoints
 
 First commits b8df758 and 6c5c396 cover verified external storage and durable outbox delivery. Twenty-three focused tests passed locally including receipt rotation, lost ACK and SQL races. The first migration and restore tests failed before implementation, then passed with the readiness, admission and authentication checks (17 passed). Local Git commits only at this checkpoint. The first push required destination confirmation. With that approval, origin matched 6c5c396 and then 058b9e5. GitHub redirects the historic origin to StudyMate-AI-Study-Companion.
 
@@ -41,7 +47,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
-| 5 | Azure staging and storage | In progress locally. No Azure spend or staging |
+| 5 | Azure staging and storage | Local implementation and tests passed. Hosted CI unconfirmed. Azure staging required |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
 ## Phase 4 implementation checklist
@@ -123,6 +129,10 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 ## Next chat
 
+Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Verify student offer, balance, protection, expiry, quotas and grants with authorized evidence before presenting a staging request. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
+
+## Prior Phase 4 next brief
+
 Review the Phase 4 implementation and confirm hosted Actions using repository access. Reassess the experimental controller with independent, adjudicated coursework before any rollout. Preserve the direct, deterministic multi-search and graph arms and the 10-point paired gate. Do not promote synthetic results as human-reviewed quality. Check session revocation, source invalidation and recovery on any future writer change. Phase 5 requires separate authorization.
 
 ## Prior Phase 3 next brief
@@ -147,7 +157,7 @@ Resume `feat/phase-3-graph-foundation` and check the hosted jobs for the pushed 
 
 - From `backend/` run `python -m pytest -q -m fast` and `python -m pytest -q -m postgres`. Follow [the disposable database setup](docs/phase-1.md#reproduce-locally). Count skips separately. Use the full ML dependencies for real local retrieval measurements.
 - From `frontend/` run `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. Follow local frontend instructions before editing Next.js code. See [CI](.github/workflows/ci.yml) for dependency installation and image builds.
-- The user has **$100 in Azure for Students credits over 12 months**. Phases 1–3 used $0 in Azure credits. Keep inference tests offline. No storage vendor change has been selected. Keep paid inference, cloud provisioning, live migration and production deployment outside the current local scope.
+- The user has **$100 in Azure for Students credits over 12 months**. Phases 1–3 used $0 in Azure credits. Keep inference tests offline. Azure Blob is an opt-in staging adapter. PostgreSQL remains the default. Keep paid inference, cloud provisioning, live migration and production deployment outside the current local scope.
 - Keep credentials, personal documents, local agent settings and user data out of commits. Use synthetic test data. Record mocked and live checks separately.
 
 ## Update this file at every phase handoff
@@ -162,3 +172,14 @@ Update the header, branch guidance, tracker and next brief. Keep prior phase rec
 | Verification | Commands, pass/fail/skip counts, metrics before and after, artifact paths |
 | Open items and rollback | Unverified checks, blockers, release risks and recovery steps |
 | Next chat | First concrete action, branch to resume and acceptance criteria |
+
+## Phase 5 record
+
+**18 December 2026** | Local implementation and verification complete. Azure staging and release acceptance remain open. Based on the verified Phase 4 tip `528dd7e6acabccdb72314cfbf23b782c9fe808b7` including `e4e4ae6`. This supersedes the earlier uncertain Phase 4 push status. Branch `feat/phase-5-azure-staging`. Pushed implementation commits `b8df758`, `6c5c396`, `058b9e5`, `dfe1db7`, `1c155d1`, `f1f5d05`, `1c550f7`. GitHub redirects the configured Rag-pdf origin to StudyMate-AI-Study-Companion. No merge, deployment, real data, Azure resources or provider spending.
+
+- [x] **Storage and recovery.** First storage and migration cases failed before implementation. Added immutable SQL/local/Blob originals, revisions 005_storage and 006_outbox, queue and inline execution, leased publication, cleanup, manifest and receipt replay. SQL retains original bytes. Copy interruption and resume verified 2,338 bytes with one missing exception. Twelve-row inventory reported four snippet-only exceptions. Synthetic encrypted restore and double replay passed for document, course and account deletion.
+- [x] **Verification.** [Commands and evidence](docs/phase-5.md#verification-on-17-and-18-december) include backend 137 passed from 110 baseline, no skips, fast 87, PostgreSQL 29, storage or jobs 27 and retrieval 11 with overlapping markers. After build ten Windows launches reached p95 19.49 s versus 26.16 s under build load. Zero stale or duplicate publications across 100 forced ingestion and 100 chat races. Worker exits on both sides of commit, lost receipt and changed-owner quarantine passed. Frontend lint, TypeScript, nine unit tests, build and two Chromium scenarios passed.
+- [x] **Retrieval.** Local `backend/historical-v1-b8df758b-203254.json` and `backend/hybrid-v1-6c5c3967-203622.json` matched all ranks. Candidate hits 86/86, 84/86 top three, MRR .917. All 71 tokenizer windows and 86 mocked parity pairs passed. No change to the published benchmark or the prior failed ten-point multi-hop gate.
+- [x] **Containers.** Both Docker builds, Compose, Bicep and dummy parameters passed. Offline Linux API 922 MB content versus 760 MB previously. Final probe smoke 12.35 s. Real local queue recovery and deletion with separate containers passed. Warm 100 successful turns per 1/2/4/8 clients, first-token p95 .226/.519/1.123/1.620 s with 32 retries at eight. Cached image 30-minute soak completed 472 turns with no errors, 33.5% peak including bursts. Maximum-page scan succeeded after raising the decoder limit, 34.5% peak and no observed OOM. See [load caveats](docs/phase-5.md#linux-resource-measurements).
+- [ ] **Hosted gates.** Both Actions lookups returned 404 for the implementation SHA. Hosted jobs and actual Azure scale, permissions, identity, Neon latency, managed restore and billing controls are unverified. Disposable emulator and pgvector services stopped. No spend. Estimated synthetic window $1.93 against $12. Conservative regular ceiling $4.92/month and $79.02/year including $20 releases. Refresh operator meters and verify the subscription before any authorized run.
+- [ ] **Rollback and next chat.** Keep `graph_enabled` and `multi_hop` false. Use the compatible reader, `READ_PREFERENCE=legacy` and `STORAGE_BACKEND=postgres` with retained Blob access. Drain workers and replay fresh receipts on isolated restore. Keep legacy bytes for at least 14 days after any approved cutover and require separate disposal approval. Confirm the Phase 5 remote and hosted checks first. Follow the [approval and recovery runbook](docs/phase-5.md). Phase 6 is on hold.
