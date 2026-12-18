@@ -1,5 +1,5 @@
 using './main.bicep'
-param location = 'centralindia'
+param location = 'eastasia'
 param prefix = 'sm-stage'
 param testerCidr = readEnvironmentVariable('STAGE_TESTER_CIDR')
 param image = readEnvironmentVariable('STAGE_IMAGE_DIGEST')

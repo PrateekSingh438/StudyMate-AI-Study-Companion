@@ -21,9 +21,11 @@ def test_shared_transfer_quota(client, owner, local, monkeypatch):
 
 def test_cost_caps(monkeypatch):
     from app.cost import estimate, allowed
-    assert estimate(35) > 7.56
-    assert 2.26 < estimate(35, grants=True) < 2.28
-    assert estimate(20) < 5
+    assert estimate(8, storage_gb=1, egress_gb=1) == pytest.approx(1.929045)
+    assert estimate(20) == pytest.approx(4.929045)
+    assert estimate(35) == pytest.approx(8.169045)
+    assert estimate(35, grants=True) == pytest.approx(2.277045)
+    assert estimate(20, logs_gb=1) - estimate(20) == pytest.approx(4.03)
     monkeypatch.setattr(settings, "combined_hours", 20)
     assert not allowed("ingest")
     monkeypatch.setattr(settings, "verified_grants", True)

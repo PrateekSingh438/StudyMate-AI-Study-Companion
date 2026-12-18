@@ -1,7 +1,7 @@
 targetScope = 'resourceGroup'
 
 // Synthetic staging only. Use a dedicated empty resource group.
-param location string = 'centralindia'
+param location string = 'eastasia'
 @minLength(3)
 @maxLength(12)
 param prefix string = 'sm-stage'

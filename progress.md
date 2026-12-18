@@ -1,8 +1,8 @@
 # StudyMate progress and chat handoff
 
-**18 December 2026 | Phase 5 CI passed | Private staging image verified | Azure staging pending**
+**18 December 2026 | Phase 5 read-only registry access verified | East Asia prepared | Azure staging pending**
 
-Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Implementation and image source `6120cff3ef99ba573c613845596b5d4a9626e8f8` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, Azure provisioning, production change, live inference or Phase 6. Azure expenditure $0.
+Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Previously published image source `6120cff3ef99ba573c613845596b5d4a9626e8f8` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, Azure provisioning, production change, live inference or Phase 6. Azure expenditure $0.
 
 **17 December 2026 | Phase 5 initial checkpoint | Staging pending**
 
@@ -49,7 +49,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
-| 5 | Azure staging and storage | Neon roles verified. Run 37 passed. Private GHCR image verified. Azure staging pending |
+| 5 | Azure staging and storage | Neon roles verified. Run 37 passed on the first image. Pull access verified. East Asia updates need CI and a refreshed image |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
 ## Phase 4 implementation checklist
@@ -133,7 +133,7 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 Run 35 passed both backend integration steps and the required check. Use the signed-in Actions page if the connector returns 404.
 
-Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Use the [verified image digest](#phase-5-private-image). Prepare a separate read-only registry credential, staging origin and East Asia pricing and parameters. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
+Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Review the [East Asia checkpoint](#phase-5-east-asia-preparation). Verify new CI and refresh the image before any Azure deployment. Confirm the test origin, tester IP and budget recipient. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
 
 ## Prior Phase 4 next brief
 
@@ -226,3 +226,11 @@ ghcr.io/prateeksingh438/studymate-api-staging-7b2f9c@sha256:82b5a6561954a0312f3d
 - Locally built Linux amd64, 921,509,788 bytes reported by Docker. Verified API and job imports, embedding and reranking models, OCR and tokenizer offline as UID 10001 with read-only root and temporary scratch. Checked the application tree for encrypted files, virtual environment and dotenv files. Published identical runtime layers without a repository source label to avoid automatic collaborator access.
 - GitHub Packages showed Private. Anonymous manifest access returned HTTP 401. Authenticated remote manifest inspection matched the local index digest. Use the pinned reference for API, worker and repair. Keep the publishing token out of Azure. A separate read-only pull and Azure cold start remain untested.
 - No Azure deployment, spend, production change, merge or live inference. Complete the regional pricing, resource plan and credential checks before requesting Azure approval.
+
+## Phase 5 East Asia preparation
+
+**18 December 2026** | On `feat/phase-5-azure-staging` after verified remote `1ef52ad`. The encrypted Windows registry credential is ignored by Git. GitHub confirmed only `read:packages`. Independent registry requests verified the index, Linux amd64 manifest, configuration digest and revision of the first private image and read a sample from all 14 layers. This did not use Docker's publisher credentials or perform a full Azure cold pull.
+
+Updated the Bicep defaults, runtime cost estimate and runbook from the East Asia retail API. Without grants the supervised 8-equivalent-hour scenario is $1.93, the 20-hour month $4.93 and the annual plan including $20 experiments $79.15. Forecasts do not cap charges. Local Bicep template and synthetic parameters compiled in memory. All three isolated control tests and diff checks passed.
+
+The published digest above predates the East Asia cost changes. Verify hosted CI, publish a fresh private image with approval and pin its verified digest. Confirm the HTTPS test frontend, tester CIDR, alert recipient, UTC stop time and owner credential rotation before requesting deployment. No Azure provisioning, expenditure, merge, production change, live inference or Phase 6.

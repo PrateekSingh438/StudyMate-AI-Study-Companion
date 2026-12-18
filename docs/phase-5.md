@@ -71,7 +71,7 @@ python -m app.jobs.backfill --destination local --apply --manifest copy-1.manife
 
 ## Proposed Azure footprint
 
-[Templates](../infra/azure/main.bicep) target a new, dedicated synthetic staging resource group. The default prefix is `sm-stage`. Use Central India if eligible because its public full-active rate is lower than Southeast Asia and the pilot is in India. Measure the route to Neon and browser first. An extra 50 ms per SQL round trip adds 150 ms for three sequential calls. Reprice the alternative if location policy or latency favors Singapore.
+[Templates](../infra/azure/main.bicep) target a new, dedicated synthetic staging resource group. The default prefix is `sm-stage`. The student subscription permits East Asia and excludes Central India. Both templates default to East Asia. Measure the route to Neon and browser first. An extra 50 ms per SQL round trip adds 150 ms for three sequential calls. Reprice the alternative if location policy or latency favors Singapore.
 
 | Component | Staging configuration |
 | --- | --- |
@@ -91,20 +91,20 @@ Keep Neon PostgreSQL with pgvector and Vercel. Use separate synthetic credential
 
 ## Cost and shutdown
 
-Public USD retail inputs checked 17 December 2026 with the [Microsoft Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices). Re-query Consumption product, region, meter, unit and tier before an authorized run. No account eligibility or remaining allowances were verified.
+Public USD retail inputs checked for East Asia on 18 December 2026 with the [Microsoft Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices). Re-query Consumption product, region, meter, unit and tier before an authorized run. No account eligibility or remaining allowances were verified.
 
-- [Active compute](https://learn.microsoft.com/en-us/azure/container-apps/billing) costs $0.000024 per vCPU-second plus $0.000003 per GiB-second in Central India. That is **$0.216/hour** for each running API replica or worker and **$0.027/hour** for repair. Southeast Asia is $0.3024/hour at 2/4. Include startup, overlapping revisions and cooldown. One equivalent hour is one hour of 2/4 or eight hours of repair.
-- Allow $0.40 per million requests, [Hot LRS](https://learn.microsoft.com/en-us/azure/storage/blobs/blob-storage-estimate-costs) at $0.02 per GB-month plus $0.055/10k writes and $0.0044/10k reads. [Queue](https://azure.microsoft.com/en-us/pricing/details/storage/queues/) costs $0.004/10k operations and $0.045/GB. Thirty-second polling alone can generate 86,400 checks per 30 days. Include updates, sends and ACKs. Price all [egress](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) conservatively at $0.12/GB. Keep [paid log ingestion](https://azure.microsoft.com/en-us/pricing/details/monitor/) off. Reprice at $3.22 per excess GB if later approved.
+- [Active compute](https://learn.microsoft.com/en-us/azure/container-apps/billing) costs $0.000024 per vCPU-second plus $0.000003 per GiB-second in East Asia. That is **$0.216/hour** for each running API replica or worker and **$0.027/hour** for repair. Southeast Asia is $0.3024/hour at 2/4. Include startup, overlapping revisions and cooldown. One equivalent hour is one hour of 2/4 or eight hours of repair.
+- Allow $0.40 per million requests, [Hot LRS](https://learn.microsoft.com/en-us/azure/storage/blobs/blob-storage-estimate-costs) at $0.024 per GB-month plus $0.05/10k writes and $0.004/10k reads. [Queue](https://azure.microsoft.com/en-us/pricing/details/storage/queues/) costs $0.004/10k operations and $0.045/GB. Thirty-second polling alone can generate 86,400 checks per 30 days. Include updates, sends and ACKs. Price all [egress](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) conservatively at $0.12/GB. Keep [paid log ingestion](https://azure.microsoft.com/en-us/pricing/details/monitor/) off. Reprice at $4.03 per excess GB if later approved.
 - Each scenario below includes a full month of storage, 1,000 writes, 10,000 reads, 90,000 queue operations, 0.001 GB queued, 30,000 HTTP requests and zero exported logs. The forecast assumes no tax, no paid external plans and no unlisted extras. Count retained copies and backups in capacity planning.
 
 | Scenario | Equivalent hours | Stored / outgoing GB | Estimated USD |
 | --- | ---: | ---: | ---: |
 | Supervised staging window, no grants | 8 | 1 / 1 | **1.93 total** |
-| Conservative recurring ceiling, no grants | 20 | 3 / 4 | **4.92/month, 59.02/year** |
-| 35 hours without grants, disallowed | 35 | 3 / 4 | 8.16/month |
-| 35 hours with full shared compute, HTTP and egress allowances verified | 35 | 3 / 4 | 2.27/month |
+| Conservative recurring ceiling, no grants | 20 | 3 / 4 | **4.93/month, 59.15/year** |
+| 35 hours without grants, disallowed | 35 | 3 / 4 | 8.17/month |
+| 35 hours with full shared compute, HTTP and egress allowances verified | 35 | 3 / 4 | 2.28/month |
 
-The staging window would use about 1.93% of a reported $100 credit. Keep it inside the $12 Phase 5 ceiling. Reserve $8 for Phase 6. Recurring use plus the entire $20 release envelope gives $79.02 planned, below $80 with $20 contingency. The ceilings confer no spending authority. Track experiments separately and avoid stacking a full window on top of a full regular month. With constrained grants use owner-only access, 1 GB and at most 20 equivalent hours. Reconcile every day, before and after each test and more frequently during a window.
+The staging window would use about 1.93% of a reported $100 credit. Keep it inside the $12 Phase 5 ceiling. Reserve $8 for Phase 6. Recurring use plus the entire $20 release envelope gives $79.15 planned, below $80 with $20 contingency. The ceilings confer no spending authority. Track experiments separately and avoid stacking a full window on top of a full regular month. With constrained grants use owner-only access, 1 GB and at most 20 equivalent hours. Reconcile every day, before and after each test and more frequently during a window.
 
 **Enforcement.** [Runtime controls](../backend/app/cost.py) use operator-supplied `COMBINED_HOURS`, `TERM_SPEND_USD`, `FORECAST_USD`, `VERIFIED_GRANTS` and `SUSPENDED`. They do not poll Azure billing. Refresh all roles together, rounding meters up for the Bicep integer inputs. Defaults assume zero prior use and no grants. Do not leave a pilot unsupervised. Check actual CPU and memory seconds across all apps, jobs and revisions. Only count unused subscription-wide grants. The optional model assumes 180k vCPU-s, 360k GiB-s, 2M HTTP requests and 100 GB egress are all still available. Without those grants cap at 20 h. With verified grants curtail demos at 40 h, pause ingestion and generation at 45 h, freeze general admissions at 47 h. Freeze earlier at a $5 projection, $80 cumulative or suspension. Track actual credit at $40, $60, $75 and $80. [Budget notifications](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets) can be delayed and cannot stop resources.
 
