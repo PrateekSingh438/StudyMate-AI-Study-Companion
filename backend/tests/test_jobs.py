@@ -13,6 +13,32 @@ from test_storage import azurite, local, send
 pytestmark = pytest.mark.jobs
 
 
+def test_repair_and_ingest_without_user_profile_reads(local, owner, client, monkeypatch):
+    from sqlalchemy import event
+    from app.jobs.dispatch import repair
+    from app.models import Outbox
+    from app.storage.originals import original
+
+    monkeypatch.setattr("app.routers.documents.ingest_document", Mock())
+    assert send(client, local, owner).is_success
+    with SessionLocal.begin() as db:
+        db.query(Outbox).delete()
+        engine = db.get_bind()
+
+    def check_columns(conn, cursor, statement, *args):
+        assert "hashed_password" not in statement and "users.email" not in statement
+
+    event.listen(engine, "before_cursor_execute", check_columns)
+    try:
+        repair()
+        with SessionLocal() as db:
+            job = db.query(Outbox).one()
+            doc, _ = ingest.current(db, job.doc_id, job.generation, job.id)
+            assert original(db, doc)
+    finally:
+        event.remove(engine, "before_cursor_execute", check_columns)
+
+
 def test_dispatch_loss_receipt_and_duplicate(local, owner, client, monkeypatch, azurite):
     from app.jobs import dispatch, worker
     from app.models import Outbox

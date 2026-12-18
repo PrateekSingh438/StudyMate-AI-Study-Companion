@@ -113,7 +113,10 @@ def original(db, doc):
 
     if not doc.object_key:
         return fallback()
-    if not doc.object_key.startswith(f"{doc.kb.owner.storage_id}/{doc.kb.storage_id}/{doc.source_version}/"):
+    scope = (db.query(User.storage_id, KnowledgeBase.storage_id)
+             .join(KnowledgeBase, KnowledgeBase.owner_id == User.id)
+             .filter(KnowledgeBase.id == doc.kb_id).first())
+    if not scope or not doc.object_key.startswith(f"{scope[0]}/{scope[1]}/{doc.source_version}/"):
         raise IntegrityFailure
     if settings.read_preference == "legacy":
         raw = fallback()

@@ -1,8 +1,8 @@
 # StudyMate progress and chat handoff
 
-**18 December 2026 | Phase 5 implementation CI passed | Neon staging schema verified | Azure staging pending**
+**18 December 2026 | Phase 5 role changes awaiting CI | Neon role checks passed | Azure staging pending**
 
-Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Last implementation and infrastructure SHA `1c550f7b897b3af2532dc33dc6835baf87f6e43f` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, cloud provisioning, production change, live inference or Phase 6. Azure expenditure $0.
+Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Previous implementation `9465195` and handoff `a5f0865` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, Azure provisioning, production change, live inference or Phase 6. Azure expenditure $0.
 
 **17 December 2026 | Phase 5 initial checkpoint | Staging pending**
 
@@ -16,7 +16,7 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 
 ## Start here
 
-Hosted run 35 passed at `9465195`. See the [Neon checkpoint](#phase-5-neon-checkpoint) before preparing runtime roles.
+Hosted run 35 passed at `9465195`. See the [runtime role checkpoint](#phase-5-runtime-roles) for subsequent changes.
 
 Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december) where needed. Account preflight is recorded below. East Asia is the new candidate region, pending staging preparation. Leave both course flags false. A final estimate and separate deployment authorization are required. The prior push approval covers the Phase 5 Git branch only.
 
@@ -49,7 +49,7 @@ Resume [feat/phase-3-graph-foundation](https://github.com/PrateekSingh438/StudyM
 | 2 | Retrieval reliability and benchmark | Implemented and locally verified. Hosted CI unconfirmed |
 | 3 | Controlled graph foundation | Implemented and locally verified. Graph off by default |
 | 4 | Multi-hop reasoning, persistence and live experience | Locally implemented, release gates open. Multi-hop off by default |
-| 5 | Azure staging and storage | Local checks and hosted run 35 passed. Neon initialized. Azure staging required |
+| 5 | Azure staging and storage | Neon roles verified. Local regression passed. New CI and Azure staging pending |
 | 6 | Production cutover and validation | Planned after staging and release approval |
 
 ## Phase 4 implementation checklist
@@ -133,7 +133,7 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 Run 35 passed both backend integration steps and the required check. Use the signed-in Actions page if the connector returns 404.
 
-Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Prepare least-privilege runtime access to the initialized synthetic database, private image digest, staging origin and East Asia pricing and parameters. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
+Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the account preflight below. Verify CI for the narrowed job queries. Prepare private image digest, staging origin and East Asia pricing and parameters. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
 
 ## Prior Phase 4 next brief
 
@@ -208,3 +208,9 @@ Update the header, branch guidance, tracker and next brief. Keep prior phase rec
 
 - Verified before commit and after reconnecting. All 18 expected tables including Alembic metadata, 44 indexes, all mapped columns, valid HNSW and GIN indexes, and a 384-dimensional cosine comparison passed. Zero application rows. A second upgrade to head preserved the revision row.
 - Only the staging database schema was initialized. Runtime roles, pooled access, application load testing, private image publication and Azure deployment remain pending. Keep the owner connection restricted to migrations. Preserve the additive schema on rollback. No merge, production changes, live inference or Azure expenditure.
+
+## Phase 5 runtime roles
+
+**18 December 2026** | On `feat/phase-5-azure-staging` after `a5f0865`, created separate API, worker and repair logins in the isolated Neon staging project. All three passed direct and pooled TLS login and targeted SQL checks. No schema creation or migration table writes. Worker and repair reads of password hashes were denied. Job queries now use storage identifiers without loading user profiles. PostgreSQL row locks require limited update rights, including worker access to the creation timestamps on users and knowledge bases. Keep the owner separate and rotate its exposed credential before further use.
+
+Generated passwords are encrypted with Windows DPAPI in the ignored local backend virtual environment. Preserve them before replacing that environment. Local pytest passed 107 with 31 skipped, including a passing regression for adoption, claim and original retrieval. Hosted run 35 predates these edits. Verify new CI and exercise synthetic end-to-end application traffic before rollout. No image publication, Azure deployment, Azure spend, production change or merge.

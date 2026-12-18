@@ -16,7 +16,7 @@ from ..models import Chunk, Document, KnowledgeBase, Outbox, User
 from ..storage.originals import lock
 
 
-def enqueue(db, doc, *, adopting=False):
+def enqueue(db, doc, *, adopting=False, owner_storage_id=None):
     db.flush()
     lock(db)
     if not adopting and db.query(Document).filter_by(status="processing").count() > settings.max_jobs:
@@ -26,7 +26,8 @@ def enqueue(db, doc, *, adopting=False):
         item = Outbox(id=uuid4().hex, doc_id=doc.id, sequence=0)
         db.add(item)
     item.sequence += 1
-    item.source, item.owner = doc.source_version, doc.kb.owner.storage_id
+    item.source = doc.source_version
+    item.owner = doc.kb.owner.storage_id if owner_storage_id is None else owner_storage_id
     item.generation, item.available = doc.generation, datetime.utcnow()
     item.quarantine = item.sent = None
     db.flush()
@@ -101,7 +102,7 @@ def repair():
                 doc.status, doc.error = "failed", "Source unavailable"
                 doc.lease_until = doc.claim = None
                 continue
-            item = item or enqueue(db, doc, adopting=True)
+            item = item or enqueue(db, doc, adopting=True, owner_storage_id=owner)
             if doc.lease_until and doc.lease_until <= now:
                 item.sent = None
                 doc.claim = doc.lease_until = None

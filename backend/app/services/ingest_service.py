@@ -45,17 +45,17 @@ def ingest_document(doc_id, generation):
 def current(db, doc_id, generation, job_id, claim=None):
     if db.bind.dialect.name == "sqlite":
         lock(db)
-    item = (db.query(Document, KnowledgeBase, User).join(KnowledgeBase, Document.kb_id == KnowledgeBase.id)
+    item = (db.query(Document, User.storage_id).join(KnowledgeBase, Document.kb_id == KnowledgeBase.id)
             .join(User, User.id == KnowledgeBase.owner_id).filter(
                 Document.id == doc_id, Document.generation == generation,
                 Document.status == "processing").with_for_update().first())
     if not item:
         return
-    doc, kb, user = item
+    doc, owner_storage_id = item
     job = db.query(Outbox).filter_by(doc_id=doc_id).with_for_update().first()
     if job is None and job_id is None:
-        job = enqueue(db, doc, adopting=True)
-    if (not job or job.generation != generation or job.owner != user.storage_id
+        job = enqueue(db, doc, adopting=True, owner_storage_id=owner_storage_id)
+    if (not job or job.generation != generation or job.owner != owner_storage_id
             or job.source != doc.source_version or (job_id and job.id != job_id)):
         return
     if claim and (doc.claim != claim or not doc.lease_until or doc.lease_until <= now(db)):
