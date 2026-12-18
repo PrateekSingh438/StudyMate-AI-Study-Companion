@@ -82,3 +82,17 @@ def test_stolen_receipt_fences_publication(local, owner, client, monkeypatch):
         doc = db.query(Document).one()
         assert doc.status == "processing"
         doc.lease_until = datetime.utcnow() - timedelta(seconds=5)
+
+
+def test_repair_quarantines_changed_authority(local, owner, client, monkeypatch):
+    from app.jobs.dispatch import repair
+    from app.models import KnowledgeBase, Outbox, User
+    monkeypatch.setattr("app.routers.documents.ingest_document", Mock())
+    send(client, local, owner)
+    with SessionLocal.begin() as db:
+        db.query(KnowledgeBase).one().owner = User(email="reassigned@example.org", hashed_password="unused")
+    assert not repair()
+    with SessionLocal() as db:
+        assert db.query(Outbox).one().quarantine == "scope-changed"
+        assert db.query(Document).one().status == "failed"
+        assert not db.query(Chunk).count()

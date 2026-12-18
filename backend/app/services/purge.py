@@ -26,7 +26,8 @@ def purge_document(db, doc):
     for token in (doc.upload_digest, doc.source_version):
         if token and not db.get(Tombstone, token):
             db.add(Tombstone(token=token))
-    if doc.location is None or doc.generation is None:
+    if (doc.location is None or doc.generation is None
+            or legacy_path(doc.kb_id, doc.id, doc.filename).is_file()):
         db.add(FileCleanup(kb_id=doc.kb_id, doc_id=doc.id, filename=doc.filename))
     db.delete(doc)
 

@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
 from ..runtime import report
 from ..config import settings
 from ..database import SessionLocal
-from ..models import Chunk, Document, KnowledgeBase, Outbox
+from ..models import Chunk, Document, KnowledgeBase, Outbox, User
 from ..storage.originals import lock
 
 
@@ -80,11 +80,28 @@ def repair():
             ~exists().where(Chunk.index_version == Document.active_index,
                             Chunk.doc_id == Document.id, Chunk.kb_id == Document.kb_id)
         ).values(status="failed", num_chunks=0, error="Missing search data. Retry to rebuild."))
-        for doc in (db.query(Document).outerjoin(Outbox).join(KnowledgeBase, KnowledgeBase.id == Document.kb_id)
-                    .filter(Document.status == "processing", KnowledgeBase.owner_id.is_not(None),
-                            or_(Outbox.id.is_(None), Document.lease_until <= now))
-                    .with_for_update(of=Document, skip_locked=True).limit(100)):
-            item = db.query(Outbox).filter_by(doc_id=doc.id).first() or enqueue(db, doc, adopting=True)
+        # A notification may outlive its authority. Never rebind that job to a
+        # different principal or keep waking a worker that must reject it.
+        changed = or_(Outbox.owner.is_distinct_from(User.storage_id),
+                      Outbox.source.is_distinct_from(Document.source_version),
+                      Outbox.generation.is_distinct_from(Document.generation))
+        candidates = (db.query(Document, Outbox, User.storage_id)
+                      .outerjoin(Outbox, Outbox.doc_id == Document.id)
+                      .join(KnowledgeBase, KnowledgeBase.id == Document.kb_id)
+                      .outerjoin(User, User.id == KnowledgeBase.owner_id)
+                      .filter(Document.status == "processing",
+                              or_(Outbox.id.is_(None), Document.lease_until <= now, changed))
+                      .with_for_update(of=Document, skip_locked=True).limit(100))
+        for doc, item, owner in candidates:
+            if item and (item.owner, item.source, item.generation) != (
+                    owner, doc.source_version, doc.generation):
+                quarantine(doc, item, "scope-changed")
+                continue
+            if not owner or not doc.source_version:
+                doc.status, doc.error = "failed", "Source unavailable"
+                doc.lease_until = doc.claim = None
+                continue
+            item = item or enqueue(db, doc, adopting=True)
             if doc.lease_until and doc.lease_until <= now:
                 item.sent = None
                 doc.claim = doc.lease_until = None

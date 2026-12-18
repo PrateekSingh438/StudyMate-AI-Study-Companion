@@ -144,7 +144,7 @@ def execute(doc_id, generation, job_id=None, *, receipt=None):
                 return None
             with SessionLocal.begin() as db:
                 pair = current(db, *fence)
-                if not pair:
+                if not pair or pair[0].kb_id != kb_id:
                     return None
                 doc, job = pair
                 db.query(Chunk).filter_by(doc_id=doc_id, kb_id=kb_id, index_version=2).delete()
