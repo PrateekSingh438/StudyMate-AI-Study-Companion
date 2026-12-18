@@ -14,6 +14,9 @@ backend/.env
 backend/chroma_data/
 backend/uploads/
 backend/model-cache/
+infra/azure/*.json
+backend/*.manifest
+backend/*.journal
 backend/*.db
 backend/studymate.db
 

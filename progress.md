@@ -18,6 +18,8 @@ First commits b8df758 and 6c5c396 cover verified external storage and durable ou
 
 The first expanded run passed 127 tests. After adding real worker exits, 22 storage and job cases passed including 100 forced publication interleavings. Frontend lint, TypeScript, nine tests, two Chromium scenarios and both the Next and frontend Docker builds passed. Every historical and hybrid rank matched. Seed 438 matched 86/86 pairs. The first maximum-page scan timed out at 240 s. A bounded 600 s decoder run and container verification are in progress.
 
+**18 December checkpoint.** Remote dfe1db7 and 1c155d1 verified after push. Final 27 storage/job cases and 137 total tests passed, zero skips. A changed-owner repair test first reproduced a stranded job. Repair now quarantines the obsolete work. The 600 s decoder recovered the full scan within 451 s. Linux API built, offline probes passed and separate job containers completed the missed-dispatch and purge rehearsal. Bicep and synthetic staging parameters compiled locally. No Azure deployment.
+
 ## Previous Phase 4 starting point
 
 Resume [feat/phase-4-multi-hop](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-4-multi-hop) based on 13138d6. Check local and remote tips, working tree and ancestry of e4e4ae6. Leave .agents untracked. See [Phase 4](docs/phase-4.md) for configuration, evidence, limitations and rollback. Keep both graph flags off. No merge, deployment, paid inference or Phase 5 work is authorized.
