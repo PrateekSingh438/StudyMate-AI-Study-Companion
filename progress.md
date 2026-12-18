@@ -1,6 +1,6 @@
 # StudyMate progress and chat handoff
 
-**18 December 2026 | Phase 5 locally implemented and verified | Hosted CI unconfirmed | Azure staging pending**
+**18 December 2026 | Phase 5 locally verified | Azure account preflight checked | Hosted CI and staging pending**
 
 Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Last implementation and infrastructure SHA `1c550f7b897b3af2532dc33dc6835baf87f6e43f` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). No merge, cloud provisioning, production change, live inference or Phase 6. Azure expenditure $0.
 
@@ -16,7 +16,7 @@ Base 13138d6 confirmed locally and remotely. 85 baseline tests and 86 seeded pai
 
 ## Start here
 
-Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december). Leave both course flags false. Staging requires account evidence, a fresh estimate and separate approval. The prior push approval covers the Phase 5 Git branch only.
+Check `git status -sb`, compare HEAD to `git ls-remote origin refs/heads/feat/phase-5-azure-staging` and confirm ancestry of `528dd7e` and `1c550f7`. Preserve untracked .agents. Verify Actions for the pushed tip with repository access and repeat [offline checks](docs/phase-5.md#verification-on-17-and-18-december) where needed. Account preflight is recorded below. East Asia is the new candidate region, pending staging preparation. Leave both course flags false. A final estimate and separate deployment authorization are required. The prior push approval covers the Phase 5 Git branch only.
 
 ## Earlier Phase 5 checkpoints
 
@@ -129,7 +129,7 @@ python -m app.eval.run_eval --suite hybrid --offline
 
 ## Next chat
 
-Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Verify student offer, balance, protection, expiry, quotas and grants with authorized evidence before presenting a staging request. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
+Resume `feat/phase-5-azure-staging`. Check the remote SHA and GitHub Actions first. Follow [staging gates](docs/phase-5.md#staging-gates) and architecture sections 15 to 21. Review the read-only account preflight below. Prepare a synthetic database, private image digest, staging origin and updated East Asia pricing and parameters. Verify remaining grants or use the conservative estimate without grants. Require explicit approval for any provisioning, expense or live inference. Keep synthetic data separate. No production migration, merge, legacy byte retirement or Phase 6.
 
 ## Prior Phase 4 next brief
 
@@ -183,3 +183,11 @@ Update the header, branch guidance, tracker and next brief. Keep prior phase rec
 - [x] **Containers.** Both Docker builds, Compose, Bicep and dummy parameters passed. Offline Linux API 922 MB content versus 760 MB previously. Final probe smoke 12.35 s. Real local queue recovery and deletion with separate containers passed. Warm 100 successful turns per 1/2/4/8 clients, first-token p95 .226/.519/1.123/1.620 s with 32 retries at eight. Cached image 30-minute soak completed 472 turns with no errors, 33.5% peak including bursts. Maximum-page scan succeeded after raising the decoder limit, 34.5% peak and no observed OOM. See [load caveats](docs/phase-5.md#linux-resource-measurements).
 - [ ] **Hosted gates.** Both Actions lookups returned 404 for the implementation SHA. Hosted jobs and actual Azure scale, permissions, identity, Neon latency, managed restore and billing controls are unverified. Disposable emulator and pgvector services stopped. No spend. Estimated synthetic window $1.93 against $12. Conservative regular ceiling $4.92/month and $79.02/year including $20 releases. Refresh operator meters and verify the subscription before any authorized run.
 - [ ] **Rollback and next chat.** Keep `graph_enabled` and `multi_hop` false. Use the compatible reader, `READ_PREFERENCE=legacy` and `STORAGE_BACKEND=postgres` with retained Blob access. Drain workers and replay fresh receipts on isolated restore. Keep legacy bytes for at least 14 days after any approved cutover and require separate disposal approval. Confirm the Phase 5 remote and hosted checks first. Follow the [approval and recovery runbook](docs/phase-5.md). Phase 6 is on hold.
+
+## Phase 5 Azure preflight checkpoint
+
+**18 December 2026** | Read-only Azure CLI checks completed after the user signed in. The implementation SHA remains `1c550f7` on `feat/phase-5-azure-staging`. The student offer, active spending protection, USD credit term and Owner access have been verified. The reported full $100 balance and $0 usage are consistent with the empty resource inventory. Required providers were registered by the user and verified by CLI. No resource groups, resources or budgets exist. No deployment or inference ran.
+
+- [x] Azure policy allows East Asia and excludes the original Central India candidate. Resource provider metadata confirms East Asia supports managed environments, container apps, jobs and storage accounts. The subscription quota allows one environment with zero used. Environment-level Consumption cores and actual deployment/identity permissions still require staging validation.
+- [x] Public [retail prices](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) give $0.216 per active hour at 2 vCPU / 4 GiB in East Asia, $0.024 per GB-month of Hot LRS and $0.12 per GB of paid egress in the first paid tier. Using the existing conservative volume assumptions, eight equivalent staging hours cost about $1.93, twenty regular hours cost $4.93/month, and twelve regular months plus $20 experiments cost $79.15. Grant availability remains unverified. Reprice before deployment. Update the storage-cost coefficients and the region parameter before any authorized provisioning.
+- [ ] Hosted Actions lookup for `d95da7a` returned 404 again. Confirm the branch run with repository access. Prepare a separate synthetic Neon database, reviewed private image digest, restricted preview ingress and all protected staging parameters. Obtain separate deployment authorization and verify a stop procedure, budget alerts and live environment quota before testing. Phase 6 stays on hold.
