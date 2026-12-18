@@ -2,6 +2,9 @@ name: StudyMate checks
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
@@ -12,7 +15,7 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
         env:
           POSTGRES_DB: studymate_test
           POSTGRES_PASSWORD: offline-test-only
@@ -29,9 +32,21 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: python -m pip install -r requirements-test.txt
+      - run: python -m pip check
       - run: python -m pytest -q -m fast
+      - name: Start synthetic loopback storage
+        run: |
+          docker run -d --name emulator -p 127.0.0.1:10000:10000 -p 127.0.0.1:10001:10001 \
+            -e AZURITE_ACCOUNTS=phasefive:c3ludGhldGljLXRlc3Qtb25seQ== \
+            mcr.microsoft.com/azure-storage/azurite:3.35.0 azurite --silent \
+            --skipApiVersionCheck --blobHost 0.0.0.0 --queueHost 0.0.0.0
+          curl --retry 20 --retry-delay 1 --retry-connrefused -s -o /dev/null http://127.0.0.1:10001/
+      - run: python -m pytest -q -m "(storage or jobs) and not postgres"
+        env:
+          STUDYMATE_TEST_AZURITE: '1'
       - run: python -m pytest -q -m postgres
         env:
+          STUDYMATE_TEST_AZURITE: '1'
           STUDYMATE_TEST_POSTGRES_URL: postgresql://postgres:offline-test-only@127.0.0.1:5432/studymate_test
 
   frontend:
@@ -52,14 +67,42 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  templates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: az bicep build --file infra/azure/main.bicep
 
   images:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
         env:
           SECRET_KEY: ${{ github.run_id }}
       - run: docker build -t studymate-backend:ci backend
+      - name: Offline models, imports and dependency check
+        run: |
+          docker image inspect studymate-backend:ci --format '{{.Size}}'
+          docker run --rm --network none studymate-backend:ci pip check
+          docker run --rm --network none studymate-backend:ci python -c "from app.rag.providers import embedder, cross_encoder; embedder(); cross_encoder()"
+          docker run --rm --network none studymate-backend:ci python -c "from app.jobs import reconcile, worker; import sys; assert 'torch' not in sys.modules"
+
+  frontend-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
       - run: docker build -t studymate-frontend:ci frontend
+
+  required:
+    if: always()
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, templates, images, frontend-image]
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false
