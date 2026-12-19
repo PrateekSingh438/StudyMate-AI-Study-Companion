@@ -20,9 +20,9 @@ AVAILABLE_MODELS = [
      "capabilities": ["chat", "stream", "json"]},
 ]
 _CAPS = {entry["id"]: entry["capabilities"] for entry in AVAILABLE_MODELS}
-FREE_MODEL = "recursive/flint-v1.1:free"
+FREE_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 FREE_MODELS = [
-    {"id": FREE_MODEL, "label": "Flint v1.1 (Free)", "description": "OpenRouter free model",
+    {"id": FREE_MODEL, "label": "Nemotron 3.5 Super (Free)", "description": "OpenRouter free model",
      "capabilities": ["chat", "stream", "json"]},
 ]
 
@@ -41,7 +41,7 @@ class ProviderError(Exception):
 
 def resolve_model(model: str | None, capability="chat") -> str:
     if settings.llm_provider == "openrouter":
-        if model is None or model in RETIRED or model in _CAPS:
+        if model is None or model in RETIRED or model in _CAPS or model == "recursive/flint-v1.1:free":
             model = FREE_MODEL
         if model != FREE_MODEL or capability not in FREE_MODELS[0]["capabilities"]:
             raise ProviderError(422)
@@ -101,7 +101,7 @@ def _openrouter_create(**kwargs):
     kwargs["max_tokens"] = kwargs.pop("max_completion_tokens")
     kwargs.pop("reasoning_effort")
     kwargs.pop("include_reasoning")
-    kwargs["reasoning"] = {"effort": "low", "exclude": True}
+    kwargs["reasoning"] = {"enabled": False, "exclude": True}
     kwargs["provider"] = {"require_parameters": True, "max_price": {"prompt": 0, "completion": 0}}
     streaming = kwargs["stream"]
     client = _openrouter_client()
