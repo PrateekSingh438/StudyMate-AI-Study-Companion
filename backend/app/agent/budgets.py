@@ -108,9 +108,11 @@ class Budget:
         # provider. Keep the overall turn deadline and token limits intact.
         if settings.llm_provider == "openrouter":
             duration = max(duration, {
-                "talk": 18, "plan": 14, "rewrite": 12, "draft": 22,
+                "talk": 18, "plan": 14, "rewrite": 12, "draft": 28,
                 "verify": 15, "revise": 22,
             }.get(name, duration))
+            if name == "rewrite":
+                output = 180
         seconds = min(duration, self.remaining(final=name == "commit"))
         stage = Stage(self, self.clock() + seconds, output, checking)
         token = current_stage.set(stage)

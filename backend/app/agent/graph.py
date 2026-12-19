@@ -1,5 +1,6 @@
 """Direct and LangGraph dispatch share exactly the same guarded transitions."""
 import asyncio
+import logging
 from dataclasses import replace
 from functools import lru_cache
 
@@ -11,7 +12,7 @@ from ..config import settings
 from ..services.chat_runs import authorize
 from . import facets
 from .budgets import Exhausted
-from .nodes import Context, NODES
+from .nodes import Context, NODES, rewrite_fallback
 from .state import State
 
 
@@ -54,15 +55,39 @@ async def invoke(name: str, context: Context) -> State:
             context.event("tool_completed", task_id=task.id, tool=task.operation,
                           count=len(context.results[task.id]))
     else:
-        with budget.stage(name, checking=check) as seconds:
-            async with asyncio.timeout(seconds):
-                if name in {"route", "grade", "validate", "safe", "merge", "plan"}:
-                    update = NODES[name](context)
-                else:
-                    if name not in {"search", "exam"}:  # search authorizes after acquiring the CPU slot
-                        await asyncio.to_thread(authorize, context.turn)
-                    budget.remaining()
-                    update = await asyncio.to_thread(NODES[name], context)
+        # Optional calls may finish after their time limit. Adopt their
+        # changes only after they return within the stage deadline.
+        optional = name in {"rewrite", "verify", "revise"}
+        worker = replace(context) if optional else context
+        try:
+            with budget.stage(name, checking=check) as seconds:
+                async with asyncio.timeout(seconds):
+                    if name in {"route", "grade", "validate", "safe", "merge", "plan"}:
+                        update = NODES[name](worker)
+                    else:
+                        if name not in {"search", "exam"}:  # search authorizes after acquiring the CPU slot
+                            await asyncio.to_thread(authorize, context.turn)
+                        budget.remaining()
+                        update = await asyncio.to_thread(NODES[name], worker)
+            if name == "rewrite":
+                context.query = worker.query
+            elif name == "verify":
+                context.verification = worker.verification
+            elif name == "revise":
+                context.answer, context.replaced = worker.answer, worker.replaced
+        except (TimeoutError, Exhausted) as exc:
+            logging.getLogger(__name__).warning("Chat stage stopped stage=%s reason=%s", name, type(exc).__name__)
+            if not optional or (isinstance(exc, Exhausted) and str(exc) != "stage timeout"):
+                raise
+            budget.remaining()
+            if name == "rewrite":
+                update = rewrite_fallback(context)
+            elif name == "verify":
+                context.verification = dict(verdict="unavailable", unsupported=[],
+                                            revised=context.replaced, rechecked=False)
+                update = dict(next_node="safe" if context.plan else "ready", verdict="unavailable")
+            else:
+                update = dict(next_node="safe")
     if name in {"search", "exam"} and not context.plan:
         if name == "search" or context.task.operation == "retrieve_evidence":
             context.event("tool_completed", tool=tool, task_id=name,

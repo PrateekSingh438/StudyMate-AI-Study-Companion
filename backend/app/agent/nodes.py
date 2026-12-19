@@ -105,6 +105,14 @@ def choose(c: Context):
     return dict(route=intent, next_node="rewrite" if c.followup else "search")
 
 
+def rewrite_fallback(c: Context):
+    if not c.followup:
+        return dict(next_node="safe")
+    last = next((m.content for m in reversed(c.turn.history) if m.role == "user"), "")
+    c.query = f"{last} {c.query}"[:512].strip()
+    return dict(next_node="search")
+
+
 def rewrite(c: Context):
     c.budget.take("rewrites")
     system, text = _BROADEN_SYSTEM, c.query
@@ -114,12 +122,10 @@ def rewrite(c: Context):
         system = _REWRITE
     try:
         alt = chat([{"role": "system", "content": system}, {"role": "user", "content": text}],
-                   temperature=0, max_tokens=60).strip().strip('"')[:512].strip()
+                   temperature=0, max_tokens=180 if settings.llm_provider == "openrouter" else 60
+                   ).strip().strip('"')[:512].strip()
     except ProviderError:
-        if not c.followup:
-            raise
-        last = next((m.content for m in reversed(c.turn.history) if m.role == "user"), "")
-        alt = f"{last} {c.query}"[:512]
+        return rewrite_fallback(c)
     if not c.followup and (not alt or alt.casefold() == c.query.casefold()):
         return dict(next_node="safe")
     c.query = alt or c.query
