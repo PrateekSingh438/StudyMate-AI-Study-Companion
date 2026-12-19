@@ -20,7 +20,10 @@ param repairDatabase string
 param signingKey string
 @secure()
 param openrouterApiKey string = ''
+@secure()
+param groqApiKey string = ''
 param frontendOrigin string
+param extraOrigins string = ''
 param testerCidr string
 @secure()
 param alertEmail string
@@ -105,6 +108,8 @@ module api 'api.bicep' = {
     frontendOrigin: frontendOrigin
     testerCidr: testerCidr
     openrouterApiKey: openrouterApiKey
+    groqApiKey: groqApiKey
+    extraOrigins: extraOrigins
   }
   dependsOn: [budget]
 }

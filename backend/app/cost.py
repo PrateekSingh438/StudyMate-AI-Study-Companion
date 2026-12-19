@@ -14,7 +14,7 @@ def estimate(hours, *, grants=False, storage_gb=3, writes=1000, reads=10000,
              queue_ops=90000, requests=30000, egress_gb=4, logs_gb=0):
     compute = .216 * max(0, hours - (25 if grants else 0))
     traffic = .40 * max(0, requests-(2_000_000 if grants else 0)) / 1_000_000
-    # East Asia StorageV2 Hot LRS and Queue v2, USD per 10k operations.
+    # East Asia StorageV2 Hot LRS and Queue v2, USD per 10k operations. Korea Central is equal or lower.
     storage = .024 * storage_gb + (.05*writes + .004*reads + .004*queue_ops)/10000 + .000045
     return (compute + traffic + storage + .12 * max(0, egress_gb-(100 if grants else 0))
             + 4.03 * max(0, logs_gb-(5 if grants else 0)))

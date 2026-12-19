@@ -11,6 +11,24 @@ param database string
 param registryToken string
 @secure()
 param openrouterApiKey string = ''
+@secure()
+@description('When set, Groq serves generation and takes precedence over OpenRouter.')
+param groqApiKey string = ''
+@description('Extra comma-separated CORS origins, such as a local browser origin.')
+param extraOrigins string = ''
+
+// Groq free limits for GPT-OSS 20B are about 30/min and 1,000/day. OpenRouter free models allow 50/day.
+var providerEnv = !empty(groqApiKey) ? [
+  { name: 'LLM_PROVIDER', value: 'groq' }
+  { name: 'GROQ_API_KEY', secretRef: 'groq-api-key' }
+  { name: 'GROQ_MODEL', value: 'openai/gpt-oss-20b' }
+  { name: 'PROVIDER_RPM', value: '24' }
+  { name: 'PROVIDER_RPD', value: '800' }
+] : !empty(openrouterApiKey) ? [
+  { name: 'LLM_PROVIDER', value: 'openrouter' }
+  { name: 'OPENROUTER_API_KEY', secretRef: 'openrouter-api-key' }
+  { name: 'PROVIDER_RPD', value: '40' }
+] : []
 
 var probes = [
   { type: 'Startup', path: '/startup', seconds: 5, failures: 30 }
@@ -44,6 +62,8 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
         { name: 'pull', value: registryToken }
       ], empty(openrouterApiKey) ? [] : [
         { name: 'openrouter-api-key', value: openrouterApiKey }
+      ], empty(groqApiKey) ? [] : [
+        { name: 'groq-api-key', value: groqApiKey }
       ])
       registries: [{ server: 'ghcr.io', username: config.registryUser, passwordSecretRef: 'pull' }]
     }
@@ -63,12 +83,8 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
           { name: 'WARM_MODELS', value: 'true' }
           { name: 'TELEMETRY', value: 'true' }
           { name: 'FRONTEND_URL', value: frontendOrigin }
-          { name: 'CORS_ORIGINS', value: frontendOrigin }
-        ], empty(openrouterApiKey) ? [] : [
-          { name: 'LLM_PROVIDER', value: 'openrouter' }
-          { name: 'OPENROUTER_API_KEY', secretRef: 'openrouter-api-key' }
-          { name: 'PROVIDER_RPD', value: '40' }
-        ])
+          { name: 'CORS_ORIGINS', value: empty(extraOrigins) ? frontendOrigin : '${frontendOrigin},${extraOrigins}' }
+        ], providerEnv)
         probes: [for probe in probes: {
           type: probe.type
           httpGet: { path: probe.path, port: 8000 }
