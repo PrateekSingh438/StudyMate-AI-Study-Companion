@@ -110,16 +110,16 @@ def test_seeded_offline_parity(client, owner, course, evidence, monkeypatch):
         calls.append(kw["max_completion_tokens"])
         usage = Obj(prompt_tokens=100, completion_tokens=12)
         if kw["stream"]:
-            reply = "Hello" if calls[-1] == 180 else "Nodes [S1]"
+            reply = "Hello" if calls[-1] == 400 else "Nodes [S1]"
             return Stream([Obj(choices=[Obj(delta=Obj(content=reply), finish_reason="stop")],
                                x_groq=Obj(usage=usage))])
         reply = 'absent again' if calls[-1] == 60 else '{"verdict":"pass","unsupported":[]}'
         return Obj(choices=[Obj(finish_reason="stop", message=Obj(content=reply))], usage=usage)
 
     monkeypatch.setattr(llm, "_client", lambda: Obj(chat=Obj(completions=Obj(create=create))))
-    cases = [("Hi", [180], "Hello"), ("Explain trees", [650, 300], "Nodes [S1]"),
-             ("absent", [60], NOT_FOUND_ANSWER), ("Recap our chat!", [180], "Hello"),
-             ("What are nodes?", [650, 300], "Nodes [S1]")]
+    cases = [("Hi", [400], "Hello"), ("Explain trees", [1100, 300], "Nodes [S1]"),
+             ("absent", [60], NOT_FOUND_ANSWER), ("Recap our chat!", [400], "Hello"),
+             ("What are nodes?", [1100, 300], "Nodes [S1]")]
     rng.shuffle(cases)
     for question, expected, answer in cases:
         pair = []

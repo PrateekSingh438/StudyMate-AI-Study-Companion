@@ -12,16 +12,19 @@ from time import monotonic
 
 from ..config import settings
 
+# A turn must afford draft, check, one revision and a recheck over five full
+# sources: four prompts of up to `input` tokens plus their outputs. Reservations
+# settle to actual usage, so these are ceilings, not typical spend.
 SIMPLE = dict(steps=16, nodes=18, tasks=1, parallel=1, cpu=1, tools=7, searches=3,
-              rewrites=1, revisions=1, checks=2, candidates=40, chunks=5, input=2200,
-              generated=1800, calls=4, tokens=5500, seconds=40, retries=1)
+              rewrites=1, revisions=1, checks=2, candidates=40, chunks=5, input=3200,
+              generated=3000, calls=5, tokens=16000, seconds=50, retries=1)
 COMPLEX = dict(SIMPLE, steps=24, nodes=30, tasks=3, parallel=2, tools=12, searches=5,
-               chunks=8, input=3200, generated=2800, calls=6, tokens=7200, seconds=75)
+               chunks=8, input=3200, generated=3600, calls=7, tokens=20000, seconds=75)
 # Seconds and maximum completion tokens, including reasoning.
 STAGES = dict(facet=(8, 0), merge=(.25, 0), analytics=(2, 0),
-              route=(.1, 0), talk=(6, 180), plan=(8, 300), search=(8, 0), exam=(8, 0),
-              grade=(.25, 0), rewrite=(5, 64), draft=(14, 650), validate=(.2, 0),
-              verify=(9, 300), revise=(14, 650), safe=(.1, 0), commit=(3, 0))
+              route=(.1, 0), talk=(8, 400), plan=(8, 300), search=(8, 0), exam=(8, 0),
+              grade=(.25, 0), rewrite=(5, 64), draft=(20, 1100), validate=(.2, 0),
+              verify=(9, 300), revise=(16, 1100), safe=(.1, 0), commit=(3, 0))
 
 
 class Exhausted(Exception):
@@ -84,6 +87,11 @@ class Budget:
         self.cancelled = Event()
         self.used = Counter()
         self.persist = None
+        self.hold = 0  # tokens kept for the verification of the draft being written
+
+    def check_hold(self):
+        """Tokens a draft keeps aside so its verification can always run."""
+        return self.hold or self.limits["input"] + 300
 
     def require(self, key, value):
         if value < 0 or value > self.limits[key]:
@@ -103,7 +111,7 @@ class Budget:
     def stage(self, name, checking=False):
         duration, output = STAGES[name]
         if name == "draft" and self.limits is COMPLEX:
-            duration, output = 25, 1100
+            duration, output = 25, 1400
         # Free OpenRouter requests can spend several seconds waiting for a
         # provider. Keep the overall turn deadline and token limits intact.
         if settings.llm_provider == "openrouter":
@@ -131,7 +139,7 @@ class Budget:
         # Leave a complete verification call available before emitting a draft.
         self.require("calls", self.used["calls"] + 1 + int(checking))
         self.require("generated", self.used["generated"] + output + (300 if checking else 0))
-        held = self.limits["input"] + 300 if checking else 0
+        held = self.check_hold() if checking else 0
         self.require("tokens", self.used["tokens"] + prompt + output + held)
         self.used.update(calls=1, generated=output, tokens=prompt + output)
         if self.persist:

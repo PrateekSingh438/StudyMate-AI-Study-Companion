@@ -112,10 +112,10 @@ def test_openrouter_stage_wait_preserves_turn_deadline(monkeypatch):
     budget = Budget(clock=lambda: 0)
     with budget.stage("talk") as duration:
         assert duration == 18
-        assert current_stage.get().output == 180
+        assert current_stage.get().output == 400
     budget.deadline = 5
     with budget.stage("talk") as duration:
         assert duration == 2  # reserve three seconds for finalization
     monkeypatch.setattr(llm.settings, "llm_provider", "groq")
     with Budget(clock=lambda: 0).stage("talk") as duration:
-        assert duration == 6
+        assert duration == 8

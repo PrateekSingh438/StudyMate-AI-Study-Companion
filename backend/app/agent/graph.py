@@ -30,7 +30,9 @@ async def invoke(name: str, context: Context) -> State:
         tool = context.task.operation if name == "search" else "search_exam_papers"
         if name == "search" or context.task.operation == "retrieve_evidence":
             context.event("tool_started", tool=tool, task_id=name)
-    check = settings.self_check and name in {"draft", "revise"} and bool(context.hits)
+    # Only a streamed draft holds tokens for its check. A revision is never shown
+    # before its recheck, so a recheck that cannot run leaves it unverified.
+    check = settings.self_check and name == "draft" and bool(context.hits)
     if context.saver:
         await asyncio.to_thread(context.saver.debit)
     if name == "facet":
@@ -75,6 +77,7 @@ async def invoke(name: str, context: Context) -> State:
                 context.verification = worker.verification
             elif name == "revise":
                 context.answer, context.replaced = worker.answer, worker.replaced
+                context.truncated = worker.truncated
         except (TimeoutError, Exhausted) as exc:
             logging.getLogger(__name__).warning("Chat stage stopped stage=%s reason=%s", name, type(exc).__name__)
             if not optional or (isinstance(exc, Exhausted) and str(exc) != "stage timeout"):
