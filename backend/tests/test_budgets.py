@@ -8,8 +8,8 @@ pytestmark = [pytest.mark.fast, pytest.mark.agent]
 
 def test_every_counter_and_deadline():
     from app.agent.budgets import Budget, Exhausted
-    for complex_turn, values in [(False, [16,18,1,1,1,7,3,1,1,2,40,5,2200,1800,4,5500,40]),
-                                 (True, [24,30,3,2,1,12,5,1,1,2,40,8,3200,2800,6,7200,75])]:
+    for complex_turn, values in [(False, [16,18,1,1,1,7,3,1,1,2,40,5,3200,3000,5,16000,50]),
+                                 (True, [24,30,3,2,1,12,5,1,1,2,40,8,3200,3600,7,20000,75])]:
         clock = [0]
         b = Budget(complex_turn, clock=lambda: clock[0])
         fields = ("steps nodes tasks parallel cpu tools searches rewrites revisions checks "
@@ -37,23 +37,33 @@ def test_meter_and_check_reservation():
 
     b = Budget()
     with pytest.raises(Exhausted):
-        b.reserve(2201, 1)
-    ticket = b.reserve(2200, 650, checking=True)
-    assert b.used["tokens"] == 2850
-    b.settle(ticket, 500, 25)
-    assert b.used["tokens"] == 525
-    b.reserve(2200, 300)
+        b.reserve(3201, 1)
+    # Without a measured hold, a draft keeps a whole input window for its check.
+    assert b.check_hold() == 3500
+    ticket = b.reserve(3200, 1100, checking=True)
+    assert b.used["tokens"] == 4300
+    b.settle(ticket, 3200, 1100)
+    # Worst case: check, revision and recheck each fill the input window and still fit.
+    b.reserve(3200, 300)
+    b.reserve(3200, 1100)
+    b.reserve(3200, 300)
+    assert b.used["tokens"] == 15600 and b.used["generated"] == 2800
     with pytest.raises(Exhausted):
-        b.reserve(2000, 650)
-    b.reserve(100, 650)
+        b.reserve(500, 1)
+    b.reserve(5, 1)
     with pytest.raises(Exhausted):
-        b.reserve(20, 826)
-    with pytest.raises(Exhausted):
-        b.reserve(20, 300, checking=True)
-    b.reserve(20, 300)
-    with pytest.raises(Exhausted):
-        b.reserve(5, 1)
-    assert b.used["calls"] == 4
+        b.reserve(1, 1)
+    assert b.used["calls"] == 5
+
+
+def test_measured_hold_replaces_the_default():
+    from app.agent.budgets import Budget
+
+    b = Budget()
+    b.hold = 1000
+    assert b.check_hold() == 1000
+    b.reserve(3200, 1100, checking=True)
+    assert b.used["tokens"] == 4300
 
 
 def test_retry_and_reasoning_cap(client, monkeypatch):
@@ -108,7 +118,7 @@ def test_no_midstream_retry(client, monkeypatch):
         assert next(stream) == "partial"
         with pytest.raises(llm.ProviderError):
             next(stream)
-    assert b.used["calls"] == 1 and b.used["generated"] == 650
+    assert b.used["calls"] == 1 and b.used["generated"] == 1024  # chat_stream default under the 1,100 cap
     assert broken.closed
 
 
@@ -133,11 +143,11 @@ def test_prompt_leaves_space_for_check_and_all_five_sources():
     c.hits = [{"metadata": {"source_file": f"{i}.pdf", "page": 1},
                "text": "one two three " * 400} for i in range(5)]
     messages = _messages(c, False)
-    assert input_bound(messages) <= 2200
+    assert input_bound(messages) <= 3200
     assert all(h["text"] for h in c.hits)
     check = [{"role": "system", "content": _CHECK_SYSTEM},
              {"role": "user", "content": f"SOURCES:\n{_sources(c.hits)}\n\nANSWER:\n"}]
-    assert input_bound(check) + 650 <= 2200
+    assert input_bound(check) + 1100 <= 3200
 
 
 def test_verification_hold_and_admission(client, course, monkeypatch):

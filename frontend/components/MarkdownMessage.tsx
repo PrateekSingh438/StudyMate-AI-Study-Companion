@@ -85,7 +85,7 @@ export function MarkdownMessage({
               return <span>{children}</span>;
             }
             return (
-              <a href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] underline">
+              <a href={href} target="_blank" rel="noopener noreferrer">
                 {children}
               </a>
             );

@@ -3,6 +3,7 @@
 // each auto-dismisses. Used for transient feedback (copied to clipboard, an
 // upload/chat error, the server waking up) instead of swallowing it silently.
 import { createContext, useCallback, useContext, useState, ReactNode } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { IconCheck, IconX } from "./icons";
 
 type ToastKind = "success" | "error" | "info";
@@ -20,7 +21,7 @@ const Ctx = createContext<ToastCtx | null>(null);
 const STYLES: Record<ToastKind, string> = {
   success: "bg-mark text-mark-ink",
   error: "bg-pen text-background",
-  info: "bg-btn text-white ",
+  info: "bg-btn text-on-btn",
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -41,26 +42,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{ toast }}>
+      {/* One switch for the whole app: framer-motion honours prefers-reduced-motion. */}
+      <MotionConfig reducedMotion="user">
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4">
+        <AnimatePresence initial={false}>
         {toasts.map((t) => (
-          <div
+          <motion.div
             key={t.id}
-            role="status"
-            className={`msg-in pointer-events-auto flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-medium shadow-lg ${STYLES[t.kind]}`}
+            layout
+            role={t.kind === "error" ? "alert" : "status"}
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.97, transition: { duration: 0.15 } }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className={`pointer-events-auto flex max-w-md items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-medium shadow-(--shadow-md) ${STYLES[t.kind]}`}
           >
             {t.kind === "success" && <IconCheck size={16} />}
             <span>{t.message}</span>
             <button
               onClick={() => remove(t.id)}
               aria-label="Dismiss"
-              className="ml-1 opacity-70 hover:opacity-100"
+              className="ml-1 cursor-pointer opacity-70 hover:opacity-100"
             >
               <IconX size={14} />
             </button>
-          </div>
+          </motion.div>
         ))}
+        </AnimatePresence>
       </div>
+      </MotionConfig>
     </Ctx.Provider>
   );
 }

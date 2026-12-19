@@ -1,6 +1,6 @@
 # Evaluation
 
-StudyMate measures retrieval on a labeled question set and keeps the published numbers reproducible offline. This page covers what is measured, the results, how to reproduce them and the known limits of the evidence.
+StudyMate measures retrieval on a labeled question set and keeps the published numbers reproducible offline. An end-to-end runner measures the answers students actually see; it is ready but has no published results yet. This page covers what is measured, the results, how to reproduce them and the known limits of the evidence.
 
 ## Retrieval benchmark
 
@@ -16,7 +16,17 @@ The dataset ([`backend/app/eval/dataset.json`](../backend/app/eval/dataset.json)
 
 The production row runs the application's own retriever against PostgreSQL: exact cosine distance, English full-text search, reciprocal rank fusion (constant 60), up to 40 candidates, the MiniLM cross-encoder, a −8 score floor, a 0.8 Jaccard diversity threshold and five output slots. All 86 questions had their labeled file in the fused candidate pool. The two questions that missed the top three were retrieved at ranks four and five.
 
-**Takeaway:** the cross-encoder is the highest-leverage stage. It lifts MRR from about .73 to .92–.96 in every configuration.
+**Takeaway:** against dense search alone, the cross-encoder is the highest-leverage stage. It lifts MRR from about .73 to .92–.96 in every configuration.
+
+### Word-overlap baseline
+
+The same questions ranked by IDF-weighted word overlap, with no embeddings, chunking or reranking ([`lexical.py`](../backend/app/eval/lexical.py), `python -m app.eval.lexical`):
+
+| Configuration | Hit@3 | MRR@3 |
+| --- | ---: | ---: |
+| Word overlap, whole documents | 1.000 | .963 |
+
+It puts the labeled file first for 80 of 86 questions and in the top three for all of them, which is better than the production pipeline. The questions share distinctive words with their documents and every document is a single chunk, so this set cannot tell retrieval methods apart. It is useful as a regression check only. A test pins the baseline result, so a change to the dataset has to update this page.
 
 The rendered version, including per-question ranks, is the [benchmark page](https://www.studymate.net.in/benchmark), built from [`results-v1.json`](../frontend/app/benchmark/results-v1.json).
 
@@ -45,8 +55,30 @@ Offline mode disables dotenv and every model provider and needs the embedding an
 
 ### Limits of this evidence
 
-- One small synthetic course. Most files fit in a single chunk at 220 words, so the suite has little power to detect first-stage regressions.
-- Labels have not been independently reviewed. Intervals are descriptive.
+- One small synthetic course. Every file is 169–210 words and fits in a single chunk at 220 words, so the suite has little power to detect first-stage regressions, and a word-overlap ranker outscores the pipeline.
+- Labels have not been independently reviewed: all 86 are still marked `needs_human_review`. Intervals are descriptive.
+- Retrieval only. Nothing here measures whether answers are correct, how often answerable questions are refused, or whether citations point at the right page.
+
+## Answer evaluation
+
+[`answers.py`](../backend/app/eval/answers.py) sends each question through the live chat endpoint (route, search, draft, check, revise) in a fresh conversation, then deletes the conversation. For each answer it records whether it was answered, refused, withheld or failed, the check verdict, whether it was revised, the cited pages and the time to the first token and to the end. It reports:
+
+- **False-refusal rate**: answerable questions that were refused or withheld.
+- **Correct-refusal rate**: questions the notes cannot answer that were refused.
+- **Failure rate**: runs that ended in an error or rate limit.
+- **Cited-page hit rate**: answers citing at least one page listed as correct.
+- **Latency**: median time to first token, and median and 95th-percentile total time.
+
+Correctness needs a person: the CSV has an empty `grade` column to mark each answer correct, partly correct or wrong.
+
+```sh
+cd backend
+export STUDYMATE_EMAIL=... STUDYMATE_PASSWORD=...    # or STUDYMATE_TOKEN
+python -m app.eval.answers --api https://<api host> --kb <course id> \
+  --questions app/eval/answers_template.jsonl --out answers.csv
+```
+
+The template has seven questions for the one-click sample course. A useful run needs about 50 questions from a real course, roughly 40 that the notes answer and 10 that they do not, written by someone who knows the material. Requests are paced 12 seconds apart because a checked answer uses most of the free tier's 8,000 tokens a minute, and every run spends real model quota.
 - Timings exclude model loading, generation and verification. On one Windows CPU, search plus rerank took 2.37 s median and 2.62 s p95.
 
 ## Multi-hop experiment

@@ -39,6 +39,10 @@ class ProviderError(Exception):
                               status, "Generation unavailable. Try again later."))
 
 
+class Truncated(ProviderError):
+    """The stream hit its token cap after producing visible text."""
+
+
 def resolve_model(model: str | None, capability="chat") -> str:
     if settings.llm_provider == "openrouter":
         if model is None or model in RETIRED or model in _CAPS or model == "recursive/flint-v1.1:free":
@@ -135,7 +139,7 @@ def _create(messages, temperature, max_tokens, model, stream=False, response_for
             stage.remaining()
             stage.budget.reserve(prompt, output, stage.checking)
         if stage and stage.budget.run_id:
-            hold = stage.budget.limits["input"] + 300 if stage.checking else 0
+            hold = stage.budget.check_hold() if stage.checking else 0
             receipt = reserve_provider(prompt + output, hold=stage.budget.run_id, checking=hold)
         else:
             receipt = reserve_provider(prompt + output)
@@ -185,7 +189,7 @@ def chat(messages, temperature=0.2, max_tokens=1024, response_format=None,
 
 def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = None):
     stream, ticket = _create(messages, temperature, max_tokens, model, stream=True)
-    last = None
+    last = reason = None
     content = finished = False
     try:
         with stream:
@@ -202,10 +206,13 @@ def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = 
                     content |= bool(delta.strip())
                     yield delta
                 if getattr(choice, "finish_reason", None):
-                    finished = choice.finish_reason == "stop"
+                    reason = choice.finish_reason
+                    finished = reason == "stop"
     except Exception:
         raise ProviderError() from None
     _settle(ticket, last)
+    if content and reason == "length":
+        raise Truncated()
     if not (content and finished):
         raise ProviderError()
 

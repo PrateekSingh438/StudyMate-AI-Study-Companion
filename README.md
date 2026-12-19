@@ -9,8 +9,8 @@ The retrieval pipeline is written in plain Python, with no LangChain or LlamaInd
 ## Highlights
 
 - **Grounded, cited answers.** Responses stream over SSE with clickable `[S1]` citations that open the highlighted PDF page. Questions the documents cannot answer get a deterministic refusal.
-- **Hybrid retrieval with reranking.** pgvector cosine search and PostgreSQL full-text search are fused with reciprocal rank fusion, then reranked by a cross-encoder. On the labeled benchmark this lifts MRR@3 from **.73 to .92** at a **.98 hit rate**.
-- **Agentic answer loop.** An agent controller routes each question, grades the evidence, rewrites the query once if search comes up empty, verifies every claim against the sources and revises once if a claim fails, all within strict step, call, token and time budgets. An optional LangGraph multi-hop planner handles comparison questions. See [Agentic chat](#agentic-chat).
+- **Hybrid retrieval with reranking.** pgvector cosine search and PostgreSQL full-text search are fused with reciprocal rank fusion, then reranked by a cross-encoder. On a small synthetic benchmark (86 questions over 18 single-chunk documents) this lifts MRR@3 from **.73 to .92** at a **.98 hit rate**. The set is easy: a word-overlap baseline also finds every file, so treat it as a regression check ([Evaluation](#evaluation)).
+- **Agentic answer loop.** An agent controller routes each question, grades the evidence, rewrites the query once if search comes up empty, checks the draft against its sources and revises once if the check fails, all within strict step, call, token and time budgets. An answer that still fails is withheld, with the reason shown. An optional LangGraph multi-hop planner handles comparison questions. See [Agentic chat](#agentic-chat).
 - **OCR ingestion.** Scanned papers and photos of notes are rendered with PyMuPDF and read with RapidOCR.
 - **Study tools.** Practice questions, scored quizzes, day-by-day study plans, topic rankings and insights mined from past exam papers, all validated against your notes.
 - **Built for production.** Durable queued indexing with fencing and automatic repair, exactly-once answer publication, SQL-enforced quotas, short-lived JWTs, PKCE Google sign-in, least-privilege database roles and infrastructure as code.
@@ -78,15 +78,17 @@ flowchart TD
 | --- | ---: | ---: |
 | Agent steps / nodes | 16 / 18 | 24 / 30 |
 | Searches / tool calls | 3 / 7 | 5 / 12 |
-| Model calls | 4 | 6 |
-| Total tokens | 5,500 | 7,200 |
-| Wall-clock time | 40 s | 75 s |
+| Model calls | 5 | 7 |
+| Total tokens (ceiling) | 16,000 | 20,000 |
+| Wall-clock time | 50 s | 75 s |
+
+Token ceilings cover a draft, a check, one revision and a recheck over five full sources. Reservations settle to actual use, and a typical checked answer uses about 5,000–6,000 tokens.
 
 - **Bounded self-correction.** At most one query rewrite and one answer revision, so the agent can't loop or burn quota.
-- **Honest failure.** If evidence is missing or verification fails twice, the agent refuses instead of guessing. A missing or late check is never shown as a pass.
+- **Honest failure.** If evidence is missing, the agent says so instead of guessing. If a draft still fails its check after one revision, it is withheld and the chat explains why. A missing or late check is shown as "Not verified", never as a pass. An answer cut off by its length cap keeps a visible notice.
 - **Injection-resistant.** Retrieved text, filenames and earlier messages are treated as data. Only the user's own intent can select a tool or operation.
 - **Exactly-once answers.** A run ledger lets only one writer publish each turn, so retries and second tabs can't duplicate or overwrite answers.
-- **Observable.** Every step streams to the browser as a typed event (`tool_started`, `evidence_ready`, `verifying`, `revision`), which the UI shows as live progress.
+- **Observable.** Every step streams to the browser as a typed event (`tool_started`, `evidence_ready`, `verifying`, `revision`). The chat shows them as a live rail (Search, Sources, Write, Check) and labels the streamed text a draft until the check passes.
 
 ### Multi-hop planner (LangGraph, opt-in)
 
@@ -196,8 +198,9 @@ PostgreSQL, storage, job and end-to-end suites are listed in [docs/evaluation.md
 | --- | ---: | ---: |
 | Dense only | .919 | .731 |
 | **Hybrid + cross-encoder (production)** | **.977** | **.917** |
+| Word-overlap baseline (no embeddings) | 1.000 | .963 |
 
-86 labeled questions over 18 documents, reproducible offline. Methodology, the ablation and the multi-hop experiment are in [docs/evaluation.md](docs/evaluation.md).
+86 labeled questions over 18 synthetic documents, reproducible offline. Every document fits in one chunk and a plain word-overlap ranker beats the pipeline, so this set catches regressions but cannot rank retrieval methods. Answer quality is measured separately by an end-to-end runner ([`app/eval/answers.py`](backend/app/eval/answers.py)) that has no published results yet. Methodology, the ablation and the multi-hop experiment are in [docs/evaluation.md](docs/evaluation.md).
 
 ## Deployment
 

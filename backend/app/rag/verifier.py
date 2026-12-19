@@ -46,20 +46,29 @@ def self_check(answer: str, hits) -> dict:
     return {"verdict": verdict, "unsupported": claims, "revised": False}
 
 
+TAG_ISSUE = "Missing or invalid source tags"
+
+
+def revise_messages(question: str, hits, draft: str, unsupported: list):
+    if list(unsupported) == [TAG_ISSUE]:
+        problem = ("Your previous draft did not cite its sources correctly. Rewrite it so that "
+                   "every sentence that states a fact ends with the tag of the source that "
+                   "supports it, written exactly like [S1] or [S1][S2]. Remove anything the "
+                   "sources do not support.")
+    else:
+        issues = "\n".join(f"- {c}" for c in unsupported)
+        problem = ("A fact-check found these claims are NOT supported by the sources:\n"
+                   f"{issues}\n\nRewrite the answer using ONLY the sources: correct or remove the "
+                   "unsupported claims, keep everything that is supported, and end every "
+                   "sentence that states a fact with its source tag, like [S1].")
+    user = (f"Sources:\n\n{_sources(hits)}\n\nQuestion: {question}\n\n"
+            f"Your previous draft:\n{draft}\n\n{problem} If the sources truly do not "
+            f"contain the answer, reply exactly: \"{NOT_FOUND_ANSWER}\"")
+    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
 def revise_answer(question: str, hits, draft: str, unsupported: list, model=None) -> str:
     """One-shot revision: rewrite the draft so every claim is grounded in the
     sources. Uses the same model the draft was written with."""
-    issues = "\n".join(f"- {c}" for c in unsupported)
-    user = (
-        f"Sources:\n\n{_sources(hits)}\n\nQuestion: {question}\n\n"
-        f"Your previous draft:\n{draft}\n\n"
-        "A fact-check found these claims are NOT supported by the sources:\n"
-        f"{issues}\n\n"
-        "Rewrite the answer using ONLY the sources: correct or remove the "
-        "unsupported claims, keep everything that is supported, and keep inline "
-        "[S#] citations. If the sources truly do not contain the answer, reply "
-        f"exactly: \"{NOT_FOUND_ANSWER}\""
-    )
-    return chat([{"role": "system", "content": SYSTEM_PROMPT},
-                 {"role": "user", "content": user}],
-                temperature=0.2, max_tokens=1024, model=model).strip()
+    return chat(revise_messages(question, hits, draft, unsupported),
+                temperature=0.2, max_tokens=1100, model=model).strip()

@@ -1,25 +1,26 @@
 "use client";
-// Chat workspace: a sidebar of past conversations plus the active thread. Sending
-// a question streams the assistant's answer token-by-token via the SSE client,
-// then attaches citations and exam links from the final "done" event. The stream
-// can be stopped mid-flight, and on small screens the conversation list moves into
-// a slide-over drawer.
-import { useEffect, useState, useCallback, useRef, KeyboardEvent, MouseEvent } from "react";
+// Chat workspace: past conversations beside the active thread. A question
+// streams through the agent loop (shown live in the answer bubble), then the
+// done event swaps in the checked answer with its citations and exam links.
+// Streams can be stopped, resumed after a dropped connection, or retried.
+import { useEffect, useState, useCallback, useRef, KeyboardEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import * as api from "@/lib/api";
-import { ChatMessage, Citation } from "@/lib/api";
+import { ChatMessage, Citation, Progress } from "@/lib/api";
 import { MessageBubble } from "./MessageBubble";
+import { EASE } from "./Dialog";
 import { Button } from "./ui";
 import { useToast } from "./Toast";
 import {
   IconTarget, IconCalendar, IconSparkles, IconClipboard, IconChart,
   IconPlus, IconX, IconChevronDown, IconSend, IconCpu, IconCheck,
-  IconStop, IconMenu, IconPencil, IconSearch, IconMessage,
+  IconStop, IconMenu, IconPencil, IconSearch,
 } from "./icons";
 
 const MODEL_STORAGE_KEY = "sm_model";
+const SUGGESTIONS = ["Summarise the main ideas in my notes", "Which topics come up most in my exams?"];
 
-// Backend timestamps are naive UTC; pin them to UTC before diffing so the
-// relative time isn't off by the local timezone offset.
+// Backend timestamps are naive UTC; pin them to UTC before diffing.
 function timeAgo(iso: string): string {
   const utc = /Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + "Z";
   const s = Math.floor((Date.now() - new Date(utc).getTime()) / 1000);
@@ -29,6 +30,9 @@ function timeAgo(iso: string): string {
   if (s < 7 * 86400) return `${Math.floor(s / 86400)}d ago`;
   return new Date(utc).toLocaleDateString();
 }
+
+const waiting = (label: string): Progress => ({ run: "", step: "search", label, revisions: 0, drafting: false });
+const menuItem = "flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm text-(--primary-2) transition-colors hover:bg-(--soft) hover:text-foreground";
 
 export function ChatPanel({
   token,
@@ -50,6 +54,7 @@ export function ChatPanel({
   onOpenStudyPlan: () => void;
 }) {
   const { toast } = useToast();
+  const reduced = useReducedMotion();
   const [toolsOpen, setToolsOpen] = useState(false);
   const [convOpen, setConvOpen] = useState(false); // mobile conversation drawer
   const tools = [
@@ -63,11 +68,12 @@ export function ChatPanel({
   const [convFilter, setConvFilter] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [confirmId, setConfirmId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [stage, setStage] = useState("");
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [recovery, setRecovery] = useState<api.Run | null>(null);
   const pending = useRef<{ key: string; run?: string; stopped?: boolean } | null>(null);
   const selection = useRef(0);
@@ -75,8 +81,9 @@ export function ChatPanel({
   const atBottomRef = useRef(true); // only auto-scroll while the user is at the bottom
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const toolsRef = useRef<HTMLButtonElement>(null);
 
-  // LLM picker: available models + current selection (persisted across sessions).
   const [models, setModels] = useState<api.ModelInfo[]>([]);
   const [model, setModel] = useState<string>("");
   const [modelOpen, setModelOpen] = useState(false);
@@ -89,8 +96,7 @@ export function ChatPanel({
     }).catch(() => {});
   }, []);
 
-  // Global keys: Esc closes menus/drawers, "/" focuses the composer, Ctrl/Cmd+K
-  // starts a new chat.
+  // Esc closes menus and the drawer, "/" focuses the composer, Ctrl/Cmd+K starts a new chat.
   useEffect(() => {
     function onKey(e: globalThis.KeyboardEvent) {
       if (e.key === "Escape") {
@@ -118,6 +124,17 @@ export function ChatPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    if (convOpen) drawerRef.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [convOpen]);
+
+  // A first tap arms delete; it disarms itself after a few seconds.
+  useEffect(() => {
+    if (confirmId == null) return;
+    const timer = setTimeout(() => setConfirmId(null), 3500);
+    return () => clearTimeout(timer);
+  }, [confirmId]);
+
   function pickModel(id: string) {
     setModel(id);
     setModelOpen(false);
@@ -129,7 +146,7 @@ export function ChatPanel({
     try {
       setConversations(await api.listConversations(token, kbId));
     } catch {
-      /* ignore */
+      /* the list refreshes again after the next answer */
     }
   }, [token, kbId]);
 
@@ -152,15 +169,12 @@ export function ChatPanel({
     atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   }
 
-  // Follow the stream only while the user is at the bottom; never yank them back
-  // down if they've scrolled up to read something.
+  // Follow the stream only while the user is at the bottom.
   useEffect(() => {
-    if (atBottomRef.current) {
-      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-    }
-  }, [messages]);
+    if (atBottomRef.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  }, [messages, progress]);
 
-  // Auto-grow the input as the user types multi-line, capped at ~5 rows (max-h-32).
+  // Grow the composer with its text, up to about five rows.
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -189,11 +203,16 @@ export function ChatPanel({
     setRecovery(null);
     setActiveId(null);
     setMessages([]);
+    textareaRef.current?.focus();
   }
 
-  async function removeConversation(id: number, e: MouseEvent) {
-    e.stopPropagation();
+  async function removeConversation(id: number) {
     if (sending) return;
+    if (confirmId !== id) {
+      setConfirmId(id);
+      return;
+    }
+    setConfirmId(null);
     try {
       await api.deleteConversation(token, id);
     } catch {
@@ -202,12 +221,6 @@ export function ChatPanel({
     }
     if (activeId === id) newChat();
     loadConversations();
-  }
-
-  function startRename(c: api.ConversationMeta, e: MouseEvent) {
-    e.stopPropagation();
-    setEditingId(c.id);
-    setEditTitle(c.title);
   }
 
   async function commitRename() {
@@ -236,7 +249,7 @@ export function ChatPanel({
     const entry = pending.current;
     if (!entry || entry.stopped) return;
     entry.stopped = true;
-    setStage("Stopping");
+    setProgress((p) => p && { ...p, label: "Stopping" });
     try {
       const id = entry.run ?? (await api.runStatus(token, entry.key)).run_id;
       await api.cancelRun(token, id);
@@ -258,7 +271,10 @@ export function ChatPanel({
       setRecovery(null);
       void loadConversations();
     } else {
+      // The run opened its conversation; a retry belongs in the same one.
+      setActiveId((id) => id ?? run.conversation_id);
       setRecovery(run.resumable || run.status === "active" ? run : null);
+      void loadConversations();
     }
   }
 
@@ -267,7 +283,7 @@ export function ChatPanel({
     const entry = { key: resume?.request_id ?? crypto.randomUUID(), run: resume?.run_id, stopped: false };
     pending.current = entry;
     setRecovery(null);
-    setStage(resume ? "Resuming" : "Connecting");
+    setProgress(waiting(resume ? "Resuming" : "Connecting"));
     if (resume) finalizeLast({ content: "", streaming: true, incomplete: false,
       verification: null, citations: [], exam_links: [] });
     setSending(true);
@@ -292,15 +308,15 @@ export function ChatPanel({
           citations: meta.citations,
           exam_links: meta.exam_links,
           verification: meta.verification ?? null,
-          // When the self-check revised the draft, swap in the corrected text.
+          // A revised, withheld or tidied answer replaces the streamed draft.
           ...(meta.content ? { content: meta.content } : {}),
         });
         if (!activeId) setActiveId(meta.conversation_id);
         loadConversations();
-      }, { requestId: entry.key, resume: resume?.run_id, progress(run, label) {
+      }, { requestId: entry.key, resume: resume?.run_id, progress(p) {
           if (pending.current !== entry || entry.stopped) return;
-          entry.run = run;
-          setStage(label);
+          entry.run = p.run;
+          setProgress(p);
         }, model: model || undefined, signal: controller.signal, regenerate,
         targetId: regenerate ? messages.at(-1)?.id : undefined });
     } catch (e) {
@@ -316,15 +332,15 @@ export function ChatPanel({
     } finally {
       if (pending.current === entry) {
         pending.current = null;
-        setStage("");
+        setProgress(null);
         setSending(false);
         abortRef.current = null;
       }
     }
   }
 
-  async function send() {
-    const question = input.trim();
+  async function send(text = input) {
+    const question = text.trim();
     if (!question || sending) return;
     setInput("");
     setMessages((prev) => [
@@ -349,8 +365,17 @@ export function ChatPanel({
     void runStream(lastUser.content, true);
   }
 
+  // An interrupted turn saved nothing, so ask the same question again in its place.
+  function retry() {
+    const question = messages.at(-2);
+    if (sending || !messages.at(-1)?.incomplete || question?.role !== "user") return;
+    setMessages((prev) => [...prev.slice(0, -1),
+      { role: "assistant", content: "", streaming: true, citations: [], exam_links: [] }]);
+    void runStream(question.content, false);
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       send();
     }
@@ -360,59 +385,67 @@ export function ChatPanel({
     ? conversations.filter((c) => c.title.toLowerCase().includes(convFilter.trim().toLowerCase()))
     : conversations;
 
-  // Conversation list, reused by the desktop sidebar and the mobile drawer.
+  const rowAction = "touch-reveal grid h-7 w-7 cursor-pointer place-items-center rounded-md text-(--primary-3) opacity-0 transition-opacity hover:bg-(--soft) focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed";
+
+  // Conversation list, shared by the desktop sidebar and the mobile drawer.
   const conversationList = (onPick?: () => void) => (
     <>
       {visibleConversations.map((c) => (
-        <div
-          key={c.id}
-          onClick={() => {
-            if (editingId === c.id) return;
-            selectConversation(c.id);
-            onPick?.();
-          }}
-          className={`group flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-sm transition-colors duration-150 ${
-            activeId === c.id
-              ? "bg-[var(--soft)] text-[var(--primary)] dark:bg-[var(--soft)] dark:text-[var(--primary)]"
-              : "text-(--primary-2) hover:bg-(--soft)  "
-          }`}
-        >
+        <div key={c.id} className={`group relative flex items-center rounded-lg transition-colors duration-150 ${
+          activeId === c.id ? "bg-(--soft) text-foreground" : "text-(--primary-2) hover:bg-(--soft)"}`}>
           {editingId === c.id ? (
             <input
               value={editTitle}
               autoFocus
+              aria-label="Conversation title"
+              maxLength={60}
               onChange={(e) => setEditTitle(e.target.value)}
-              onClick={(e) => e.stopPropagation()}
               onBlur={commitRename}
               onKeyDown={(e) => {
                 e.stopPropagation();
                 if (e.key === "Enter") commitRename();
                 if (e.key === "Escape") setEditingId(null);
               }}
-              className="w-full rounded border border-[var(--hairline)] bg-white px-1.5 py-0.5 text-sm text-foreground outline-none dark:border-[var(--hairline)]  "
+              className="m-1 w-full rounded-md border border-(--hairline) bg-surface px-2 py-1 text-sm text-foreground outline-none focus:ring-2 focus:ring-(--mark)/60"
             />
           ) : (
             <>
-              <span className="min-w-0 flex-1">
+              <button
+                disabled={sending}
+                aria-current={activeId === c.id ? "true" : undefined}
+                onClick={() => {
+                  selectConversation(c.id);
+                  onPick?.();
+                }}
+                className="min-w-0 flex-1 cursor-pointer rounded-lg px-2.5 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60"
+              >
                 <span className="block truncate">{c.title}</span>
                 <span className="block text-[11px] text-(--primary-3)">{timeAgo(c.created_at)}</span>
-              </span>
-              <span className="ml-1 flex shrink-0 items-center">
+              </button>
+              <span className="flex shrink-0 items-center pr-1">
                 <button
-                  onClick={(e) => startRename(c, e)}
+                  disabled={sending}
+                  onClick={() => {
+                    setEditingId(c.id);
+                    setEditTitle(c.title);
+                  }}
                   title="Rename conversation"
                   aria-label="Rename conversation"
-                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-(--primary-2) opacity-0 transition-opacity hover:text-[var(--primary)] focus-visible:opacity-100 group-hover:opacity-100  dark:hover:text-[var(--primary)]"
+                  className={`${rowAction} hover:text-foreground`}
                 >
                   <IconPencil size={13} />
                 </button>
                 <button
-                  onClick={(e) => removeConversation(c.id, e)}
-                  title="Delete conversation"
-                  aria-label="Delete conversation"
-                  className="touch-reveal grid h-6 w-6 place-items-center rounded text-(--primary-2) opacity-0 transition-opacity hover:text-pen focus-visible:opacity-100 group-hover:opacity-100 "
+                  disabled={sending}
+                  onClick={() => removeConversation(c.id)}
+                  onBlur={() => confirmId === c.id && setConfirmId(null)}
+                  title={confirmId === c.id ? "Click again to delete" : "Delete conversation"}
+                  aria-label={confirmId === c.id ? "Confirm delete" : "Delete conversation"}
+                  className={confirmId === c.id
+                    ? "grid h-7 cursor-pointer place-items-center rounded-md bg-(--pen)/10 px-2 text-[11px] font-medium text-pen"
+                    : `${rowAction} hover:text-pen`}
                 >
-                  <IconX size={14} />
+                  {confirmId === c.id ? "Delete?" : <IconX size={14} />}
                 </button>
               </span>
             </>
@@ -434,75 +467,67 @@ export function ChatPanel({
         value={convFilter}
         onChange={(e) => setConvFilter(e.target.value)}
         placeholder="Search chats"
-        className="w-full rounded-lg border border-(--hairline) bg-transparent py-1.5 pl-8 pr-2 text-sm text-(--primary-2) outline-none placeholder:text-(--primary-3) focus:border-[var(--hairline)]   dark:focus:border-[var(--hairline)]"
+        aria-label="Search chats"
+        className="w-full rounded-lg border border-(--hairline) bg-transparent py-1.5 pl-8 pr-2 text-sm text-foreground outline-none placeholder:text-(--primary-3) focus:border-(--primary-3)"
       />
     </div>
+  );
+
+  const newChatButton = (after?: () => void) => (
+    <Button onClick={() => { newChat(); after?.(); }} disabled={sending} className="w-full" variant="secondary"
+      title="New chat (Ctrl+K)">
+      <IconPlus size={16} /> New chat
+    </Button>
   );
 
   return (
     <div className="flex h-full">
       {/* conversation sidebar (desktop) */}
-      <div className="hidden w-56 shrink-0 flex-col border-r border-(--hairline)  md:flex">
-        <div className="p-3 pb-2">
-          <Button onClick={newChat} className="w-full" variant="secondary" title="New chat (Ctrl+K)">
-            <IconPlus size={16} /> New chat
-          </Button>
-        </div>
+      <nav aria-label="Conversations" className="hidden w-60 shrink-0 flex-col border-r border-(--hairline) md:flex">
+        <div className="p-3 pb-2">{newChatButton()}</div>
         <div className="px-3">{conversationSearch}</div>
-        <div className="scroll-thin flex-1 space-y-1 overflow-y-auto px-2 pb-2">
-          {conversationList()}
-        </div>
-      </div>
+        <div className="scroll-thin flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">{conversationList()}</div>
+      </nav>
 
       {/* conversation drawer (mobile) */}
-      {convOpen && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="fade-in absolute inset-0 bg-black/40" onClick={() => setConvOpen(false)} />
-          <div className="drawer-in absolute left-0 top-0 flex h-full w-72 max-w-[80%] flex-col bg-white p-3 shadow-xl ">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-semibold text-foreground ">Conversations</span>
-              <button
-                onClick={() => setConvOpen(false)}
-                aria-label="Close"
-                className="grid h-7 w-7 place-items-center rounded text-(--primary-3) hover:text-foreground "
-              >
-                <IconX size={18} />
-              </button>
-            </div>
-            <Button
-              onClick={() => {
-                newChat();
-                setConvOpen(false);
-              }}
-              variant="secondary"
-              className="mb-2 w-full"
-            >
-              <IconPlus size={16} /> New chat
-            </Button>
-            {conversationSearch}
-            <div className="scroll-thin flex-1 space-y-1 overflow-y-auto">
-              {conversationList(() => setConvOpen(false))}
-            </div>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {convOpen && (
+          <motion.div key="drawer" className="fixed inset-0 z-40 md:hidden"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            transition={{ duration: reduced ? 0 : 0.2 }}>
+            <div className="absolute inset-0 bg-black/40" onClick={() => setConvOpen(false)} />
+            <motion.div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Conversations"
+              initial={reduced ? false : { x: "-100%" }} animate={{ x: 0 }} exit={reduced ? undefined : { x: "-100%" }}
+              transition={{ duration: reduced ? 0 : 0.3, ease: EASE }}
+              className="absolute left-0 top-0 flex h-full w-72 max-w-[82%] flex-col border-r border-(--hairline) bg-surface p-3 shadow-(--shadow-md)">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold text-foreground">Conversations</span>
+                <button onClick={() => setConvOpen(false)} aria-label="Close conversations"
+                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg text-(--primary-3) hover:bg-(--soft) hover:text-foreground">
+                  <IconX size={18} />
+                </button>
+              </div>
+              <div className="mb-2">{newChatButton(() => setConvOpen(false))}</div>
+              {conversationSearch}
+              <div className="scroll-thin flex-1 space-y-0.5 overflow-y-auto">
+                {conversationList(() => setConvOpen(false))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* thread */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between gap-2 border-b border-(--hairline) px-4 py-2.5 ">
+        <div className="flex items-center justify-between gap-2 border-b border-(--hairline) px-4 py-2.5">
           <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setConvOpen(true)}
-              aria-label="Conversations"
-              title="Conversations"
-              className="grid h-9 w-9 place-items-center rounded-lg text-(--primary-3) hover:bg-(--soft)   md:hidden"
-            >
+            <button onClick={() => setConvOpen(true)} aria-label="Conversations" title="Conversations"
+              className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg text-(--primary-3) hover:bg-(--soft) hover:text-foreground md:hidden">
               <IconMenu size={18} />
             </button>
-            <h2 className="font-display text-sm font-semibold text-foreground ">Chat</h2>
+            <h2 className="font-display text-sm font-semibold text-foreground">Chat</h2>
           </div>
           <div className="flex items-center gap-2">
-            {/* Model picker */}
             {models.length > 0 && (
               <div className="relative">
                 <button
@@ -510,27 +535,22 @@ export function ChatPanel({
                   title="Choose the AI model"
                   aria-haspopup="menu"
                   aria-expanded={modelOpen}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-(--hairline) px-2.5 py-2 text-sm font-medium text-(--primary-2) transition-colors hover:bg-(--soft)   "
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-(--hairline) px-2.5 py-2 text-sm font-medium text-(--primary-2) transition-colors hover:bg-(--soft) hover:text-foreground"
                 >
-                  <IconCpu size={15} className="text-[var(--primary)]" />
+                  <IconCpu size={15} />
                   <span className="hidden max-w-28 truncate sm:inline">{currentModel?.label || "Model"}</span>
                   <IconChevronDown size={14} className={`transition-transform ${modelOpen ? "rotate-180" : ""}`} />
                 </button>
                 {modelOpen && (
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setModelOpen(false)} />
-                    <div role="menu" className="glass-strong pop-in absolute right-0 z-20 mt-1.5 w-60 overflow-hidden rounded-xl py-1">
+                    <div role="menu" className="glass-strong pop-in absolute right-0 z-20 mt-1.5 w-60 overflow-hidden rounded-lg py-1">
                       {models.map((m) => (
-                        <button
-                          key={m.id}
-                          role="menuitemradio"
-                          aria-checked={m.id === model}
-                          onClick={() => pickModel(m.id)}
-                          className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-(--soft) "
-                        >
-                          <IconCheck size={15} className={`mt-0.5 shrink-0 ${m.id === model ? "text-[var(--primary)]" : "text-transparent"}`} />
+                        <button key={m.id} role="menuitemradio" aria-checked={m.id === model}
+                          onClick={() => pickModel(m.id)} className={`${menuItem} items-start`}>
+                          <IconCheck size={15} className={`mt-0.5 shrink-0 ${m.id === model ? "text-foreground" : "text-transparent"}`} />
                           <span className="min-w-0">
-                            <span className="block text-sm font-medium text-foreground ">{m.label}</span>
+                            <span className="block font-medium text-foreground">{m.label}</span>
                             <span className="block text-xs text-(--primary-3)">{m.description}</span>
                           </span>
                         </button>
@@ -541,77 +561,77 @@ export function ChatPanel({
               </div>
             )}
             <div className="relative">
-            <Button
-              variant="secondary"
-              onClick={() => setToolsOpen((o) => !o)}
-              aria-haspopup="menu"
-              aria-label="Study tools"
-              aria-expanded={toolsOpen}
-            >
-              <IconSparkles size={16} /> <span className="hidden sm:inline">Study tools</span>
-              <IconChevronDown size={15} className={`transition-transform ${toolsOpen ? "rotate-180" : ""}`} />
-            </Button>
-            {toolsOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setToolsOpen(false)} />
-                <div role="menu" className="glass-strong pop-in absolute right-0 z-20 mt-1.5 w-48 overflow-hidden rounded-xl py-1">
-                  {tools.map(({ label, icon: Icon, fn }) => (
-                    <button
-                      key={label}
-                      role="menuitem"
-                      onClick={() => {
-                        setToolsOpen(false);
-                        fn();
-                      }}
-                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-(--primary-2) hover:bg-(--soft)  "
-                    >
-                      <Icon size={16} className="text-[var(--primary)]" /> {label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
+              <Button ref={toolsRef} variant="secondary" onClick={() => setToolsOpen((o) => !o)} aria-haspopup="menu"
+                aria-label="Study tools" aria-expanded={toolsOpen}>
+                <IconSparkles size={16} /> <span className="hidden sm:inline">Study tools</span>
+                <IconChevronDown size={15} className={`transition-transform ${toolsOpen ? "rotate-180" : ""}`} />
+              </Button>
+              {toolsOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setToolsOpen(false)} />
+                  <div role="menu" className="glass-strong pop-in absolute right-0 z-20 mt-1.5 w-52 overflow-hidden rounded-lg py-1">
+                    {tools.map(({ label, icon: Icon, fn }) => (
+                      <button key={label} role="menuitem" className={menuItem}
+                        onClick={() => {
+                          // The dialog returns focus to whatever had it when it opened.
+                          toolsRef.current?.focus();
+                          setToolsOpen(false);
+                          fn();
+                        }}>
+                        <Icon size={16} /> {label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        <div ref={scrollRef} onScroll={onThreadScroll} className="scroll-thin flex-1 space-y-4 overflow-y-auto p-4">
+        <div ref={scrollRef} onScroll={onThreadScroll} className="scroll-thin flex-1 space-y-5 overflow-y-auto p-4">
           {messages.length === 0 ? (
             <div className="grid h-full place-items-center text-center">
-              <div className="max-w-sm">
-                <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-[var(--btn)] text-[var(--on-btn)] shadow-lg shadow-black/15 ring-1 ring-white/20">
-                  <IconMessage size={26} />
-                </div>
-                <p className="font-display text-lg font-semibold text-(--primary-2) ">Ask a question</p>
-                <p className="mt-1.5 text-sm text-(--primary-3) ">
-                  Answers come only from this knowledge base&apos;s documents, with citations and links to past exam questions.
+              <div className="fade-in max-w-sm">
+                <p className="font-display text-lg font-semibold text-foreground">
+                  Ask about <span className="text-gradient">your notes</span>
                 </p>
-                <p className="mt-4 text-xs text-(--primary-3)">
-                  Tip: press <kbd className="rounded-md border border-(--hairline) bg-white/60 px-1.5 py-0.5 font-sans  ">/</kbd> to start typing,{" "}
-                  <kbd className="rounded-md border border-(--hairline) bg-white/60 px-1.5 py-0.5 font-sans  ">Ctrl+K</kbd> for a new chat.
+                <p className="mt-1.5 text-sm text-(--primary-3)">
+                  Answers come only from this course&apos;s documents, cited to the page and checked before they settle.
+                </p>
+                <div className="mt-5 flex flex-col items-center gap-2">
+                  {SUGGESTIONS.map((s) => (
+                    <button key={s} onClick={() => send(s)}
+                      className="cursor-pointer rounded-full border border-(--hairline) px-3.5 py-1.5 text-xs text-(--primary-2) transition-colors hover:border-(--primary-3) hover:text-foreground">
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-5 hidden text-xs text-(--primary-3) md:block">
+                  <kbd className="rounded border border-(--hairline) bg-(--soft) px-1.5 py-0.5 font-mono text-[11px]">/</kbd> to type ·{" "}
+                  <kbd className="rounded border border-(--hairline) bg-(--soft) px-1.5 py-0.5 font-mono text-[11px]">Ctrl K</kbd> new chat
                 </p>
               </div>
             </div>
           ) : (
-            messages.map((m, i) => (
-              <MessageBubble
-                key={i}
-                message={m}
-                onCitation={onCitation}
-                onRegenerate={
-                  m.role === "assistant" && i === messages.length - 1 && !sending
-                    ? regenerate
-                    : undefined
-                }
-              />
-            ))
+            messages.map((m, i) => {
+              const last = i === messages.length - 1;
+              return (
+                <MessageBubble
+                  key={i}
+                  message={m}
+                  progress={last && m.streaming ? progress : null}
+                  onCitation={onCitation}
+                  onRegenerate={m.role === "assistant" && last && !sending && !m.incomplete ? regenerate : undefined}
+                  onRetry={last && m.incomplete && !sending && !recovery?.resumable ? retry : undefined}
+                />
+              );
+            })
           )}
         </div>
 
-        <div className="border-t border-(--hairline) p-3 ">
-          <div role="status" aria-live="polite" className="text-sm text-(--primary-2)">
-            {stage && <p className="mb-2">{stage}</p>}
-            {recovery && <div className="mb-2 flex flex-wrap items-center gap-3">
+        <div className="border-t border-(--hairline) p-3">
+          {recovery && (
+            <div role="status" className="msg-in mb-2 flex flex-wrap items-center gap-3 text-sm text-(--primary-2)">
               <span>Connection interrupted</span>
               <Button variant="secondary" onClick={async () => {
                 if (recovery.resumable) {
@@ -624,9 +644,9 @@ export function ChatPanel({
                   if (ticket === selection.current) await reconcile(updated);
                 } catch { toast("Unable to check this answer.", "error"); }
               }}>{recovery.resumable ? "Resume answer" : "Check status"}</Button>
-            </div>}
-          </div>
-          <div className="flex items-end gap-2 rounded-2xl border border-(--hairline) bg-white/70 p-2 backdrop-blur-sm transition-colors focus-within:border-[var(--hairline)] focus-within:ring-2 focus-within:ring-[var(--hairline)]   dark:focus-within:ring-[var(--hairline)]">
+            </div>
+          )}
+          <div className="flex items-end gap-2 rounded-xl border border-(--hairline) bg-surface p-2 transition-shadow focus-within:border-(--primary-3) focus-within:ring-2 focus-within:ring-(--mark)/50">
             <textarea
               aria-label="Ask about your notes"
               ref={textareaRef}
@@ -634,15 +654,16 @@ export function ChatPanel({
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               rows={1}
+              maxLength={4000}
               placeholder="Ask about your notes…"
-              className="min-w-0 max-h-32 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm text-foreground outline-none "
+              className="max-h-32 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm text-foreground outline-none placeholder:text-(--primary-3)"
             />
             {sending ? (
               <Button variant="secondary" onClick={stop} title="Stop generating">
                 <IconStop size={15} /> Stop
               </Button>
             ) : (
-              <Button onClick={send} disabled={!input.trim()}>
+              <Button onClick={() => send()} disabled={!input.trim()}>
                 <IconSend size={16} /> Send
               </Button>
             )}

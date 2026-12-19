@@ -70,14 +70,15 @@ Set `NEXT_PUBLIC_API_URL` in Vercel to the API's HTTPS origin. It must be a **Co
 | Task | How |
 | --- | --- |
 | Health | `GET /health` (liveness), `/startup`, `/ready` (database revision check, cached for 5 minutes) |
-| API logs | `az containerapp logs show -n sm-stage-api -g <rg> --type console` |
+| API logs | Live: `az containerapp logs show -n sm-stage-api -g <rg> --type console`. History: the environment ships console logs to the `<prefix>-env-logs` Log Analytics workspace (30-day retention, 0.1 GB daily cap), queryable as `ContainerAppConsoleLogs_CL` |
 | Worker runs | `az containerapp job execution list -n sm-stage-worker -g <rg>` |
 | Immediate repair | Start the repair job, or run `python -m app.jobs.reconcile` with the repair login |
 | Retrieval traces | JSON lines on the `rag.trace` logger with stage timings and candidate counts |
+| Answer failures | `Draft failed validation`, `Revision unavailable`, `Answer withheld` and `Chat stage stopped` lines on the agent loggers, with counts and reasons but no message text |
 
-**Capacity.** Groq's free tier allows about 1,000 requests and 200,000 tokens a day for GPT-OSS 20B. `PROVIDER_RPM=24` and `PROVIDER_RPD=800` leave headroom, and new chats are admitted only below 80 % of each cap. In practice the token budget allows roughly 40–60 chats a day, shared by all users.
+**Capacity.** Groq's free tier allows about 1,000 requests and 200,000 tokens a day for GPT-OSS 20B. `PROVIDER_RPM=24` and `PROVIDER_RPD=800` leave headroom, and new chats are admitted only below 80 % of each cap. In practice the token budget allows roughly 40–60 chats a day, shared by all users. The binding limit is usually tokens per minute: a checked answer uses about 5,000–6,000 of the 8,000 allowed, so back-to-back questions queue for the next minute.
 
-**Cost.** Everything scales to zero when idle. Container Apps bills about $0.22 per awake hour at 2 vCPU / 4 GiB, after a monthly free grant of roughly 25 such hours. Storage costs cents per month. The budget alerts at 50, 80 and 100 % of actual and forecast spend.
+**Cost.** Everything scales to zero when idle. Container Apps bills about $0.22 per awake hour at 2 vCPU / 4 GiB, after a monthly free grant of roughly 25 such hours. Storage costs cents per month. Log ingestion is capped at 0.1 GB a day, inside the free monthly allowance. The budget alerts at 50, 80 and 100 % of actual and forecast spend.
 
 **Latency.** A single upload waits for the queue poll and a worker cold start of about a minute. Uploads that arrive together share one cold start. The first chat after the API scales to zero waits for a cold start too, and the frontend shows a waking banner meanwhile.
 

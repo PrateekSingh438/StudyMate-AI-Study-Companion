@@ -78,14 +78,6 @@ export function IconLogOut(p: IconProps) {
   );
 }
 
-export function IconFlame(p: IconProps) {
-  return (
-    <Svg {...p}>
-      <path d="M12 2c1 3-1 5-2 6-1.5 1.5-2 3-2 5a6 6 0 0 0 12 0c0-2.5-1.5-4.5-3-6-1 2-2 2-2 0 0-2-1.5-4-3-5z" />
-    </Svg>
-  );
-}
-
 export function IconMessage(p: IconProps) {
   return (
     <Svg {...p}>
@@ -100,15 +92,6 @@ export function IconClipboard(p: IconProps) {
       <rect x="8" y="3" width="8" height="4" rx="1" />
       <path d="M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2" />
       <path d="m9 14 2 2 4-4" />
-    </Svg>
-  );
-}
-
-export function IconBook(p: IconProps) {
-  return (
-    <Svg {...p}>
-      <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v16H6.5A2.5 2.5 0 0 0 4 20.5z" />
-      <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20" />
     </Svg>
   );
 }
@@ -168,25 +151,6 @@ export function IconCamera(p: IconProps) {
     <Svg {...p}>
       <path d="M3 7h3l2-2h8l2 2h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" />
       <circle cx="12" cy="13" r="3.5" />
-    </Svg>
-  );
-}
-
-export function IconUsers(p: IconProps) {
-  return (
-    <Svg {...p}>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13A4 4 0 0 1 16 11" />
-    </Svg>
-  );
-}
-
-export function IconEye(p: IconProps) {
-  return (
-    <Svg {...p}>
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
-      <circle cx="12" cy="12" r="3" />
     </Svg>
   );
 }
@@ -265,14 +229,6 @@ export function IconLock(p: IconProps) {
     <Svg {...p}>
       <rect x="4" y="11" width="16" height="10" rx="2" />
       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </Svg>
-  );
-}
-
-export function IconChevronRight(p: IconProps) {
-  return (
-    <Svg {...p}>
-      <path d="m9 6 6 6-6 6" />
     </Svg>
   );
 }

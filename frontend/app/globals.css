@@ -16,19 +16,14 @@
 :root {
   --background: #f2f3f0; /* cool exam-hall white */
   --foreground: #1b1d1a; /* graphite ink */
-
-  --muted-foreground: #606659;
-
+  --muted-foreground: #5c6256;
   --surface: #ffffff; /* the sheet answers are read on */
-  --glass: #ffffff; /* legacy name — surfaces are flat now */
-  --glass-strong: #ffffff;
-  --glass-border: rgba(27, 29, 26, 0.12);
   --hairline: rgba(27, 29, 26, 0.12);
 
-  /* Ink steps for secondary text */
+  /* Ink steps for secondary text; --primary-3 keeps 4.5:1 on both grounds. */
   --primary: #1b1d1a;
   --primary-2: #43483f;
-  --primary-3: #7c8274;
+  --primary-3: #676d60;
 
   --btn: #1b1d1a;
   --on-btn: #f7f8f5;
@@ -40,27 +35,15 @@
   /* The examiner's red pen: unverified claims, failures, destructive actions. */
   --pen: #c0392b;
 
-  /* Legacy trust names, kept so untouched components stay in the family:
-     verified text renders as marker-dark ochre, warnings as the pen. */
-  --accent-verified: #6c5f00;
-  --accent-warning: #c0392b;
-
   --shadow-sm: 0 1px 2px rgba(27, 29, 26, 0.05);
   --shadow-md: 0 14px 34px -16px rgba(27, 29, 26, 0.25);
-  --glow: 0 0 0 1px var(--hairline);
-  --glow-strong: 0 0 0 1px var(--hairline), var(--shadow-md);
 }
 
 .dark {
   --background: #161815; /* desk-lamp graphite */
   --foreground: #ebede8;
-
   --muted-foreground: #9ba194;
-
   --surface: #1e211d;
-  --glass: #1e211d;
-  --glass-strong: #1e211d;
-  --glass-border: rgba(235, 237, 232, 0.1);
   --hairline: rgba(235, 237, 232, 0.1);
 
   --primary: #ebede8;
@@ -75,13 +58,8 @@
   --mark-ink: #161815;
   --pen: #f0796c;
 
-  --accent-verified: #f2d93b;
-  --accent-warning: #f0796c;
-
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 18px 44px -18px rgba(0, 0, 0, 0.6);
-  --glow: 0 0 0 1px var(--hairline);
-  --glow-strong: 0 0 0 1px var(--hairline), var(--shadow-md);
 }
 
 @theme inline {
@@ -90,61 +68,18 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-surface: var(--surface);
+  --color-primary-2: var(--primary-2);
+  --color-primary-3: var(--primary-3);
+  --color-btn: var(--btn);
+  --color-on-btn: var(--on-btn);
+  --color-hairline: var(--hairline);
   --color-mark: var(--mark);
   --color-mark-ink: var(--mark-ink);
   --color-pen: var(--pen);
-  --color-accent-verified: var(--accent-verified);
-  --color-accent-warning: var(--accent-warning);
   --font-sans: var(--font-schibsted);
   --font-mono: var(--font-plex-mono);
   --font-display: var(--font-schibsted);
   --font-serif: var(--font-stix);
-}
-
-/* ──────────────────────────────────────────────────────────────────────────
-   Landing page tokens. Same system, flips with .dark.
-   ────────────────────────────────────────────────────────────────────────── */
-.lp {
-  --lp-bg: #f2f3f0;
-  --lp-bg-alt: #eaece7;
-  --lp-card: #ffffff;
-  --lp-card-2: #f7f8f5;
-  --lp-fg: #1b1d1a;
-  --lp-muted: #606659;
-  --lp-eyebrow: #7c8274;
-  --lp-hair: rgba(27, 29, 26, 0.12);
-  --lp-soft: rgba(27, 29, 26, 0.05);
-  --lp-bubble: #1b1d1a;
-  --lp-bubble-fg: #f2f3f0;
-  --lp-btn: #1b1d1a;
-  --lp-btn-fg: #f2f3f0;
-  --lp-glow: rgba(249, 224, 74, 0.2);
-  --lp-glow-solid: #f9e04a;
-  --lp-scan: rgba(27, 29, 26, 0.16);
-  --lp-nav: rgba(242, 243, 240, 0.85);
-  --lp-verified: #6c5f00;
-  --lp-warning: #c0392b;
-}
-.dark .lp {
-  --lp-bg: #161815;
-  --lp-bg-alt: #121411;
-  --lp-card: #1e211d;
-  --lp-card-2: #181b17;
-  --lp-fg: #ebede8;
-  --lp-muted: #9ba194;
-  --lp-eyebrow: #b4baac;
-  --lp-hair: rgba(235, 237, 232, 0.1);
-  --lp-soft: rgba(235, 237, 232, 0.05);
-  --lp-bubble: #ebede8;
-  --lp-bubble-fg: #161815;
-  --lp-btn: #ebede8;
-  --lp-btn-fg: #161815;
-  --lp-glow: rgba(242, 217, 59, 0.12);
-  --lp-glow-solid: #f2d93b;
-  --lp-scan: rgba(235, 237, 232, 0.18);
-  --lp-nav: rgba(22, 24, 21, 0.85);
-  --lp-verified: #f2d93b;
-  --lp-warning: #f0796c;
 }
 
 html {
@@ -167,31 +102,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* The aurora is retired; the mount point in layout may linger in old builds. */
-.aurora {
-  display: none;
-}
-
 /* ──────────────────────────────────────────────────────────────────────────
-   Surfaces. Flat planes + hairline rules — the glass names are kept so every
-   component that says `glass` gets the new flat sheet without edits.
+   Surfaces. Flat sheets with a hairline rule.
    ────────────────────────────────────────────────────────────────────────── */
 .glass,
 .glass-strong {
-  background: var(--glass);
+  background: var(--surface);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-sm);
-}
-
-/* Interactive card: a quiet lift — ink border, small rise, no glow. */
-.lift {
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease,
-    box-shadow 0.25s ease;
-}
-.lift:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--foreground) 35%, transparent);
-  box-shadow: var(--shadow-md);
 }
 
 /* Legacy "gradient text" callsites now render as a marker swipe under ink —
@@ -202,17 +120,11 @@ body {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-
-.glow {
-  box-shadow: var(--glow);
-}
-.animate-glow {
-  box-shadow: var(--glow);
-}
-
-/* Sheen is retired: buttons don't glint in this system. */
-.sheen::after {
-  content: none;
+/* On graphite the swipe covers the whole word, so the ink over it stays dark. */
+.dark .text-gradient {
+  color: var(--mark-ink);
+  background-position: 0 62%;
+  background-size: 100% 78%;
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -318,45 +230,23 @@ body {
   transform: none;
 }
 
-/* Gentle float for decorations (kept for landing). */
-@keyframes floaty {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-12px);
-  }
-}
-.animate-float {
-  animation: floaty 7s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .animate-rise,
-  .animate-float,
   .msg-in,
   .pop-in,
-  .dialog-in,
-  .bar-in,
-  .drawer-in,
   .fade-in,
   .cite-chip::before,
   .mark-swipe::before,
   .skeleton::after {
     animation: none !important;
   }
-  .lift,
   .reveal,
   .rule-entry,
   .drawer-slide {
     transition: none !important;
-  }
-  .lift:hover {
-    transform: none;
   }
   .reveal {
     opacity: 1;
@@ -399,18 +289,6 @@ body {
   animation: pop-in 0.16s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-/* Slide-over drawer (mobile conversation list) + overlay fade. */
-@keyframes drawer-in {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: none;
-  }
-}
-.drawer-in {
-  animation: drawer-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -421,32 +299,6 @@ body {
 }
 .fade-in {
   animation: fade-in 0.25s ease-out both;
-}
-
-/* Dialog entrance — one choreography for the four study dialogs. */
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.dialog-in {
-  animation: dialog-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* Benchmark bars draw themselves once — transform only. */
-@keyframes bar-in {
-  from {
-    transform: scaleX(0);
-  }
-}
-.bar-in {
-  transform-origin: left center;
-  animation: bar-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* The citation drawer's weighty slide — the proof-of-honesty transition. */
@@ -493,29 +345,6 @@ a:focus-visible {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--mark) 55%, transparent);
 }
 
-/* Streaming cursor: the marker's chisel tip with an ink baseline. */
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-  }
-}
-.streaming-cursor::after {
-  content: "";
-  display: inline-block;
-  width: 0.5em;
-  height: 1.05em;
-  margin-left: 2px;
-  vertical-align: text-bottom;
-  background: var(--mark);
-  box-shadow: inset 0 -2px 0 var(--foreground);
-  border-radius: 1px;
-  animation: blink 1s step-end infinite;
-}
-
 /* Thin, unobtrusive scrollbars for panels. */
 .scroll-thin {
   scrollbar-width: thin;
@@ -539,7 +368,7 @@ a:focus-visible {
   font-family: var(--font-stix), "STIX Two Text", Georgia, serif;
   font-size: 0.9375rem;
   line-height: 1.75;
-  color: var(--foreground);
+  color: inherit; /* a draft answer reads lighter until its check passes */
 }
 .md > :first-child {
   margin-top: 0;
@@ -572,7 +401,7 @@ a:focus-visible {
   font-weight: 700;
   line-height: 1.3;
   margin: 0.9rem 0 0.45rem;
-  color: var(--foreground);
+  color: inherit;
 }
 .md h1 {
   font-size: 1.15rem;
@@ -585,14 +414,13 @@ a:focus-visible {
 }
 .md strong {
   font-weight: 700;
-  color: var(--foreground);
 }
 .md em {
   font-style: italic;
 }
 /* Links are underlined ink — no colored text; the marker never writes. */
 .md a {
-  color: var(--foreground);
+  color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
 }

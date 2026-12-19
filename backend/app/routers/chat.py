@@ -15,6 +15,7 @@ from ..agent.nodes import Context
 from ..auth import get_current_user, owned_kb
 from ..database import get_db
 from ..models import User, KnowledgeBase, Conversation, Message
+from ..rag.generator import NOT_FOUND_ANSWER
 from ..rag.llm import resolve_model, ProviderError
 from ..ratelimit import limiter
 from ..schemas import ChatRequest, ConversationOut, ConversationDetail, ConversationUpdate
@@ -37,6 +38,9 @@ def _owned_conversation_or_404(conv_id: int, user: User, db: Session) -> Convers
 
 def _event(kind, **fields):
     return "data: " + json.dumps(dict(type=kind, **fields)) + "\n\n"
+
+
+TRUNCATED_NOTE = "\n\n*This answer hit its length limit. Ask for the rest to continue.*"
 
 
 def _done(turn, public_id, message_id, route, citations, links, verification, answer, replaced):
@@ -110,6 +114,9 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
             else:
                 yield _event("token", content=token)
         state = await task
+        if context.truncated and context.answer != NOT_FOUND_ANSWER:
+            context.answer += TRUNCATED_NOTE
+            context.edited = True
         budget.take("nodes")
         with budget.stage("commit") as seconds:
             async with asyncio.timeout(seconds):
@@ -123,7 +130,8 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
                               verification=context.verification, content=context.answer)
             return
         yield _done(turn, public_id, message_id, state["route"], context.citations,
-                    context.links, context.verification, context.answer, context.replaced)
+                    context.links, context.verification, context.answer,
+                    context.replaced or context.edited)
     except Exception as exc:
         budget.cancelled.set()
         status = "failed"
@@ -146,8 +154,10 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
                 yield writer.send("cancelled", conversation_id=turn.scope.conversation_id)
             else:
                 limited = getattr(exc, "status", getattr(exc, "status_code", None)) == 429
+                detail = getattr(exc, "detail", None)
                 yield writer.send("error", code="provider_limited" if limited else "interrupted",
-                                  retryable=True, **({"retry_after_s": 60} if limited else {}))
+                                  retryable=True, **({"retry_after_s": 60} if limited else {}),
+                                  **({"detail": detail} if limited and isinstance(detail, str) else {}))
         else:
             yield _event("error", error=message)
     finally:

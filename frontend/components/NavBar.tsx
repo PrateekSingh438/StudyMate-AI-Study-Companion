@@ -1,7 +1,5 @@
 "use client";
-// Top navigation: a floating glass bar with brand, links, theme toggle, a profile
-// link (avatar + name), and logout. Icons are line-style SVGs (see icons.tsx) — no
-// emoji.
+// Top navigation: brand, links, theme toggle, profile link and log out.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -22,10 +20,10 @@ export function NavBar() {
   ];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-(--hairline) bg-background">
+    <header className="sticky top-0 z-30 border-b border-(--hairline) bg-background/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-3 sm:px-4">
         <div className="flex items-center gap-5">
-          <Link href="/dashboard" className="group flex items-center gap-2.5">
+          <Link href="/dashboard" aria-label="StudyMate dashboard" className="group flex items-center gap-2.5 rounded-md">
             <span className="grid h-8 w-8 place-items-center rounded-md bg-btn text-on-btn">
               <StudyMateMark size={17} />
             </span>
@@ -64,14 +62,16 @@ export function NavBar() {
             onClick={toggle}
             title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-primary-3 transition-colors hover:bg-(--soft)"
+            className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg text-primary-3 transition-colors hover:bg-(--soft) hover:text-foreground"
           >
             {theme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
           </button>
           <Link
             href="/profile"
-            className="flex items-center gap-2 rounded-xl py-1 pl-1 pr-2.5 transition-colors hover:bg-(--soft)"
+            className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2.5 transition-colors hover:bg-(--soft)"
             title="Profile & settings"
+            aria-label="Profile and settings"
+            aria-current={pathname === "/profile" ? "page" : undefined}
           >
             {user?.picture ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -99,7 +99,7 @@ export function NavBar() {
             }}
             title="Log out"
             aria-label="Log out"
-            className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-primary-3 transition-colors hover:bg-(--pen)/10 hover:text-pen "
+            className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg text-primary-3 transition-colors hover:bg-(--pen)/10 hover:text-pen"
           >
             <IconLogOut size={18} />
           </button>

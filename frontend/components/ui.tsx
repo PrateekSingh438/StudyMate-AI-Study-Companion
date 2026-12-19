@@ -1,7 +1,7 @@
 "use client";
 // Small set of reusable, styled primitives so the pages stay readable. Plain
 // Tailwind + the Marker & Pen tokens from globals.css — no component library.
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { ComponentProps, InputHTMLAttributes, ReactNode } from "react";
 
 type Variant = "primary" | "accent" | "secondary" | "ghost" | "danger";
 
@@ -21,7 +21,7 @@ export function Button({
   className = "",
   children,
   ...props
-}: { variant?: Variant } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: { variant?: Variant } & ComponentProps<"button">) {
   return (
     <button
       className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mark focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:active:scale-100 ${VARIANTS[variant]} ${className}`}
@@ -49,8 +49,9 @@ export function Card({ className = "", children }: { className?: string; childre
 export function Spinner({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-(--hairline) border-t-foreground ${className}`}
-      aria-label="loading"
+      role="status"
+      aria-label="Loading"
+      className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-current/25 border-t-current ${className}`}
     />
   );
 }
@@ -76,30 +77,5 @@ export function StatusBadge({ status }: { status: string }) {
     >
       {status}
     </Badge>
-  );
-}
-
-/* Citation chip — a miniature highlighter swipe over a mono [S1] tag. */
-export function CitationChip({ index }: { index: string | number }) {
-  return <span className="cite-chip">[S{index}]</span>;
-}
-
-/* Verified badge — revealed by a marker pass after verification completes. */
-export function VerifiedBadge({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <span className={`mark-swipe inline-flex items-center gap-1 px-2 py-1 text-xs font-medium ${className}`}>
-      {children}
-    </span>
-  );
-}
-
-/* Warning badge — the examiner's red pen for claims without sources. */
-export function WarningBadge({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <span
-      className={`pen-note inline-flex items-center gap-1 rounded-r-md px-2 py-1 text-xs font-medium ${className}`}
-    >
-      {children}
-    </span>
   );
 }
