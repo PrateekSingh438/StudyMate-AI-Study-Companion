@@ -13,6 +13,8 @@ os.environ.update(
     SUSPENDED="false", COMBINED_HOURS="0", TERM_SPEND_USD="0", FORECAST_USD="0",
     SECRET_KEY=secrets.token_hex(32),
     GROQ_API_KEY="",
+    LLM_PROVIDER="groq",
+    OPENROUTER_API_KEY="",
     GROQ_MODEL="openai/gpt-oss-20b",
     HF_HUB_OFFLINE="1",
     SELF_CHECK="true",

@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     groq_api_key: str = ""
+    llm_provider: Literal["groq", "openrouter"] = "groq"
+    openrouter_api_key: str = ""
     # Local safety defaults. Operators may lower them for account-specific limits.
     provider_rpm: int = 10
     provider_rpd: int = 100

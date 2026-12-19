@@ -1,6 +1,6 @@
 # StudyMate progress and chat handoff
 
-**19 December 2026 | Phase 5 East Asia staging deployed | Synthetic PDF upload and worker passed | Full staging gates pending**
+**19 December 2026 | Phase 5 East Asia staging deployed | Synthetic PDF upload and worker passed | Free OpenRouter integration under test**
 
 Resume [feat/phase-5-azure-staging](https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion/tree/feat/phase-5-azure-staging). Current staging image source `07bf0a19368470d8690df4a2a49dfdaf6d157805` verified on origin. See the [Phase 5 runbook](docs/phase-5.md) and [dated handoff](#phase-5-record). See the [Azure deployment](#phase-5-east-asia-deployment) for active resources and delayed billing. No merge, production change, live inference or Phase 6.
 
@@ -265,3 +265,11 @@ Next confirm the test frontend origin, tester CIDR, alert recipient, stop time a
 **19 December 2026 IST** | Used the approved East Asia staging API from the allowed tester network with TLS hostname verification against the current Azure IP. Registered a randomly generated synthetic account, created one knowledge base, uploaded the 2,338-byte local PDF fixture and polled document status. The file reached `ready` with two indexed chunks. Authenticated download matched the fixture byte for byte. Azure reported one worker execution `Succeeded`, started 18 December 2026 18:50:03 UTC and ended 18:51:21 UTC. No external AI provider was called.
 
 The synthetic account, knowledge base, document and stored object remain in staging for follow-up verification. The local system resolver still returned the earlier environment address, so the test used the current public DNS address with the original hostname and full certificate validation. Next run scoped retrieval, cleanup, recovery and billing checks. Production Vercel still targets the earlier backend.
+
+## Phase 5 Groq staging configuration
+
+**19 December 2026 IST** | User supplied the separate Groq secret in Azure Portal. Model-listing verification of the local encrypted key returned HTTP 200 and both GPT-OSS 20B and 120B were listed. Configured the staging API with GROQ_API_KEY referencing groq-api-key and GROQ_MODEL set to openai/gpt-oss-20b. Revision sm-stage-api--0000001 became Healthy and all three HTTPS probes returned 200. The user confirmed local browser registration and the tester rule matches the current public IPv4. Live generation remains untested. The manual Groq settings must be preserved in subsequent API deployments.
+
+## Phase 5 free OpenRouter integration
+
+**19 December 2026 IST** | Groq generated HTTP 200 locally, but Azure East Asia returned HTTP 403 even for model listing. The manually configured Groq secret matched the locally verified key. OpenRouter catalog access returned HTTP 200 from Azure and the encrypted OpenRouter key was verified as free tier. The Gemma free variants returned provider-side 429. Flint v1.1 free produced valid structured JSON locally. Added a provider selection, a free-model allowlist, zero-price routing, scoped key reference, shared request accounting and daily cap of 40 requests in the staging deployment configuration. Existing Groq mode remains the default outside staging. All local tests passed (108 passed, 31 skipped); Bicep compiled with dummy inputs. Azure secret configured and revision 0000002 has the new reference but the previous image. Remote console handshake returned 404, so the authenticated Azure generation and image rollout remain pending. No production rollout or merge.

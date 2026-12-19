@@ -9,6 +9,8 @@ param signingKey string
 param database string
 @secure()
 param registryToken string
+@secure()
+param openrouterApiKey string = ''
 
 var probes = [
   { type: 'Startup', path: '/startup', seconds: 5, failures: 30 }
@@ -36,11 +38,13 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
         transport: 'auto'
         allowInsecure: false
       }
-      secrets: [
+      secrets: concat([
         { name: 'db', value: database }
         { name: 'signing', value: signingKey }
         { name: 'pull', value: registryToken }
-      ]
+      ], empty(openrouterApiKey) ? [] : [
+        { name: 'openrouter-api-key', value: openrouterApiKey }
+      ])
       registries: [{ server: 'ghcr.io', username: config.registryUser, passwordSecretRef: 'pull' }]
     }
     template: {
@@ -60,6 +64,10 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
           { name: 'TELEMETRY', value: 'true' }
           { name: 'FRONTEND_URL', value: frontendOrigin }
           { name: 'CORS_ORIGINS', value: frontendOrigin }
+        ], empty(openrouterApiKey) ? [] : [
+          { name: 'LLM_PROVIDER', value: 'openrouter' }
+          { name: 'OPENROUTER_API_KEY', secretRef: 'openrouter-api-key' }
+          { name: 'PROVIDER_RPD', value: '40' }
         ])
         probes: [for probe in probes: {
           type: probe.type

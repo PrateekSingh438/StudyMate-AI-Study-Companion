@@ -69,3 +69,36 @@ def test_no_query_text_in_traces(monkeypatch):
     monkeypatch.setattr(llm, "chat", lambda *a, **kw: "private-rewrite")
     retriever.retrieve_with_retry(1, "private-input")
     assert lines and "private" not in "".join(lines)
+
+
+def test_openrouter_free_route_and_stream(monkeypatch):
+    import httpx
+    import json
+
+    monkeypatch.setattr(llm.settings, "llm_provider", "openrouter")
+    assert llm.resolve_model("openai/gpt-oss-20b") == llm.FREE_MODEL
+    assert llm.model_catalog()[0]["id"] == llm.FREE_MODEL
+    with pytest.raises(llm.ProviderError):
+        llm.resolve_model("recursive/flint-v1.1")
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert str(request.url) == "https://openrouter.ai/api/v1/chat/completions"
+        assert body["model"] == llm.FREE_MODEL
+        assert body["provider"] == {"require_parameters": True, "max_price": {"prompt": 0, "completion": 0}}
+        assert body["reasoning"]["exclude"] is True
+        assert body["max_tokens"] > 0
+        assert "max_completion_tokens" not in body
+        if body["stream"]:
+            return httpx.Response(200, content=(
+                ': waiting\n\n'
+                'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}\n\n'
+                'data: [DONE]\n\n'
+            ))
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "{}"}}]})
+
+    with httpx.Client(base_url="https://openrouter.ai/api/v1/", transport=httpx.MockTransport(handler)) as client:
+        monkeypatch.setattr(llm, "_openrouter_client", lambda: client)
+        monkeypatch.setattr(llm, "reserve_provider", lambda tokens: "mock")
+        assert llm.chat([], response_format={"type": "json_object"}) == "{}"
+        assert list(llm.chat_stream([])) == ["hi"]

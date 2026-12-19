@@ -18,6 +18,8 @@ param workerDatabase string
 param repairDatabase string
 @secure()
 param signingKey string
+@secure()
+param openrouterApiKey string = ''
 param frontendOrigin string
 param testerCidr string
 @secure()
@@ -102,6 +104,7 @@ module api 'api.bicep' = {
     registryToken: registryToken
     frontendOrigin: frontendOrigin
     testerCidr: testerCidr
+    openrouterApiKey: openrouterApiKey
   }
   dependsOn: [budget]
 }
