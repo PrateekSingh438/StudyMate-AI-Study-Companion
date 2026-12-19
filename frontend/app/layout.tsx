@@ -17,7 +17,7 @@ const plexMono = IBM_Plex_Mono({
   weight: ["400", "500", "600"],
 });
 
-const SITE_URL = "https://studymatewc.vercel.app";
+const SITE_URL = "https://www.studymate.net.in";
 const TITLE = "StudyMate - Grounded AI study workspace";
 const DESCRIPTION =
   "Upload notes, scans, and past papers, then ask questions with answers grounded in your own material and cited to exact pages.";
