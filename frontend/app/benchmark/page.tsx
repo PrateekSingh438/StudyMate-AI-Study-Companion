@@ -22,19 +22,19 @@ export default function BenchmarkPage() {
       {auth.token ? (
         <NavBar />
       ) : (
-        <header className="sticky top-0 z-30 border-b border-(--hairline) bg-background">
+        <header className="sticky top-0 z-30 border-b border-(--hairline) bg-background/90 backdrop-blur">
           <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-3 sm:px-4">
             <Link href="/" className="flex items-center gap-2.5">
-              <span className="grid h-8 w-8 place-items-center rounded-md bg-[var(--btn)] text-[var(--on-btn)]">
+              <span className="grid h-8 w-8 place-items-center rounded-md bg-btn text-on-btn">
                 <IconGradCap size={17} />
               </span>
-              <span className="font-display text-lg font-semibold tracking-tight text-foreground ">StudyMate</span>
+              <span className="font-display text-lg font-semibold tracking-tight text-foreground">StudyMate</span>
             </Link>
             <div className="flex items-center gap-1.5">
               <button onClick={toggle} aria-label="Toggle theme" className="grid h-9 w-9 cursor-pointer place-items-center rounded-md text-(--primary-3) transition-colors hover:bg-(--soft)">
                 {theme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
               </button>
-              <Link href="/register" className="rounded-md bg-[var(--btn)] px-4 py-2 text-sm font-semibold text-[var(--on-btn)] transition-opacity hover:opacity-90">
+              <Link href="/register" className="rounded-md bg-btn px-4 py-2 text-sm font-semibold text-on-btn transition-opacity hover:opacity-90">
                 Get started
               </Link>
             </div>
@@ -58,6 +58,11 @@ export default function BenchmarkPage() {
           We tested {hybrid.num_questions} questions against {hybrid.documents} documents in one
           sample course. Each question has one expected file. A hit means it appeared in the first
           three results. Answer quality and citation support are unmeasured.
+        </p>
+        <p className="pen-note mt-4 max-w-2xl rounded-r-md px-3 py-2 text-sm">
+          This set is too easy to rank search methods. Each document is under 220 words, so it is a
+          single chunk, and a plain word-overlap ranker with no embeddings puts the right file in the top
+          three for all {hybrid.num_questions} questions (first for 80). Use it to catch regressions only.
         </p>
         <section className="my-8" aria-labelledby="current">
           <Card className="p-5 sm:p-7">
