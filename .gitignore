@@ -37,6 +37,8 @@ frontend/.env.local
 # Misc
 .DS_Store
 *.log
+.pytest_cache/
+*.tsbuildinfo
 
 # Claude config
 .claude/
@@ -47,8 +49,13 @@ MNNIT logo.jpg
 Resume_20233367.pdf
 
 # Internal docs & AI-assistant scaffolding (kept local, not for the public repo)
-DEPLOYMENT.md
-StudyMate-BUILD-SPEC.md
-STUDY_GUIDE.md
+/DEPLOYMENT.md
+/StudyMate-BUILD-SPEC.md
+/STUDY_GUIDE.md
 CLAUDE.md
 AGENTS.md
+.agents/
+progress.md
+StudyMate-Architecture-Review.md
+docs/phase-*.md
+docs/paired-*.json

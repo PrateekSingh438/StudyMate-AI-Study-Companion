@@ -551,7 +551,7 @@ function StickyShowcase() {
 function ImageBand() {
   const items = [
     { k: "Frontend", v: "Next.js 16 on Vercel", d: "App Router, React 19, Tailwind CSS v4, SSE client." },
-    { k: "Backend", v: "FastAPI on Hugging Face Spaces", d: "Model warmup, rate limits, document recovery, streaming chat." },
+    { k: "Backend", v: "FastAPI on Azure Container Apps", d: "Scale-to-zero API, queued indexing jobs, rate limits, streaming chat." },
     { k: "Database", v: "Neon Postgres + pgvector", d: "Knowledge bases, chunks, vectors, messages, and source files." },
   ];
 

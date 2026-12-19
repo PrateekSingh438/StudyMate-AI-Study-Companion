@@ -1,4 +1,4 @@
-"""Use only in the disposable Linux test namespace described in docs/phase-5.md."""
+"""Container smoke check. Run only inside a disposable Linux test container, never against shared data."""
 import os
 from pathlib import Path
 import sys

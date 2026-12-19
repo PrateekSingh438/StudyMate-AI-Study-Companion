@@ -1,0 +1,99 @@
+# Deployment and operations
+
+Production runs on free and student tiers: Vercel for the frontend, Azure Container Apps for the API and jobs, Neon for PostgreSQL and Groq for generation.
+
+| Piece | Service | Notes |
+| --- | --- | --- |
+| Frontend | Vercel, root directory `frontend/` | `main` deploys to production at www.studymate.net.in. Other branches get preview URLs. |
+| API | Azure Container Apps, Korea Central | Consumption plan, 2 vCPU / 4 GiB, 0–1 replicas, public HTTPS ingress |
+| Indexing worker | Container Apps event job | Triggered by the `ingest` queue, polled every 10 seconds, at most one execution |
+| Repair | Container Apps scheduled job | Every six hours |
+| Originals and queue | Azure Storage (Blob + Queue) | Private, managed identity only, no shared keys |
+| Database | Neon PostgreSQL 18 + pgvector, Singapore | Pooled TLS connections with `verify-full` |
+| Images | GitHub Container Registry (private) | Deployed by immutable digest |
+| Generation | Groq `openai/gpt-oss-20b` | OpenRouter free models are a supported fallback |
+
+> **Region.** Azure for Students only allows a few regions. Korea Central is the closest of them to the Singapore database that offers Container Apps. Groq rejected requests from the East Asia (Hong Kong) region.
+
+## Infrastructure as code
+
+[`infra/azure/main.bicep`](../infra/azure/main.bicep) creates everything in one empty resource group: four user-assigned identities, the Container Apps environment, the storage account with least-privilege custom roles, the API, both jobs and a monthly budget with actual and forecast alerts. [`staging.bicepparam`](../infra/azure/staging.bicepparam) reads every input from environment variables, so no secret is written to disk.
+
+| Variable | Purpose |
+| --- | --- |
+| `STAGE_LOCATION` | Azure region, default `koreacentral` |
+| `STAGE_IMAGE_DIGEST` | `ghcr.io/<owner>/<repo>@sha256:…` used by the API and both jobs |
+| `STAGE_REGISTRY_USER` / `STAGE_REGISTRY_TOKEN` | Read-only package token for the private registry |
+| `STAGE_API_DATABASE` / `STAGE_WORKER_DATABASE` / `STAGE_REPAIR_DATABASE` | Pooled connection strings for the three runtime logins |
+| `STAGE_SIGNING_KEY` | JWT signing key, at least 32 random bytes |
+| `STAGE_GROQ_API_KEY` | Groq key. Takes precedence over OpenRouter. |
+| `STAGE_OPENROUTER_API_KEY` | Optional free-tier fallback |
+| `STAGE_FRONTEND_ORIGIN` / `STAGE_EXTRA_ORIGINS` | Main frontend origin (the Google sign-in return target) and extra comma-separated CORS origins |
+| `STAGE_GOOGLE_CLIENT_ID` / `STAGE_GOOGLE_CLIENT_SECRET` | Optional Google OAuth. The callback is derived from the API's hostname. |
+| `STAGE_TESTER_CIDR` | Optional single allowed CIDR. Empty means public ingress. |
+| `STAGE_ALERT_EMAIL` / `STAGE_BUDGET_START` | Budget alert recipient and the first day of the current month |
+
+```sh
+az group create -n rg-studymate-stage-kr -l koreacentral
+az deployment group what-if -g rg-studymate-stage-kr -p infra/azure/staging.bicepparam
+az deployment group create  -g rg-studymate-stage-kr -p infra/azure/staging.bicepparam
+```
+
+Review the what-if output before every deployment. Redeploying with a new `STAGE_IMAGE_DIGEST` rolls the API, worker and repair job together.
+
+## Database
+
+1. Create a Neon project with pgvector available and keep the owner connection for migrations only.
+2. Run migrations once from a trusted machine over a direct connection: `DATABASE_URL=<owner url> python -m alembic upgrade head` from `backend/`. Revisions are additive and take a migration lock.
+3. Create separate `api`, `worker` and `repair` logins with table- and column-level grants. Workers cannot read password hashes or email addresses. None of the runtime roles can create schema objects or modify `alembic_version`.
+
+## Building and publishing the API image
+
+```sh
+docker build -t ghcr.io/<owner>/<repo>:<commit> backend
+docker push ghcr.io/<owner>/<repo>:<commit>
+```
+
+The image installs hash-pinned Linux dependencies, verifies the model files against [`model-sha256.txt`](../backend/model-sha256.txt), loads models offline and runs as UID 10001. Record the pushed digest and deploy that digest, never a mutable tag.
+
+## Frontend
+
+Set `NEXT_PUBLIC_API_URL` in Vercel to the API's HTTPS origin. It must be a **Config** variable, because Vercel rejects Secret variables with a public prefix. The value is baked in at build time, so redeploy after changing it. Use a branch-scoped Preview entry to point a single preview branch at a different backend.
+
+## Google sign-in
+
+1. In Google Cloud Console, add `https://<api host>/auth/google/callback` to the OAuth client's authorized redirect URIs.
+2. Deploy with `STAGE_GOOGLE_CLIENT_ID`, `STAGE_GOOGLE_CLIENT_SECRET` and `STAGE_FRONTEND_ORIGIN` set. The frontend origin must also be an allowed CORS origin, which the template guarantees.
+
+## Operations
+
+| Task | How |
+| --- | --- |
+| Health | `GET /health` (liveness), `/startup`, `/ready` (database revision check, cached for 5 minutes) |
+| API logs | `az containerapp logs show -n sm-stage-api -g <rg> --type console` |
+| Worker runs | `az containerapp job execution list -n sm-stage-worker -g <rg>` |
+| Immediate repair | Start the repair job, or run `python -m app.jobs.reconcile` with the repair login |
+| Retrieval traces | JSON lines on the `rag.trace` logger with stage timings and candidate counts |
+
+**Capacity.** Groq's free tier allows about 1,000 requests and 200,000 tokens a day for GPT-OSS 20B. `PROVIDER_RPM=24` and `PROVIDER_RPD=800` leave headroom, and new chats are admitted only below 80 % of each cap. In practice the token budget allows roughly 40–60 chats a day, shared by all users.
+
+**Cost.** Everything scales to zero when idle. Container Apps bills about $0.22 per awake hour at 2 vCPU / 4 GiB, after a monthly free grant of roughly 25 such hours. Storage costs cents per month. The budget alerts at 50, 80 and 100 % of actual and forecast spend.
+
+**Latency.** A single upload waits for the queue poll and a worker cold start of about a minute. Uploads that arrive together share one cold start. The first chat after the API scales to zero waits for a cold start too, and the frontend shows a waking banner meanwhile.
+
+## Rollback
+
+- **Application:** redeploy the previous image digest. All three roles move together.
+- **Storage:** set `STORAGE_BACKEND=postgres` and `READ_PREFERENCE=legacy`, and keep Blob access until every external-only original has been copied back.
+- **Database:** migrations are additive and have no destructive downgrade. Restore an encrypted backup into an isolated database, then run `python -m app.jobs.restore <journal> --isolated-restore` against the copy so deletions recorded after the backup are applied again before reconnecting.
+
+## Local Azure emulation
+
+The Compose `emulator` profile starts Azurite on loopback for the storage and job tests.
+
+```sh
+docker compose --profile emulator up -d azurite
+STUDYMATE_TEST_AZURITE=1 python -m pytest -q -m "storage or jobs"
+```
+
+To run the queue locally, set `AZURITE=true`, `STORAGE_BACKEND=azure` and `QUEUE_BACKEND=azure` for the API, then run `python -m app.jobs.worker` with `PROCESS_ROLE=worker` in a second terminal.
