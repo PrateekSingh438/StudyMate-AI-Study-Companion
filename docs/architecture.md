@@ -70,12 +70,15 @@ flowchart TD
     DD --> GP[Grounded prompt<br/>S1..Sk tags]
     GP --> S[Stream tokens]
     S --> VF[Verifier: claims vs sources<br/>at most one revision]
-    VF --> D[Citations, exam links<br/>and trust badge]
+    VF -->|pass| D[Citations, exam links<br/>and trust badge]
+    VF -->|still fails| WH[Withheld, with the reason]
 ```
 
 - **Retrieval.** Up to 40 candidates from dense and keyword search are fused with reciprocal rank fusion (constant 60), reranked by `ms-marco-MiniLM-L-6-v2`, filtered at a score floor of −8 and deduplicated at Jaccard 0.8. At most five chunks reach the prompt.
-- **Verification.** Only a well-formed passing verdict earns a passing badge. A failed check triggers one revision, which is checked again. Unavailable or late verification is shown as neutral and never as a pass.
-- **Budgets.** Every turn has caps on steps, searches, provider calls, tokens and wall-clock time ([`budgets.py`](../backend/app/agent/budgets.py)). A deployment-wide limiter charges provider attempts per minute and per rolling day, and the error message says which limit was reached.
+- **Citations.** The prompt asks for one `[S1]`-style tag per factual sentence. Before validation, variants the model sometimes writes (`[S1, S2]`, `(S1)`, `【S1†L3】`, `[S1-S3]`) are normalised to canonical tags, and reworded refusals are mapped to the canonical refusal, so neither triggers a revision.
+- **Verification.** Only a well-formed passing verdict earns a passing badge. A failed check triggers one revision, which is checked again. If the revision still fails, the streamed draft is replaced by the refusal and `verification.withheld` is set with a `reason` (`citations` or `unsupported`), which the chat explains. Unavailable or late verification is shown as "Not verified", never as a pass.
+- **Length.** A draft that reaches its output cap is kept with a short notice that it was cut off, instead of being discarded.
+- **Budgets.** Every turn has caps on steps, searches, provider calls, tokens and wall-clock time ([`budgets.py`](../backend/app/agent/budgets.py)). Each call reserves its prompt plus its output cap; a streamed draft also holds a measured reservation for its check, so a draft that has been shown can always be checked. Reservations settle to actual use. A deployment-wide limiter charges provider attempts per minute and per rolling day, and the error event carries the server's explanation of which limit was reached.
 - **Durability.** Each turn is recorded in a run ledger keyed by a client `request_id`. Only one writer can publish a turn, so a retry or a second tab cannot duplicate or overwrite an answer.
 
 ### Stream contract
