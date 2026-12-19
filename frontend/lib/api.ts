@@ -1,6 +1,7 @@
 // API client for the StudyMate backend. Centralizes the base URL, auth header,
 // and JSON handling. The one non-trivial piece is streamChat(), which consumes
-// the backend's Server-Sent Events stream (token events, then a final done event).
+// the backend's Server-Sent Events stream: progress events, provisional draft
+// tokens, then a final done event carrying the checked answer.
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -90,6 +91,9 @@ export interface Verification {
   rechecked?: boolean;
   unsupported?: string[];
   revised?: boolean;
+  // The draft did not hold up and the refusal replaced it; reason says why.
+  withheld?: boolean;
+  reason?: "citations" | "unsupported";
 }
 export interface ChatMessage {
   id?: number;
@@ -364,28 +368,6 @@ export interface Stats {
 }
 export const getStats = (token: string) => req<Stats>("/stats", token);
 
-// ---- Site-wide counters (public; powers social proof + profile community card) ----
-export interface SiteStats {
-  total_users: number;
-  total_questions: number;
-  total_documents: number;
-  total_visits: number;
-}
-export const getSiteStats = () => req<SiteStats>("/stats/site", null);
-// Counts a visit (deduped client-side to once per browser-day) and returns counts.
-// The day marker is only written once the visit actually registered, so a failed
-// request gets retried on the next load instead of being lost.
-export async function recordVisit(): Promise<SiteStats> {
-  const key = "sm_visit_day";
-  const today = new Date().toISOString().slice(0, 10);
-  if (typeof window === "undefined" || localStorage.getItem(key) === today) {
-    return getSiteStats();
-  }
-  const stats = await req<SiteStats>("/stats/visit", null, { method: "POST" });
-  localStorage.setItem(key, today);
-  return stats;
-}
-
 export const recordQuizAttempt = (
   token: string,
   kbId: number,
@@ -414,11 +396,48 @@ export const runStatus = (token: string, request: string, run?: string) =>
 export const cancelRun = (token: string, run: string) =>
   req<Run>('/chat/runs/' + encodeURIComponent(run) + '/cancel', token, { method: "POST" });
 
-const stages: Record<string, string> = {
-  planning: "Planning searches", refining: "Refining the search", writing: "Writing an answer",
-  search_notes: "Searching notes", search_exam_papers: "Checking exam papers",
-  retrieve_evidence: "Looking for sources", verifying: "Checking sources", revision: "Revising the answer",
+// Where a run is in the agent loop. The chat shows these as a rail of steps.
+export type Step = "search" | "sources" | "write" | "check";
+export interface Progress {
+  run: string;
+  step: Step;
+  label: string;
+  sources?: number;
+  partial?: boolean;
+  // Times the check sent the answer back to be rewritten.
+  revisions: number;
+  // Tokens have arrived: the visible text is a draft until the check passes.
+  drafting: boolean;
+}
+
+const tools: Record<string, string> = {
+  search_notes: "Searching your notes", search_exam_papers: "Checking exam papers",
+  retrieve_evidence: "Looking for sources",
 };
+
+// Fold one stream event into the run's progress; null when it changes nothing shown.
+export function advance(p: Progress, data: { type: string; [k: string]: unknown }): Progress | null {
+  switch (data.type) {
+    case "status":
+      if (data.stage === "writing") return { ...p, step: "write", label: "Writing the answer" };
+      return { ...p, step: "search", label: data.stage === "refining" ? "Refining the search" : "Planning searches" };
+    case "tool_started":
+      return { ...p, step: "search", label: tools[data.tool as string] ?? "Searching" };
+    case "evidence_ready": {
+      const n = Number(data.source_count) || 0;
+      return { ...p, step: "sources", sources: n, partial: !!data.partial,
+        label: data.partial ? "Some sources are missing" : `Found ${n} source${n === 1 ? "" : "s"}` };
+    }
+    case "token":
+      return p.drafting && p.step === "write" ? null : { ...p, step: "write", drafting: true, label: "Writing the answer" };
+    case "verifying":
+      return { ...p, step: "check", label: "Checking sources" };
+    case "revision":
+      return { ...p, step: "write", revisions: p.revisions + 1, label: "Revising the answer" };
+    default:
+      return null;
+  }
+}
 
 export async function streamChat(
   kbId: number,
@@ -436,7 +455,7 @@ export async function streamChat(
     content?: string;
   }) => void,
   opts: { model?: string; signal?: AbortSignal; regenerate?: boolean; targetId?: number;
-    requestId?: string; resume?: string; progress?: (run: string, label: string) => void } = {},
+    requestId?: string; resume?: string; progress?: (p: Progress) => void } = {},
 ) {
   const runId = opts.requestId ?? crypto.randomUUID();
   const path = opts.resume ? "runs/" + encodeURIComponent(opts.resume) + "/resume" : kbId;
@@ -474,7 +493,8 @@ export async function streamChat(
   const reader = res.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let buffer = "", current = opts.resume, seq = 0, conversation = conversationId;
-  const interrupted = new Error("The answer was interrupted. Check the saved conversation.");
+  let progress: Progress | null = null;
+  const interrupted = new Error("The answer was interrupted.");
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -497,21 +517,23 @@ export async function streamChat(
                 || (conversation && data.conversation_id !== conversation)) throw interrupted;
             current = data.run_id;
             conversation = data.conversation_id;
-            opts.progress?.(data.run_id, "Starting");
+            progress = { run: data.run_id, step: "search", label: opts.resume ? "Resuming" : "Starting",
+              revisions: 0, drafting: false };
+            opts.progress?.(progress);
           } else if (data.seq !== seq + 1 || data.type === "run_started") throw interrupted;
           seq = data.seq;
-          const label = data.type === "status" ? stages[data.stage]
-            : data.type === "tool_started" ? stages[data.tool]
-            : data.type === "evidence_ready" ? (data.partial ? "Some sources are missing" : "Sources ready")
-            : data.type === "token" ? "Checking sources" : stages[data.type];
-          if (typeof label === "string") opts.progress?.(data.run_id, label);
+          const next: Progress | null = progress && advance(progress, data);
+          if (next) opts.progress?.(progress = next);
         } else if (opts.requestId || seq || data?.v != null) throw interrupted;
         if (data.type === "token") {
           if (typeof data.content !== "string") throw interrupted;
           onToken(data.content);
         } else if (data.type === "cancelled") throw new Error("Stopped");
         else if (data.type === "error") {
-          if (data.code === "provider_limited") throw new Error("Model limit reached. Try again later.");
+          if (data.code === "provider_limited") {
+            throw new Error(typeof data.detail === "string" && data.detail ? data.detail
+              : "The model's rate limit was reached. Try again in a minute.");
+          }
           throw data.error ? new Error(data.error) : interrupted;
         } else if (data.type === "done") {
           if (data.run_id !== (current || runId) || !data.message_id || !data.conversation_id
