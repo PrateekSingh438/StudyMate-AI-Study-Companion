@@ -1,6 +1,10 @@
-"""Groq catalog and bounded client shared by chat and structured study tools."""
+"""Provider catalogs and bounded clients shared by chat and study tools."""
+import json
+import logging
 from functools import lru_cache
+from types import SimpleNamespace
 
+import httpx
 from groq import APIConnectionError, Groq
 
 from ..config import settings
@@ -16,6 +20,15 @@ AVAILABLE_MODELS = [
      "capabilities": ["chat", "stream", "json"]},
 ]
 _CAPS = {entry["id"]: entry["capabilities"] for entry in AVAILABLE_MODELS}
+FREE_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+FREE_MODELS = [
+    {"id": FREE_MODEL, "label": "Nemotron 3.5 Super (Free)", "description": "OpenRouter free model",
+     "capabilities": ["chat", "stream", "json"]},
+]
+
+
+def model_catalog():
+    return FREE_MODELS if settings.llm_provider == "openrouter" else AVAILABLE_MODELS
 
 
 class ProviderError(Exception):
@@ -27,6 +40,12 @@ class ProviderError(Exception):
 
 
 def resolve_model(model: str | None, capability="chat") -> str:
+    if settings.llm_provider == "openrouter":
+        if model is None or model in RETIRED or model in _CAPS or model == "recursive/flint-v1.1:free":
+            model = FREE_MODEL
+        if model != FREE_MODEL or capability not in FREE_MODELS[0]["capabilities"]:
+            raise ProviderError(422)
+        return model
     if model is None or model in RETIRED:
         model = settings.groq_model if settings.groq_model in _CAPS else DEFAULT_MODEL
     if capability not in _CAPS.get(model, ()):
@@ -39,6 +58,66 @@ def _client():
     if not settings.groq_api_key:
         raise ProviderError()
     return Groq(api_key=settings.groq_api_key, timeout=35, max_retries=0)
+
+
+@lru_cache
+def _openrouter_client():
+    if not settings.openrouter_api_key:
+        raise ProviderError()
+    return httpx.Client(
+        base_url="https://openrouter.ai/api/v1/",
+        headers={"Authorization": f"Bearer {settings.openrouter_api_key}"},
+        timeout=35,
+        follow_redirects=False,
+    )
+
+
+class _OpenRouterStream:
+    def __init__(self, response):
+        self.response = response
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.response.close()
+
+    def __iter__(self):
+        for line in self.response.iter_lines():
+            if not line.startswith("data: "):
+                continue
+            payload = line[6:]
+            if payload == "[DONE]":
+                return
+            chunk = json.loads(payload, object_hook=lambda data: SimpleNamespace(**data))
+            if getattr(chunk, "error", None):
+                raise ProviderError()
+            yield chunk
+        raise ProviderError()
+
+
+def _openrouter_create(**kwargs):
+    timeout = kwargs.pop("timeout", 35)
+    kwargs["max_tokens"] = kwargs.pop("max_completion_tokens")
+    kwargs.pop("reasoning_effort")
+    kwargs.pop("include_reasoning")
+    kwargs["reasoning"] = {"enabled": False, "exclude": True}
+    kwargs["provider"] = {"require_parameters": True, "max_price": {"prompt": 0, "completion": 0}}
+    streaming = kwargs["stream"]
+    client = _openrouter_client()
+    request = client.build_request("POST", "chat/completions", json=kwargs, timeout=timeout)
+    response = client.send(request, stream=streaming)
+    try:
+        response.raise_for_status()
+        if streaming:
+            return _OpenRouterStream(response)
+        result = json.loads(response.content, object_hook=lambda data: SimpleNamespace(**data))
+        if getattr(result, "error", None):
+            raise ProviderError()
+        return result
+    finally:
+        if not streaming or not response.is_success:
+            response.close()
 
 
 def _create(messages, temperature, max_tokens, model, stream=False, response_format=None):
@@ -65,11 +144,15 @@ def _create(messages, temperature, max_tokens, model, stream=False, response_for
                 stage.budget.guard()
             kwargs["timeout"] = stage.remaining()
         try:
-            response = _client().chat.completions.create(**kwargs)
+            if settings.llm_provider == "openrouter":
+                response = _openrouter_create(**kwargs)
+            else:
+                response = _client().chat.completions.create(**kwargs)
             return response, (receipt, stage, (prompt, output))
         except Exception as exc:
-            code = getattr(exc, "status_code", None)
-            transient = isinstance(exc, (APIConnectionError, TimeoutError)) or code in {500, 502, 503, 504}
+            code = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+            logging.getLogger(__name__).warning("Generation rejected provider=%s status=%s", settings.llm_provider, code)
+            transient = isinstance(exc, (APIConnectionError, TimeoutError, httpx.TransportError)) or code in {500, 502, 503, 504}
             if stage and transient and not stage.budget.used["retries"]:
                 stage.budget.take("retries")
                 continue
@@ -111,17 +194,26 @@ def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = 
                     ticket[1].remaining()
                 if getattr(chunk, "usage", None) or getattr(getattr(chunk, "x_groq", None), "usage", None):
                     last = chunk
-                if not chunk.choices:
+                if not getattr(chunk, "choices", None):
                     continue
                 choice = chunk.choices[0]
-                delta = choice.delta.content
+                delta = getattr(choice.delta, "content", None)
                 if delta:
                     content |= bool(delta.strip())
                     yield delta
-                if choice.finish_reason:
+                if getattr(choice, "finish_reason", None):
                     finished = choice.finish_reason == "stop"
     except Exception:
         raise ProviderError() from None
     _settle(ticket, last)
     if not (content and finished):
         raise ProviderError()
+
+
+def close_client():
+    if getattr(_client, "cache_info", None) and _client.cache_info().currsize:
+        _client().close()
+        _client.cache_clear()
+    if _openrouter_client.cache_info().currsize:
+        _openrouter_client().close()
+        _openrouter_client.cache_clear()

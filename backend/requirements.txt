@@ -1,3 +1,4 @@
 -r requirements-base.txt
+-r requirements-cloud.txt
 sentence-transformers==5.5.1
 rapidocr-onnxruntime==1.4.4

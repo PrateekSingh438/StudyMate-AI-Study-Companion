@@ -13,7 +13,7 @@ import json
 import re
 import numpy as np
 from sqlalchemy import select, func, text as sa_text
-from .providers import embedder
+from .providers import embedder, forward
 from ..config import settings
 from ..database import SessionLocal, is_postgres
 from ..models import Chunk, Document
@@ -26,7 +26,7 @@ _QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
 def embed(texts):
-    return embedder().encode(texts, normalize_embeddings=True).tolist()
+    return forward(embedder().encode, texts, normalize_embeddings=True).tolist()
 
 
 def contextual_text(text: str, metadata: dict) -> str:
@@ -47,7 +47,7 @@ def contextual_text(text: str, metadata: dict) -> str:
 
 def embed_query(query: str):
     prefix = _QUERY_PREFIX if "bge" in settings.embed_model.lower() else ""
-    return embedder().encode([prefix + query], normalize_embeddings=True).tolist()[0]
+    return forward(embedder().encode, [prefix + query], normalize_embeddings=True).tolist()[0]
 
 
 def _active(kb_id, *extra):

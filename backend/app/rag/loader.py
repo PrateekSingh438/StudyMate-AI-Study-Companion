@@ -27,7 +27,9 @@ def _get_ocr():
     global _ocr_engine
     if _ocr_engine is None:
         from rapidocr_onnxruntime import RapidOCR
-        _ocr_engine = RapidOCR()
+        import cv2
+        cv2.setNumThreads(1)
+        _ocr_engine = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
     return _ocr_engine
 
 
@@ -55,14 +57,22 @@ def _ocr_pages(path: str, page_numbers):
     import numpy as np
 
     out = {}
+    total = 0
     doc = fitz.open(path)
     try:
         for pno in page_numbers:
             page = doc[pno - 1]
             check_pixels(page.rect, 200)
-            pix = page.get_pixmap(dpi=200)  # higher dpi -> better OCR
-            img = cv2.imdecode(np.frombuffer(pix.tobytes("png"), np.uint8), cv2.IMREAD_COLOR)
-            out[pno] = _ocr_decoded(img)
+            # Cap the OCR working set even for a 20 MP source. The detector
+            # downsamples large inputs internally. Keep normal pages at 200 dpi.
+            dpi = min(200, max(1, int(2500 * 72 / max(page.rect.width, page.rect.height))))
+            pix = page.get_pixmap(dpi=dpi, colorspace=fitz.csRGB)
+            img = np.frombuffer(pix.samples_mv, np.uint8).reshape(pix.height, pix.width, 3)
+            out[pno] = _ocr_decoded(cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
+            total += len(out[pno])
+            if total > settings.max_text_chars:
+                raise ValueError("OCR text limit exceeded")
+            del img, pix
     finally:
         doc.close()
     return out
@@ -76,6 +86,8 @@ def check_pixels(rect, dpi):
 def extract_pages(path: str):
     # Raw image upload (e.g. a photo of notes) -> OCR directly as a single page.
     if os.path.splitext(path)[1].lower() in _IMAGE_EXTS:
+        if settings.max_ocr_pages < 1:
+            raise ValueError('OCR disabled')
         return [{"page": 1, "text": _ocr_image_file(path)}], 0
 
     reader = PdfReader(path)

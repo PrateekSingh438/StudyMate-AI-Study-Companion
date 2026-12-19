@@ -458,7 +458,17 @@ export async function streamChat(
   if (!res.ok || !res.body) {
     if (res.status === 401) window.location.replace("/login?expired=1");
     if (res.status === 409) throw new Error("Conversation changed. Reload it before retrying.");
-    if (res.status === 429) throw new Error("Too many requests. Please wait a moment.");
+    if (res.status === 429) {
+      // The server distinguishes a short request burst from the daily model budget.
+      let detail = "Too many requests. Please wait a moment.";
+      try {
+        const body = await res.json();
+        if (typeof body?.detail === "string" && body.detail) detail = body.detail;
+      } catch {
+        /* keep generic message */
+      }
+      throw new Error(detail);
+    }
     throw new Error(`Chat failed (${res.status})`);
   }
   const reader = res.body.getReader();

@@ -104,6 +104,8 @@ class DocumentOut(BaseModel):
     error: str | None = None
     num_chunks: int
     skipped_pages: int
+    attempts: int = 0
+    size_bytes: int | None = None
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 

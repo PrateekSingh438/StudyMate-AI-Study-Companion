@@ -1,7 +1,7 @@
 # Local one-command stack: Postgres (with pgvector) + FastAPI backend + Next.js
 # frontend. Secrets (GROQ_API_KEY, SECRET_KEY) are read from a root .env file via
 # ${VAR} substitution — copy .env.example to .env and fill it in. Data persists in
-# named volumes (Postgres, uploads, HuggingFace model cache).
+# named volumes (Postgres and uploads).
 services:
   db:
     # pgvector image = stock Postgres 16 with the vector extension preinstalled.
@@ -13,7 +13,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -31,14 +31,35 @@ services:
       EMBED_MODEL: BAAI/bge-small-en-v1.5
       RERANK_MODEL: cross-encoder/ms-marco-MiniLM-L-6-v2
       UPLOAD_DIR: /app/uploads
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-postgres}
+      QUEUE_BACKEND: inline
+    mem_limit: 4g
+    cpus: 2
+    tmpfs:
+      - /tmp:size=536870912,mode=1777
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
     volumes:
       - uploads:/app/uploads
-      - hfcache:/root/.cache/huggingface
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+
+  azurite:
+    profiles: [emulator]
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    command: azurite --silent --skipApiVersionCheck --blobHost 0.0.0.0 --queueHost 0.0.0.0
+    environment:
+      AZURITE_ACCOUNTS: phasefive:c3ludGhldGljLXRlc3Qtb25seQ==
+    ports:
+      - "127.0.0.1:10000:10000"
+      - "127.0.0.1:10001:10001"
 
   frontend:
     build:
@@ -54,4 +75,3 @@ services:
 volumes:
   pgdata:
   uploads:
-  hfcache:

@@ -1,6 +1,10 @@
 """StudyMate API lifecycle and error boundaries."""
 import logging
 import threading
+import time
+from sqlalchemy import text
+from .database import SessionLocal
+from .runtime import Admission
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from starlette.formparsers import MultiPartException
@@ -10,6 +14,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 from fastapi.responses import JSONResponse
 from .config import settings
+from .storage import IntegrityFailure, Unavailable
 from .database import init_db
 from .rag.llm import ProviderError
 from .services.ingest_service import recover
@@ -62,6 +67,8 @@ def _check_secret_key():
 
 
 def _maintenance(stop):
+    if settings.queue_backend == 'azure':
+        return
     while not stop.wait(30):
         try:
             expire_abandoned()
@@ -76,15 +83,32 @@ def _maintenance(stop):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _check_secret_key()
-    init_db()
+    from .services.ingest_service import draining
+    draining.clear()
+    if settings.auto_migrate:
+        init_db()
+    if settings.warm_models:
+        from .rag.providers import embedder, cross_encoder
+        embedder()
+        cross_encoder()
+    app.state.started = True
+    app.state.checked = 0
+    app.state.db_ok = False
+    app.state.probe_lock = threading.Lock()
     stop = threading.Event()
     worker = threading.Thread(target=_maintenance, args=(stop,), daemon=True)
     worker.start()
     try:
         yield
     finally:
+        draining.set()
+        app.state.started = False
         stop.set()
         worker.join(timeout=2)
+        from .rag.llm import close_client
+        close_client()
+        if not worker.is_alive():
+            draining.clear()
 
 
 class UploadLimit:
@@ -118,6 +142,7 @@ class UploadLimit:
 app = FastAPI(title="StudyMate API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(UploadLimit)
+app.add_middleware(Admission)
 
 # Per-IP rate limiting (see ratelimit.py). Only routes decorated with
 # @limiter.limit(...) are throttled; /health and everything else are exempt.
@@ -144,6 +169,12 @@ app.include_router(stats_router.router)
 app.include_router(models_router.router)
 
 
+@app.exception_handler(IntegrityFailure)
+@app.exception_handler(Unavailable)
+async def storage_error(request, exc):
+    return JSONResponse({"detail": "Original temporarily unavailable"}, status_code=503)
+
+
 @app.exception_handler(ProviderError)
 async def unavailable(request, exc):
     return JSONResponse({"detail": str(exc)}, status_code=exc.status)
@@ -151,4 +182,28 @@ async def unavailable(request, exc):
 
 @app.get("/health", tags=["health"])
 def health():
+    return {"status": "ok"}
+
+
+@app.get("/startup", tags=["health"])
+def startup():
+    if not getattr(app.state, "started", False):
+        return JSONResponse({"status": "starting"}, 503)
+    return {"status": "ok"}
+
+
+@app.get("/ready", tags=["health"])
+def ready():
+    if not getattr(app.state, "started", False):
+        return JSONResponse({"status": "starting"}, 503)
+    with app.state.probe_lock:
+        if time.monotonic() >= app.state.checked:
+            try:
+                with SessionLocal() as db:
+                    app.state.db_ok = db.scalar(text("SELECT version_num FROM alembic_version")) == "006_outbox"
+            except Exception:
+                app.state.db_ok = False
+            app.state.checked = time.monotonic() + (300 if app.state.db_ok else 30)
+    if not app.state.db_ok:
+        return JSONResponse({"status": "waiting"}, 503)
     return {"status": "ok"}

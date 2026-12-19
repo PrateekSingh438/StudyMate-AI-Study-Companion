@@ -62,6 +62,21 @@ def test_v1_duplicate_replay_and_digest(client, owner, course, monkeypatch):
         assert db.query(Message).count() == 2
 
 
+def test_failed_optional_rewrite_returns_no_evidence(client, owner, course, monkeypatch):
+    from app.agent import nodes
+
+    monkeypatch.setattr(retriever, "retrieve", lambda *args, **kwargs: [])
+
+    def unavailable(*args, **kwargs):
+        raise llm.ProviderError()
+
+    monkeypatch.setattr(nodes, "chat", unavailable)
+    result = events(client, owner, course, question="What are skills?")
+    assert result[-1]["type"] == "done"
+    assert result[-1]["citations"] == []
+    assert "".join(event["content"] for event in result if event["type"] == "token") == NOT_FOUND_ANSWER
+
+
 def test_closed_tools_and_dag():
     from app.agent.tools import Plan, Search
     for bad in [
@@ -210,6 +225,29 @@ def test_failed_revision_replaced_with_refusal(client, owner, course, evidence, 
     assert result[-1]["content"] == NOT_FOUND_ANSWER
     with SessionLocal() as db:
         assert db.query(Message).filter_by(role="assistant").one().content == NOT_FOUND_ANSWER
+
+
+def test_optional_verifier_timeout_preserves_unverified_answer(client, owner, course, evidence, monkeypatch):
+    import time
+    from app.agent import nodes
+    from app.agent.budgets import STAGES
+
+    monkeypatch.setitem(STAGES, "verify", (.05, 300))
+    monkeypatch.setattr(nodes, "chat_stream", lambda *a, **kw: iter(["Trees have nodes [S1]"]))
+
+    def slow_check(*args, **kwargs):
+        time.sleep(.2)
+        return dict(verdict="pass", unsupported=[])
+
+    monkeypatch.setattr(nodes, "self_check", slow_check)
+    result = events(client, owner, course, question="Explain trees")
+    assert result[-1]["type"] == "done"
+    assert result[-1]["citations"][0]["tag"] == "S1"
+    assert result[-1]["verification"]["verdict"] == "unavailable"
+    with SessionLocal() as db:
+        answer = db.query(Message).filter_by(role="assistant").one()
+        assert answer.content == "Trees have nodes [S1]"
+        assert json.loads(answer.verification)["verdict"] == "unavailable"
 
 
 def test_no_retry_after_revocation(client, owner, course, monkeypatch):
