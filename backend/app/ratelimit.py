@@ -51,7 +51,8 @@ def _capacity(db, stamp, calls, tokens, admission=False):
         if admission:
             calls_cap, tokens_cap = calls_cap * 4 // 5, tokens_cap * 4 // 5
         if used + calls > calls_cap or (total or 0) + tokens > tokens_cap:
-            raise HTTPException(429, "Model budget reached. Try again later.")
+            raise HTTPException(429, "Model budget reached. Try again in a minute." if seconds == 60
+                                else "Daily model budget reached. Try again tomorrow.")
 
 
 def provider_admission(db):
