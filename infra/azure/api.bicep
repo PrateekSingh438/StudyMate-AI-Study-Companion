@@ -2,7 +2,8 @@ param name string
 param config object
 param managed object
 param frontendOrigin string
-param testerCidr string
+@description('Single allowed CIDR, or empty for public ingress.')
+param testerCidr string = ''
 @secure()
 param signingKey string
 @secure()
@@ -16,6 +17,12 @@ param openrouterApiKey string = ''
 param groqApiKey string = ''
 @description('Extra comma-separated CORS origins, such as a local browser origin.')
 param extraOrigins string = ''
+param googleClientId string = ''
+@secure()
+param googleClientSecret string = ''
+
+var google = !empty(googleClientId) && !empty(googleClientSecret)
+var callback = 'https://${name}.${config.domain}/auth/google/callback'
 
 // Groq free limits for GPT-OSS 20B are about 30/min and 1,000/day. OpenRouter free models allow 50/day.
 var providerEnv = !empty(groqApiKey) ? [
@@ -51,7 +58,7 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
       activeRevisionsMode: 'Single'
       ingress: {
         external: true
-        ipSecurityRestrictions: [{ name: 'pilot', action: 'Allow', ipAddressRange: testerCidr }]
+        ipSecurityRestrictions: empty(testerCidr) ? [] : [{ name: 'pilot', action: 'Allow', ipAddressRange: testerCidr }]
         targetPort: 8000
         transport: 'auto'
         allowInsecure: false
@@ -64,7 +71,9 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
         { name: 'openrouter-api-key', value: openrouterApiKey }
       ], empty(groqApiKey) ? [] : [
         { name: 'groq-api-key', value: groqApiKey }
-      ])
+      ], google ? [
+        { name: 'google-client-secret', value: googleClientSecret }
+      ] : [])
       registries: [{ server: 'ghcr.io', username: config.registryUser, passwordSecretRef: 'pull' }]
     }
     template: {
@@ -84,7 +93,11 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
           { name: 'TELEMETRY', value: 'true' }
           { name: 'FRONTEND_URL', value: frontendOrigin }
           { name: 'CORS_ORIGINS', value: empty(extraOrigins) ? frontendOrigin : '${frontendOrigin},${extraOrigins}' }
-        ], providerEnv)
+        ], providerEnv, google ? [
+          { name: 'GOOGLE_CLIENT_ID', value: googleClientId }
+          { name: 'GOOGLE_CLIENT_SECRET', secretRef: 'google-client-secret' }
+          { name: 'GOOGLE_REDIRECT_URI', value: callback }
+        ] : [])
         probes: [for probe in probes: {
           type: probe.type
           httpGet: { path: probe.path, port: 8000 }

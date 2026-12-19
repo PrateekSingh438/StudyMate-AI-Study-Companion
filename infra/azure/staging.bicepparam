@@ -1,7 +1,7 @@
 using './main.bicep'
 param location = readEnvironmentVariable('STAGE_LOCATION', 'koreacentral')
 param prefix = 'sm-stage'
-param testerCidr = readEnvironmentVariable('STAGE_TESTER_CIDR')
+param testerCidr = readEnvironmentVariable('STAGE_TESTER_CIDR', '')
 param image = readEnvironmentVariable('STAGE_IMAGE_DIGEST')
 param frontendOrigin = readEnvironmentVariable('STAGE_FRONTEND_ORIGIN')
 param registryUser = readEnvironmentVariable('STAGE_REGISTRY_USER')
@@ -13,5 +13,7 @@ param signingKey = readEnvironmentVariable('STAGE_SIGNING_KEY')
 param openrouterApiKey = readEnvironmentVariable('STAGE_OPENROUTER_API_KEY', '')
 param groqApiKey = readEnvironmentVariable('STAGE_GROQ_API_KEY', '')
 param extraOrigins = readEnvironmentVariable('STAGE_EXTRA_ORIGINS', '')
+param googleClientId = readEnvironmentVariable('STAGE_GOOGLE_CLIENT_ID', '')
+param googleClientSecret = readEnvironmentVariable('STAGE_GOOGLE_CLIENT_SECRET', '')
 param alertEmail = readEnvironmentVariable('STAGE_ALERT_EMAIL')
 param budgetStart = readEnvironmentVariable('STAGE_BUDGET_START')

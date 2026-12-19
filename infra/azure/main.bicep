@@ -24,7 +24,11 @@ param openrouterApiKey string = ''
 param groqApiKey string = ''
 param frontendOrigin string
 param extraOrigins string = ''
-param testerCidr string
+param googleClientId string = ''
+@secure()
+param googleClientSecret string = ''
+@description('Single allowed CIDR, or empty for public ingress.')
+param testerCidr string = ''
 @secure()
 param alertEmail string
 @description('First day of current UTC month, ISO 8601')
@@ -81,6 +85,7 @@ module budget 'budget.bicep' = {
 
 var common = {
   environment: environment.outputs.id
+  domain: environment.outputs.domain
   location: location
   tags: tags
   image: image
@@ -110,6 +115,8 @@ module api 'api.bicep' = {
     openrouterApiKey: openrouterApiKey
     groqApiKey: groqApiKey
     extraOrigins: extraOrigins
+    googleClientId: googleClientId
+    googleClientSecret: googleClientSecret
   }
   dependsOn: [budget]
 }

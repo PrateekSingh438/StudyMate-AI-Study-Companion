@@ -122,3 +122,24 @@ def test_repair_quarantines_changed_authority(local, owner, client, monkeypatch)
         assert db.query(Outbox).one().quarantine == "scope-changed"
         assert db.query(Document).one().status == "failed"
         assert not db.query(Chunk).count()
+
+
+@pytest.mark.fast
+def test_worker_drains_queue_within_limits(monkeypatch):
+    from app.jobs import worker
+    from app.services.ingest_service import draining
+
+    calls = iter([True, True, False, True])
+    monkeypatch.setattr(worker, "once", lambda: next(calls))
+    assert worker.drain() == 2  # stops at the first empty receive
+
+    monkeypatch.setattr(worker, "once", lambda: True)
+    assert worker.drain(limit=3) == 3
+    ticks = iter([0, 0, 100, 400, 400])
+    assert worker.drain(deadline=300, clock=lambda: next(ticks)) == 2
+
+    draining.set()
+    try:
+        assert worker.drain() == 0
+    finally:
+        draining.clear()

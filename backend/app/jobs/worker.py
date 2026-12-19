@@ -1,9 +1,10 @@
-"""Receive at most one Azure Storage Queue message per invocation."""
+"""Drain Azure Storage Queue messages, one at a time, within one job execution."""
 import json
 import logging
 import re
 import signal
 import threading
+import time
 from os import _exit
 
 from ..database import SessionLocal
@@ -47,13 +48,30 @@ def handle(receipt):
 
 
 def once():
+    """Handle at most one message. Returns whether one was received."""
     from ..cost import allowed
     if not allowed("ingest"):
-        return
+        return False
     client = queue()
     msg = next(iter(client.receive_messages(messages_per_page=1, visibility_timeout=120)), None)
     if msg and not draining.is_set():
         handle(Receipt(client, msg))
+    return bool(msg)
+
+
+# Each execution pays a cold start (image pull and model load), so later messages
+# reuse it. Stop early enough that a started document finishes before the 900 s watchdog.
+DRAIN_SECONDS = 300
+DRAIN_LIMIT = 25
+
+
+def drain(deadline=DRAIN_SECONDS, limit=DRAIN_LIMIT, clock=time.monotonic):
+    start, handled = clock(), 0
+    while handled < limit and clock() - start < deadline and not draining.is_set():
+        if not once():
+            break
+        handled += 1
+    return handled
 
 
 if __name__ == "__main__":
@@ -62,7 +80,7 @@ if __name__ == "__main__":
     watchdog.daemon = True
     watchdog.start()
     try:
-        once()
+        drain()
     except Exception:
         logging.error("Delivery deferred")
         raise SystemExit(1) from None
