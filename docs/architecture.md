@@ -55,6 +55,8 @@ flowchart LR
 
 ## Chat
 
+A budgeted agent controller runs each turn. The README's [Agentic chat](../README.md#agentic-chat) section diagrams its steps, guardrails and the opt-in LangGraph planner. The flow below shows the retrieval path in more detail.
+
 ```mermaid
 flowchart TD
     Q[Question] --> RT{Router}
