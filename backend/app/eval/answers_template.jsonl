@@ -1,0 +1,9 @@
+# Example questions for app/eval/answers.py, written against the one-click sample course.
+# Replace them with about 50 questions from a real course: roughly 40 the notes answer and 10 they do not.
+{"id": "bst-order", "question": "What ordering rule does a binary search tree keep between a node and its subtrees?", "expect": "answer", "pages": [["DS_notes.pdf", 1]]}
+{"id": "bst-skew", "question": "Why does searching a skewed binary search tree take linear time?", "expect": "answer", "pages": [["DS_notes.pdf", 1]]}
+{"id": "avl", "question": "How does an AVL tree stay balanced after an insertion?", "expect": "answer", "pages": [["DS_notes.pdf", 1]]}
+{"id": "inorder", "question": "Which traversal visits the keys of a BST in ascending order?", "expect": "answer", "pages": [["DS_notes.pdf", 1]]}
+{"id": "exam-avl", "question": "How many marks was the AVL tree question worth in the past paper?", "expect": "answer", "pages": [["DS_exam.pdf", 1]]}
+{"id": "dijkstra", "question": "How does Dijkstra's algorithm choose the next vertex to visit?", "expect": "refuse"}
+{"id": "red-black", "question": "What colour rules does a red-black tree enforce?", "expect": "refuse"}
