@@ -115,7 +115,7 @@ export default function BenchmarkPage() {
               <a className="underline" href={repository + "/commit/" + run.commit}>{run.commit.slice(0, 8)}</a>
             </p>
           ))}
-          <a className="inline-block underline" href={repository + "/blob/feat/phase-2-retrieval/docs/phase-2.md"}>
+          <a className="inline-block underline" href={repository + "/blob/main/docs/evaluation.md"}>
             Methodology and limitations
           </a>
         </footer>

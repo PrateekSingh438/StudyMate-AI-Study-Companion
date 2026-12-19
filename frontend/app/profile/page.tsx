@@ -15,7 +15,7 @@ import {
 
 // Read an image File, draw it center-cropped into a square canvas, and return a
 // compressed JPEG data URL. Keeps avatars small enough to store in the DB column
-// (no file server needed — works on ephemeral hosting like HF Spaces).
+// (no file server or object storage needed for avatars).
 function fileToAvatarDataUrl(file: File, size = 256): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
