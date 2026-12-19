@@ -17,7 +17,7 @@ var event = {
     scale: {
       minExecutions: 0
       maxExecutions: 1
-      pollingInterval: 30
+      pollingInterval: 10
       rules: [{
         name: 'ingest'
         type: 'azure-queue'
