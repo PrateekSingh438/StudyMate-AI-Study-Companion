@@ -102,3 +102,19 @@ def test_openrouter_free_route_and_stream(monkeypatch):
         monkeypatch.setattr(llm, "reserve_provider", lambda tokens: "mock")
         assert llm.chat([], response_format={"type": "json_object"}) == "{}"
         assert list(llm.chat_stream([])) == ["hi"]
+
+
+def test_openrouter_stage_wait_preserves_turn_deadline(monkeypatch):
+    from app.agent.budgets import Budget, current_stage
+
+    monkeypatch.setattr(llm.settings, "llm_provider", "openrouter")
+    budget = Budget(clock=lambda: 0)
+    with budget.stage("talk") as duration:
+        assert duration == 18
+        assert current_stage.get().output == 180
+    budget.deadline = 5
+    with budget.stage("talk") as duration:
+        assert duration == 2  # reserve three seconds for finalization
+    monkeypatch.setattr(llm.settings, "llm_provider", "groq")
+    with Budget(clock=lambda: 0).stage("talk") as duration:
+        assert duration == 6

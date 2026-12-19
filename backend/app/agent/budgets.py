@@ -10,6 +10,8 @@ from pathlib import Path
 from threading import Event
 from time import monotonic
 
+from ..config import settings
+
 SIMPLE = dict(steps=16, nodes=18, tasks=1, parallel=1, cpu=1, tools=7, searches=3,
               rewrites=1, revisions=1, checks=2, candidates=40, chunks=5, input=2200,
               generated=1800, calls=4, tokens=5500, seconds=40, retries=1)
@@ -102,6 +104,13 @@ class Budget:
         duration, output = STAGES[name]
         if name == "draft" and self.limits is COMPLEX:
             duration, output = 25, 1100
+        # Free OpenRouter requests can spend several seconds waiting for a
+        # provider. Keep the overall turn deadline and token limits intact.
+        if settings.llm_provider == "openrouter":
+            duration = max(duration, {
+                "talk": 18, "plan": 14, "rewrite": 12, "draft": 22,
+                "verify": 15, "revise": 22,
+            }.get(name, duration))
         seconds = min(duration, self.remaining(final=name == "commit"))
         stage = Stage(self, self.clock() + seconds, output, checking)
         token = current_stage.set(stage)
