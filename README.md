@@ -10,7 +10,7 @@ The retrieval pipeline is written in plain Python, with no LangChain or LlamaInd
 
 - **Grounded, cited answers.** Responses stream over SSE with clickable `[S1]` citations that open the highlighted PDF page. Questions the documents cannot answer get a deterministic refusal.
 - **Hybrid retrieval with reranking.** pgvector cosine search and PostgreSQL full-text search are fused with reciprocal rank fusion, then reranked by a cross-encoder. On the labeled benchmark this lifts MRR@3 from **.73 to .92** at a **.98 hit rate**.
-- **Self-checking answers.** A verifier compares every claim with the cited sources and allows one bounded revision. The result appears as a trust badge, and a missing or late check is never shown as a pass.
+- **Agentic answer loop.** An agent controller routes each question, grades the evidence, rewrites the query once if search comes up empty, verifies every claim against the sources and revises once if a claim fails, all within strict step, call, token and time budgets. An optional LangGraph multi-hop planner handles comparison questions. See [Agentic chat](#agentic-chat).
 - **OCR ingestion.** Scanned papers and photos of notes are rendered with PyMuPDF and read with RapidOCR.
 - **Study tools.** Practice questions, scored quizzes, day-by-day study plans, topic rankings and insights mined from past exam papers, all validated against your notes.
 - **Built for production.** Durable queued indexing with fencing and automatic repair, exactly-once answer publication, SQL-enforced quotas, short-lived JWTs, PKCE Google sign-in, least-privilege database roles and infrastructure as code.
@@ -42,12 +42,80 @@ flowchart LR
 
 Ingestion, the chat pipeline, the streaming contract, storage modes, security and limits are described in [docs/architecture.md](docs/architecture.md).
 
+## Agentic chat
+
+Every chat turn is run by an **agent controller**, not a single prompt. The agent moves through explicit steps, and each step decides the next one from what it observed: whether the question needs retrieval, whether the evidence is good enough, and whether the draft survives verification. The steps live in [`backend/app/agent/nodes.py`](backend/app/agent/nodes.py).
+
+```mermaid
+flowchart TD
+    Q([Question]) --> RT{route}
+    RT -->|small talk| TK[talk<br/>answer from history]
+    RT -->|too vague| CL[safe<br/>ask which topic]
+    CL --> DN
+    RT -->|comparison or<br/>multi-part| PL[plan<br/>multi-hop, opt-in]
+    RT -->|follow-up| RW[rewrite<br/>resolve references]
+    RT -->|study question| SR[search<br/>hybrid + rerank]
+    RW --> SR
+    SR --> GR{grade<br/>evidence found?}
+    GR -->|no, first time| RW2[rewrite<br/>broaden query] --> SR
+    GR -->|no, already retried| SF[safe<br/>honest 'not found']
+    GR -->|yes| DR[draft<br/>stream grounded answer]
+    PL -.->|facet searches,<br/>see below| DR
+    DR --> VA{validate<br/>citations well-formed?}
+    VA -->|no| RV
+    VA -->|yes| VF{verify<br/>claims vs sources}
+    VF -->|fail| RV[revise<br/>one bounded rewrite] --> VA
+    VF -->|fail after revision| SF
+    VF -->|pass| EX[exam<br/>link past questions]
+    EX --> DN([done: answer, citations,<br/>trust badge])
+    TK --> DN
+    SF --> DN
+```
+
+**Guardrails on every turn**
+
+| Budget | Simple question | Complex question |
+| --- | ---: | ---: |
+| Agent steps / nodes | 16 / 18 | 24 / 30 |
+| Searches / tool calls | 3 / 7 | 5 / 12 |
+| Model calls | 4 | 6 |
+| Total tokens | 5,500 | 7,200 |
+| Wall-clock time | 40 s | 75 s |
+
+- **Bounded self-correction.** At most one query rewrite and one answer revision, so the agent can't loop or burn quota.
+- **Honest failure.** If evidence is missing or verification fails twice, the agent refuses instead of guessing. A missing or late check is never shown as a pass.
+- **Injection-resistant.** Retrieved text, filenames and earlier messages are treated as data. Only the user's own intent can select a tool or operation.
+- **Exactly-once answers.** A run ledger lets only one writer publish each turn, so retries and second tabs can't duplicate or overwrite answers.
+- **Observable.** Every step streams to the browser as a typed event (`tool_started`, `evidence_ready`, `verifying`, `revision`), which the UI shows as live progress.
+
+### Multi-hop planner (LangGraph, opt-in)
+
+The same steps can run as a **LangGraph** state graph ([`graph.py`](backend/app/agent/graph.py)). For comparison and multi-part questions, a rule-based planner ([`facets.py`](backend/app/agent/facets.py)) splits the question into 1–3 tasks, runs a search for each facet (a dependent search can use a term discovered by an earlier one) and merges the evidence before drafting.
+
+```mermaid
+flowchart LR
+    Q([Compare A and B]) --> PL[plan<br/>split into facets]
+    PL --> F1[search facet A]
+    PL --> F2[search facet B]
+    F1 --> MG{merge<br/>every facet covered?}
+    F2 --> MG
+    MG -->|missing facet| RF[shared reformulation<br/>search again] --> MG
+    MG -->|conflicting sources| VA[validate]
+    MG -->|covered| DR[draft<br/>max 8 evidence chunks]
+    DR --> VA --> VF[verify]
+    CK[(encrypted checkpoint<br/>after every step)] -.-> PL
+    CK -.-> MG
+```
+
+Interrupted runs can resume for 15 minutes from an encrypted checkpoint saved after every step. The planner is **off by default**: in a seeded evaluation on 180 held-out synthetic cases it completed 91/95 complex tasks, 4.2 points better than a static split but tied with a simpler multi-search method, so it didn't clear the bar for promotion ([evaluation](docs/evaluation.md#multi-hop-experiment)). Enable it per course with the `graph_enabled` and `multi_hop` flags.
+
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, react-markdown + KaTeX |
 | Backend | Python, FastAPI, SQLAlchemy 2, Alembic, Pydantic, slowapi |
+| Agent | Custom step controller with budgets and verification, LangGraph state graph with encrypted checkpoints |
 | Retrieval | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), pgvector, PostgreSQL full-text search, rank-bm25 |
 | Documents | pypdf, PyMuPDF, RapidOCR |
 | Generation | Groq (GPT-OSS 20B / 120B), optional OpenRouter free models |
