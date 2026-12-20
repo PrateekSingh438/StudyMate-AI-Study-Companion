@@ -4,6 +4,13 @@ Upload your course notes and past exam papers, then ask questions. StudyMate ans
 
 **[Live app](https://www.studymate.net.in)** · **[Benchmark](https://www.studymate.net.in/benchmark)** · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Evaluation](docs/evaluation.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.png">
+  <img src="docs/images/chat-light.png" alt="StudyMate answering why Dijkstra's algorithm fails with negative edge weights. The answer cites the lecture notes with [S2] and [S3] tags, carries a 'Verified against your sources' badge, lists its five sources and links a matching question from a past exam paper.">
+</picture>
+
+<sub>A real answer from GPT-OSS 20B, with the app running locally. The lecture notes and the exam paper are short samples written for this screenshot.</sub>
+
 The retrieval pipeline is written in plain Python, with no LangChain or LlamaIndex. Every stage (chunking, hybrid search, reranking and verification) is explicit, measured and can be switched off for comparison.
 
 ## Highlights
@@ -16,6 +23,13 @@ The retrieval pipeline is written in plain Python, with no LangChain or LlamaInd
 - **Study tools.** Practice questions, scored quizzes, day-by-day study plans, topic rankings and insights mined from past exam papers, all validated against your notes.
 - **Bring your own key, with model routing.** Users can switch from the shared free tier to their own Groq or Gemini key and pick two models: a strong one writes and revises answers, a fast one rewrites searches and checks answers. Keys are sealed with AES-GCM, bound to their owner, checked with the provider before saving and never shown again. See [Your own API key](#your-own-api-key).
 - **Built for production.** Durable queued indexing with fencing and automatic repair, exactly-once answer publication, SQL-enforced quotas, short-lived JWTs, PKCE Google sign-in, least-privilege database roles and infrastructure as code.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/source-dark.png">
+  <img src="docs/images/source-light.png" alt="The source drawer for citation S3: page 1 of the lecture notes PDF with the cited passage highlighted, and the cited snippet quoted below.">
+</picture>
+
+<sub>Clicking a citation opens the PDF page it came from, highlights the passage on the page and quotes it below.</sub>
 
 ## Architecture
 
