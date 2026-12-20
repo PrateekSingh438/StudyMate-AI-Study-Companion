@@ -15,18 +15,29 @@ Run from backend/ against a local API and a local database, never production:
     python -m app.eval.qasper ingest --api http://127.0.0.1:8010
     python -m app.eval.qasper retrieval   # part 1: every question, no model calls
     python -m app.eval.qasper answer --api http://127.0.0.1:8010   # part 2: resumable
-    python -m app.eval.qasper judge       # short answers and grades from a second model
+    python -m app.eval.qasper judge       # grades from Qwen on Groq (another model family)
     python -m app.eval.qasper score       # official F1 and the summary
+    python -m app.eval.qasper report      # one JSON with results and settings, for the repo
 
-QASPER_DATABASE_URL names the local database the API uses. Start the API with the
-production per-minute limits and Groq's full daily quota:
+QASPER_DATABASE_URL names the local database the API uses. Start the API the way the
+production image runs it: per-minute limits, two model threads, and the tokenizer
+vocabulary. Without TIKTOKEN_CACHE_DIR the app counts bytes as tokens and clips each
+source to about 55 words before drafting, which wrecks answers. Groq's own daily
+quota per model is the only daily cap:
 
     DATABASE_URL=$QASPER_DATABASE_URL QUEUE_BACKEND=inline STORAGE_BACKEND=postgres \\
-    PROVIDER_RPM=24 PROVIDER_TPM=8000 PROVIDER_RPD=1250 PROVIDER_TPD=250000 \\
+    PROVIDER_RPM=24 PROVIDER_TPM=8000 PROVIDER_RPD=5000 PROVIDER_TPD=1000000 \\
+    TIKTOKEN_CACHE_DIR=model-cache/tiktoken OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \\
     python -m uvicorn app.main:app --port 8010
 
+Fill the vocabulary cache once with TIKTOKEN_CACHE_DIR set and
+`python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"`.
+
 Each question waits for an empty one-minute provider window, so it is measured the
-way a single student would see it. Data and results stay in backend/eval_data/qasper.
+way a single student would see it. `answer --model` picks either chat model; with
+GPT-OSS 120B the draft uses 120B and the check uses 20B, as in production. The run
+stops when Groq keeps refusing, and resumes where it left off. Data and results stay
+in backend/eval_data/qasper.
 """
 import argparse
 import hashlib
@@ -56,14 +67,22 @@ EMAIL = "qasper-eval@example.com"
 LOCAL = {"127.0.0.1", "localhost", "::1"}
 NO_ANSWER = {"refused", "withheld"}
 DONE = NO_ANSWER | {"answered"}
-# Published baseline on the full test set, from the QASPER paper and dataset card.
-BASELINE = {"model": "LED-base (Dasigi et al., 2021)", "answer_f1": 33.63, "evidence_f1": 39.37}
+# The official baseline's scores as the dataset card reports them (fine-tuned LED, Longformer).
+BASELINE = {"model": "official LED baseline (allenai/qasper-led-baseline)", "answer_f1": 33.63,
+            "evidence_f1": 39.37, "source": "https://huggingface.co/datasets/allenai/qasper"}
 
 DATA = Path(os.environ.get("QASPER_DIR") or Path(__file__).resolve().parents[2] / "eval_data" / "qasper")
 RAW, PDFS, OUT = DATA / "raw" / "test", DATA / "pdfs", DATA / "results"
 GOLD, EVALUATOR = RAW / "qasper-test-v0.3.json", RAW / "qasper_evaluator.py"
 COURSES, SAMPLE_FILE = DATA / "courses.json", DATA / "sample.json"
-ANSWERS, JUDGED = OUT / "answers.jsonl", OUT / "judged.jsonl"
+ANSWERS, JUDGED, SUFFIX = OUT / "answers.jsonl", OUT / "judged.jsonl", ""
+
+
+def use_run(name):
+    """Keep a second pass (another model on the same sample) in its own files."""
+    global ANSWERS, JUDGED, SUFFIX
+    SUFFIX = "" if name == "main" else "-" + re.sub(r"[^A-Za-z0-9.-]+", "-", name)
+    ANSWERS, JUDGED = OUT / f"answers{SUFFIX}.jsonl", OUT / f"judged{SUFFIX}.jsonl"
 
 CSS = ("@page {size: letter; margin: 0.8in;} body {font-family: 'Segoe UI', Arial, sans-serif; font-size: 10pt;"
        " line-height: 1.35;} h1 {font-size: 16pt;} h2 {font-size: 12pt; margin: 12pt 0 4pt;}"
@@ -213,11 +232,15 @@ def retrieval_scores(mapped, golds):
 # --- Scoring helpers ----------------------------------------------------------
 
 _CITE = re.compile(r"\s*\[S\d+\]")
+# Typographic characters the model writes and a reader sees as plain hyphens, spaces and quotes.
+_PLAIN = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-",
+                        "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2018": "'", "\u2019": "'",
+                        "\u201c": '"', "\u201d": '"'})
 
 
 def clean_answer(text):
-    """Drop citation tags and markdown, which the student reads past and F1 would count."""
-    return _norm(re.sub(r"[*_`#>|]+", " ", _CITE.sub("", text)))
+    """Drop citation tags, markdown and typography, which the student reads past and F1 would count."""
+    return _norm(re.sub(r"[*_`#>|]+", " ", _CITE.sub("", text.translate(_PLAIN))))
 
 
 _PUNCTUATION = set(string.punctuation)
@@ -467,8 +490,18 @@ def _variants():
     from ..rag.store import keyword_search
 
     n = settings.retrieve_candidates
+
+    def no_floor(kb, q):  # the reranker's ordering without its score floor
+        floor = settings.rerank_score_floor
+        settings.rerank_score_floor = float("-inf")
+        try:
+            return retrieve(kb, q, top_n=n, top_k=K)
+        finally:
+            settings.rerank_score_floor = floor
+
     return {  # "production" is exactly what the chat agent's search tool calls
         "production": lambda kb, q: retrieve(kb, q, top_n=n, top_k=K),
+        "production_no_floor": no_floor,
         "hybrid_no_rerank": lambda kb, q: retrieve(kb, q, top_n=n, top_k=K, use_reranker=False),
         "dense_rerank": lambda kb, q: retrieve(kb, q, top_n=n, top_k=K, use_hybrid=False),
         "dense": lambda kb, q: retrieve(kb, q, top_n=n, top_k=K, use_hybrid=False, use_reranker=False),
@@ -476,12 +509,21 @@ def _variants():
     }
 
 
-def retrieval(limit=None):
+def retrieval(limit=None, only=None):
+    """Score every variant, or with `only`, add those variants to the saved per-question rows."""
     _local_db()
     from ..config import settings
 
     data, courses = load_split(), _read(COURSES, {})
     variants = _variants()
+    if only:
+        unknown = set(only) - set(variants)
+        if unknown:
+            sys.exit(f"Unknown variants: {', '.join(sorted(unknown))}")
+        variants = {name: variants[name] for name in only}
+    saved = {}
+    if only and (OUT / "retrieval.jsonl").exists():
+        saved = {r["id"]: r for r in map(json.loads, (OUT / "retrieval.jsonl").read_text(encoding="utf-8").splitlines())}
     rows, skipped = [], Counter()
     for pid in sorted(data):
         course = courses.get(pid, {})
@@ -494,7 +536,7 @@ def retrieval(limit=None):
             if course.get("status") != "ready":
                 skipped["course not ready"] += 1
                 continue
-            row = {"id": q["question_id"], "paper": pid}
+            row = saved.get(q["question_id"], {"id": q["question_id"], "paper": pid})
             for name, run in variants.items():
                 started = time.perf_counter()
                 hits = run(course["kb"], q["question"])
@@ -514,7 +556,7 @@ def retrieval(limit=None):
                "candidates": settings.retrieve_candidates, "embed_model": settings.embed_model,
                "rerank_model": settings.rerank_model, "rerank_floor": settings.rerank_score_floor,
                "chunks": sum(c.get("chunks") or 0 for c in courses.values()), "variants": {}}
-    for name in variants:
+    for name in [v for v in _variants() if all(v in r for r in rows)]:
         part = {m: round(statistics.fmean(r[name][m] for r in rows), 4) for m in ("hit1", "hit5", "recall5", "mrr")}
         part.update({f"{m}_ci": bootstrap([r[name][m] for r in rows]) for m in ("hit5", "recall5")})
         part["empty"] = round(statistics.fmean(r[name]["returned"] == 0 for r in rows), 4)
@@ -539,13 +581,13 @@ def _receipts(since):
             Budget.key.like("provider:%"), ~Budget.key.like("provider:check:%"), Budget.window > since).all())
 
 
-def _wait_for_budget(daily, need=9000):
-    """Start each question in an empty provider minute, and stop at the daily token quota."""
+def _wait_for_budget(daily=0, need=9000):
+    """Start each question in an empty provider minute; optionally keep under a daily token cap."""
     while True:
         now = time.time()
         rows = _receipts(now - 86400)
         used = sum(u for _, u in rows)
-        if used + need > daily:
+        if daily and used + need > daily:
             freed, wake = 0, now + 1800
             for window, spent in rows:
                 freed += spent
@@ -579,7 +621,7 @@ def _sources(citations):
             for c, k in zip(citations, keys)]
 
 
-def answer(api, daily, most, timeout):
+def answer(api, daily, most, timeout, model):
     import httpx
 
     from .answers import ask, classify
@@ -590,13 +632,14 @@ def answer(api, daily, most, timeout):
     questions = {q["question_id"]: q for p in data.values() for q in p["qas"]}
     tries = Counter(json.loads(line)["id"] for line in ANSWERS.read_text(encoding="utf-8").splitlines()
                     if line.strip()) if ANSWERS.exists() else Counter()
-    finished = {i for i, row in _latest(ANSWERS).items() if row["outcome"] in DONE}
+    # An answer whose check could not run (verdict "unavailable") is asked again on the next run.
+    finished = {i for i, row in _latest(ANSWERS).items() if row["outcome"] in DONE and row["verdict"] != "unavailable"}
     todo = [s for s in sample if s["id"] not in finished and tries[s["id"]] < 4]
     missing = [s["paper"] for s in todo if courses.get(s["paper"], {}).get("status") != "ready"]
     if missing:
         sys.exit(f"{len(missing)} sampled papers are not indexed yet. Run ingest first.")
     print(f"{len(finished)} of {len(sample)} answered; {len(todo)} to go.", flush=True)
-    limited, asked = 0, 0
+    limited, unchecked, asked = 0, 0, 0
     with httpx.Client(base_url=_local_api(api)) as client:
         for s in todo:
             if most and asked >= most:
@@ -605,7 +648,7 @@ def answer(api, daily, most, timeout):
             while True:
                 _wait_for_budget(daily)
                 started = time.time()
-                events, first, total = ask(client, _token(), courses[s["paper"]]["kb"], question, timeout)
+                events, first, total = ask(client, _token(), courses[s["paper"]]["kb"], question, timeout, model)
                 result = classify(events)
                 run = next((e for e in events if e.get("type") == "run_started"), None)
                 if run:
@@ -613,32 +656,43 @@ def answer(api, daily, most, timeout):
                                   headers={"Authorization": f"Bearer {_token()}"})
                 if result["error"] not in ("provider_limited", "http 429"):
                     break
-                limited += 1  # a 429 here usually means the shared Groq quota is spent
-                pause = 65 if limited < 3 else 1800
-                print(f"Rate limited; waiting {pause // 60 or 1} min.", flush=True)
-                time.sleep(pause)
+                limited += 1
+                if limited >= 3:  # the per-minute window was empty, so this is the daily quota
+                    print("Groq refused three times in a row: today's quota looks spent. Run again later.")
+                    return
+                print("Rate limited; waiting a minute.", flush=True)
+                time.sleep(65)
             limited, asked = 0, asked + 1
             done = next((e for e in events if e.get("type") == "done"), {})
             spent = sum(u for w, u in _receipts(started - 1))
-            row = {"id": s["id"], "paper": s["paper"], "outcome": result["outcome"], "error": result["error"],
+            row = {"id": s["id"], "paper": s["paper"], "model": model or "default",
+                   "outcome": result["outcome"], "error": result["error"],
                    "verdict": result["verdict"], "revised": result["revised"], "answer": result["answer"],
                    "sources": _sources(done.get("citations") or []), "tokens": spent,
                    "first_token_s": round(first, 2) if first is not None else None, "total_s": round(total, 2),
                    "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
             _append(ANSWERS, row)
             print(f"{s['id']}: {row['outcome']} {row['verdict'] or ''} {total:.0f}s {spent:,} tokens", flush=True)
+            unchecked = unchecked + 1 if row["verdict"] == "unavailable" else 0
+            if unchecked >= 2:
+                print("Two answers in a row could not be checked: the checking model's quota looks spent.")
+                return
     left = len(sample) - len({i for i, r in _latest(ANSWERS).items() if r["outcome"] in DONE})
     print(f"{left} questions left." if left else "All sampled questions answered.")
 
 
 # --- Judge ------------------------------------------------------------------------
 
-JUDGES = {"gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY", "gemini-3.8-flash"),
-          "groq": ("https://api.groq.com/openai/v1/", "GROQ_API_KEY", "openai/gpt-oss-120b")}
+# The default grader is Qwen on Groq: another model family than the GPT-OSS models that answer, and
+# a free quota (100 requests a day) that fits one grading call per answer. Gemini's free tier
+# allows 20 requests a day per model.
+JUDGES = {"groq": ("https://api.groq.com/openai/v1/", "GROQ_API_KEY", "qwen/qwen3.8-27b"),
+          "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY", "gemini-3.6-flash")}
 
-EXTRACT = ("Question: {question}\n\nLong answer:\n{answer}\n\nWrite the shortest answer the long answer commits to: "
-           "a few words copied from it where possible, Yes or No for a yes/no question, or Unanswerable if it says "
-           "the information is not available. Add nothing it does not say. "
+EXTRACT = ("Question: {question}\n\nLong answer:\n{answer}\n\nRewrite the long answer as the shortest complete "
+           "answer to the question: Yes or No for a yes/no question; for a question asking for names, numbers or "
+           "items, those words copied from the long answer; for a how or why question, one sentence. Write "
+           "Unanswerable if the long answer says the information is not available. Add nothing it does not say. "
            'Reply with JSON: {{"short_answer": "..."}}')
 GRADE = ("Question about a research paper: {question}\n\nReference answers from expert annotators (matching any one "
          "is enough):\n{references}\n\nCandidate answer:\n{answer}\n\nGrade the candidate.\n"
@@ -663,10 +717,18 @@ def _key(name):
 def _complete(client, provider, model, key, prompt):
     body = {"model": model, "messages": [{"role": "user", "content": prompt}], "reasoning_effort": "low",
             "response_format": {"type": "json_object"}}
-    if provider == "groq":
+    if "qwen" in model:
+        body.update(temperature=0, reasoning_effort="none")
+    elif provider == "groq":
         body.update(temperature=0, include_reasoning=False)
+    import httpx
+
     for attempt in range(7):
-        response = client.post("chat/completions", json=body, headers={"Authorization": f"Bearer {key}"})
+        try:
+            response = client.post("chat/completions", json=body, headers={"Authorization": f"Bearer {key}"})
+        except httpx.TransportError:  # an overloaded model can hold the connection past the timeout
+            time.sleep(min(600, 30 * 2 ** attempt))
+            continue
         if response.status_code == 400 and "response_format" in body:
             body.pop("response_format")  # older OpenAI-compatible layers reject JSON mode
             continue
@@ -678,7 +740,9 @@ def _complete(client, provider, model, key, prompt):
     sys.exit("The judge is rate limited. Run judge again later; finished grades are kept.")
 
 
-def judge(provider, model, pace):
+def judge(provider, model, pace, workers, extract):
+    import threading
+
     import httpx
 
     base, variable, default = JUDGES[provider]
@@ -688,26 +752,35 @@ def judge(provider, model, pace):
     graded = _latest(JUDGED)
     todo = [r for i, r in _latest(ANSWERS).items() if r["outcome"] in DONE and i not in graded]
     print(f"{len(graded)} graded; {len(todo)} to go with {model}.", flush=True)
-    with httpx.Client(base_url=base, timeout=120) as client:
-        for row in todo:
-            q = questions[row["id"]]
-            refs = references(q)
-            if row["outcome"] in NO_ANSWER:  # a refusal is right exactly when an annotator found no answer
-                _append(JUDGED, {"id": row["id"], "short": "Unanswerable", "by": "rule",
-                                 "grade": "correct" if any(r["type"] == "none" for r in refs) else "incorrect"})
-                continue
+    lock = threading.Lock()
+
+    def grade_one(client, row):
+        q = questions[row["id"]]
+        refs = references(q)
+        if row["outcome"] in NO_ANSWER:  # a refusal is right exactly when an annotator found no answer
+            record = {"id": row["id"], "short": "Unanswerable", "by": "rule",
+                      "grade": "correct" if any(r["type"] == "none" for r in refs) else "incorrect"}
+        else:
             text = clean_answer(row["answer"])
-            short = _complete(client, provider, model, key, EXTRACT.format(question=q["question"], answer=text))
-            time.sleep(pace)
+            short = {}
+            if extract:  # a separate call that never sees the references
+                short = _complete(client, provider, model, key, EXTRACT.format(question=q["question"], answer=text))
+                time.sleep(pace)
             listed = "\n".join(f"- {r['answer']}" for r in refs)
             grade = _complete(client, provider, model, key,
                               GRADE.format(question=q["question"], references=listed, answer=text))
             time.sleep(pace)
             verdict = str(grade.get("grade", "")).lower()
-            _append(JUDGED, {"id": row["id"], "short": str(short.get("short_answer", "")).strip(), "by": model,
-                             "grade": verdict if verdict in ("correct", "partial", "incorrect") else "invalid",
-                             "reason": grade.get("reason", "")})
-            print(f"{row['id']}: {verdict}", flush=True)
+            record = {"id": row["id"], "short": str(short.get("short_answer", "")).strip() or None, "by": model,
+                      "grade": verdict if verdict in ("correct", "partial", "incorrect") else "invalid",
+                      "reason": grade.get("reason", "")}
+        with lock:
+            _append(JUDGED, record)
+            print(f"{row['id']}: {record['grade']}", flush=True)
+
+    with httpx.Client(base_url=base, timeout=120) as client, ThreadPoolExecutor(workers) as pool:
+        for job in [pool.submit(grade_one, client, row) for row in todo]:
+            job.result()
 
 
 # --- Score ------------------------------------------------------------------------
@@ -739,19 +812,22 @@ def score():
         shown = [matcher.locate(x["text"]) for x in sources]
         cited = set().union(*(m for m, x in zip(shown, sources) if x["used"]))
         golds = [g for g in (matcher.gold(r["evidence"]) for r in refs) if g]
-        rows.append({"id": s["id"], "kind": answerability(refs), "outcome": a["outcome"], "verdict": a["verdict"],
-                     "raw": raw, "short": j.get("short", raw) if a["outcome"] == "answered" else raw,
+        rows.append({"id": s["id"], "model": a.get("model", "default"), "kind": answerability(refs),
+                     "outcome": a["outcome"], "verdict": a["verdict"],
+                     "raw": raw, "short": (j.get("short") or raw) if a["outcome"] == "answered" else raw,
                      "evidence": matcher.evidence(cited, refs) if a["outcome"] == "answered" else [],
                      "grade": j.get("grade"), "refs": refs, "tokens": a.get("tokens"),
                      "first_token_s": a.get("first_token_s"), "total_s": a.get("total_s"),
-                     "retrieval": retrieval_scores(shown, golds) if golds else None})
+                     "retrieval": retrieval_scores(shown, golds) if golds else None,
+                     "f1": max(token_f1(raw, ref["answer"]) for ref in refs)})
     if not rows:
         sys.exit("No finished answers yet. Run answer first.")
     OUT.mkdir(parents=True, exist_ok=True)
-    gold_path = OUT / "gold-sample.json"
+    gold_path = OUT / f"gold-sample{SUFFIX}.json"
     gold_path.write_text(json.dumps(gold), encoding="utf-8")
     official = {}
-    for name in ("raw", "short"):
+    extracted = any(j.get("short") and j.get("by") != "rule" for j in graded.values())
+    for name in ("raw", "short") if extracted else ("raw",):
         predictions = [{"question_id": r["id"], "predicted_answer": r[name], "predicted_evidence": r["evidence"]}
                        for r in rows]
         official[name] = _official(predictions, gold_path, False)
@@ -773,7 +849,7 @@ def score():
     summary = {
         "split": "test", "scored": len(rows), "sample": len(sample), "seed": SEED, "kinds": dict(Counter(r["kind"] for r in rows)),
         "outcomes": dict(Counter(r["outcome"] for r in rows)),
-        "official": official, "baseline_full_test_set": BASELINE,
+        "official": official, "published_baseline": BASELINE,
         "judge": {"by": sorted({j.get("by") for j in graded.values()} - {"rule"}), "graded": len(judged),
                   "grades": dict(Counter(r["grade"] for r in judged)),
                   "score": round(statistics.fmean(points[r["grade"]] for r in judged), 4) if judged else None,
@@ -793,19 +869,126 @@ def score():
         "tokens_per_question": {"mean": round(statistics.fmean(t)) if (t := [r["tokens"] for r in rows if r["tokens"]]) else None,
                                 "p50": percentile(t, 0.5) if t else None},
     }
-    _write(OUT / "answers-summary.json", summary)
+    summary["by_model"] = {}
+    for model in sorted({r["model"] for r in rows}):
+        part = [r for r in rows if r["model"] == model]
+        marks = [points[r["grade"]] for r in part if r["grade"] in points]
+        summary["by_model"][model] = {
+            "questions": len(part), "outcomes": dict(Counter(r["outcome"] for r in part)),
+            "answer_f1_raw": round(statistics.fmean(max(token_f1(r["raw"], x["answer"]) for x in r["refs"]) for r in part), 4),
+            **({"answer_f1_short": round(statistics.fmean(max(token_f1(r["short"], x["answer"]) for x in r["refs"])
+                                                         for r in part), 4)} if extracted else {}),
+            "judge_score": round(statistics.fmean(marks), 4) if marks else None, "judge_score_ci": bootstrap(marks)}
+    summary["questions"] = [{"id": r["id"], "model": r["model"], "kind": r["kind"], "outcome": r["outcome"],
+                             "verdict": r["verdict"] or None, "grade": r["grade"], "answer_f1": round(r["f1"], 4),
+                             "hit5": r["retrieval"]["hit5"] if r["retrieval"] else None,
+                             "tokens": r["tokens"], "total_s": r["total_s"]} for r in rows]
+    _write(OUT / f"answers-summary{SUFFIX}.json", summary)
     import csv
 
     pool = [r for r in judged if r["outcome"] == "answered"]
     review = random.Random(SEED).sample(pool, min(25, len(pool)))
-    with open(OUT / "judge-review.csv", "w", newline="", encoding="utf-8") as handle:
+    with open(OUT / f"judge-review{SUFFIX}.csv", "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["id", "question", "references", "answer", "short", "judge", "your_grade"])
         questions = {q["question_id"]: q["question"] for p in data.values() for q in p["qas"]}
         for r in review:
             writer.writerow([r["id"], questions[r["id"]], " | ".join(x["answer"] for x in r["refs"]),
                              r["raw"], r["short"], r["grade"], ""])
-    print(json.dumps(summary, indent=2))
+    print(json.dumps({k: v for k, v in summary.items() if k != "questions"}, indent=2))
+
+
+SITE = Path(__file__).resolve().parents[3] / "frontend" / "app" / "benchmark" / "qasper-v1.json"
+GRADE_POINTS = {"correct": 1.0, "partial": 0.5, "incorrect": 0.0}
+
+
+def site_summary(retrieval_rows, retrieval_summary, answers):
+    """The numbers the website's benchmark page shows, all derived from the published results."""
+    variants = {name: {k: part[k] for k in ("hit1", "hit5", "recall5", "mrr", "empty", "hit5_ci")}
+                for name, part in retrieval_summary["variants"].items() if name != "dense_rerank"}
+
+    def paired(better, metric="hit5"):
+        diff = [r[better][metric] - r["production"][metric] for r in retrieval_rows]
+        return {"mean": round(statistics.fmean(diff), 4), "ci": bootstrap(diff)}
+
+    retrieval = {"questions": retrieval_summary["questions"], "skipped": sum(retrieval_summary["skipped"].values()),
+                 "chunks": retrieval_summary["chunks"], "candidates": retrieval_summary["candidates"],
+                 "floor": retrieval_summary["rerank_floor"], "variants": variants,
+                 "hit5_gain_without_rerank": paired("hybrid_no_rerank")}
+    if "production_no_floor" in variants:
+        retrieval["hit5_gain_without_floor"] = paired("production_no_floor")
+        retrieval["cut_short_by_floor"] = sum(r["production"]["returned"] < r["production_no_floor"]["returned"]
+                                              for r in retrieval_rows)
+    runs = {}
+    for name, summary in answers.items():
+        qs = summary["questions"]
+        answered = [q for q in qs if q["outcome"] == "answered"]
+        answerable = [q for q in qs if q["kind"] == "answerable"]
+        unanswerable = [q for q in qs if q["kind"] == "unanswerable"]
+        refused = [q for q in answerable if q["outcome"] in NO_ANSWER]
+        raw = summary["official"]["raw"]
+        model = next(iter(summary["by_model"]))
+        runs[model.split("/")[-1]] = {
+            "model": model, "scored": summary["scored"], "sample": summary["sample"],
+            "grades": {g: summary["judge"]["grades"].get(g, 0) for g in GRADE_POINTS},
+            "score": summary["judge"]["score"], "score_ci": summary["judge"]["score_ci"],
+            "answered": {"total": len(answered), **{g: sum(q["grade"] == g for q in answered) for g in GRADE_POINTS},
+                         "passed_check": sum(q["verdict"] == "pass" for q in answered),
+                         "wrong_passed_check": sum(q["grade"] == "incorrect" and q["verdict"] == "pass" for q in answered)},
+            "refused": {"total": sum(q["outcome"] in NO_ANSWER for q in qs),
+                        **{g: sum(q["outcome"] in NO_ANSWER and q["grade"] == g for q in qs) for g in ("correct", "incorrect")}},
+            "refused_answerable": {"refused": len(refused), "of": len(answerable),
+                                   "evidence_shown": sum((q.get("hit5") or 0) > 0 for q in refused)},
+            "refused_unanswerable": {"refused": sum(q["outcome"] in NO_ANSWER for q in unanswerable),
+                                     "of": len(unanswerable)},
+            "answer_f1": round(raw["Answer F1"], 4), "answer_f1_ci": raw.get("Answer F1 CI"),
+            "answer_f1_by_type": {k: round(v, 4) for k, v in raw["Answer F1 by type"].items() if k != "none"},
+            "evidence_f1": round(raw["Evidence F1"], 4), "evidence_f1_text": round(raw["Evidence F1 (text only)"], 4),
+            "hit5_sample": summary["retrieval_on_sample"]["hit5"], "latency_s": summary["latency_s"],
+            "tokens_mean": summary["tokens_per_question"]["mean"],
+        }
+    out = {"retrieval": retrieval, "answers": runs, "baseline": BASELINE}
+    if len(runs) == 2:  # both models on the questions both answered: the only fair comparison
+        a, b = ({q["id"]: GRADE_POINTS[q["grade"]] for q in s["questions"]} for s in answers.values())
+        shared = sorted(a.keys() & b.keys())
+        out["paired"] = {"questions": len(shared),
+                         **{name: round(statistics.fmean(g[i] for i in shared), 3)
+                            for name, g in zip(runs, (a, b))}} if shared else None
+    return out
+
+
+def report(force):
+    """Publish one JSON with the results, settings and commit: ids and scores, no paper text."""
+    from ..config import settings
+
+    target = Path(__file__).parent / "qasper-v1.json"
+    if target.exists() and not force:
+        sys.exit(f"{target.name} exists. A new result needs a new version, or pass --force.")
+    retrieval_rows = [json.loads(line) for line in (OUT / "retrieval.jsonl").read_text(encoding="utf-8").splitlines()]
+    answers = {}
+    for path in sorted(OUT.glob("answers-summary*.json")):
+        answers[path.stem.removeprefix("answers-summary").lstrip("-") or "main"] = _read(path, None)
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = {"version": 1, "commit": commit, "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "dataset": {"name": "QASPER", "version": "0.3", "split": "test", "license": "CC BY 4.0",
+                        "sha256": FILES[GOLD.name], "papers": len(_read(COURSES, {})),
+                        "questions": sum(len(p["qas"]) for p in load_split().values())}}
+    _write(target, {
+        **head,
+        "settings": {"chunk_words": 220, "overlap_words": 40, "embed_model": settings.embed_model,
+                     "rerank_model": settings.rerank_model, "candidates": settings.retrieve_candidates,
+                     "top_k": settings.retrieve_top_k, "rerank_floor": settings.rerank_score_floor,
+                     "dedup_jaccard": settings.dedup_jaccard, "contextual_embeddings": settings.contextual_embeddings,
+                     "provider_rpm": 24, "provider_tpm": 8000, "seed": SEED},
+        "retrieval": _read(OUT / "retrieval.json", None),
+        "retrieval_questions": [{"id": r["id"], **{m: r["production"][m] for m in ("hit1", "hit5", "recall5", "mrr")}}
+                                for r in retrieval_rows],
+        "answers": answers,
+    })
+    print(f"Wrote {target}")
+    if SITE.parent.is_dir():
+        _write(SITE, {**head, **site_summary(retrieval_rows, _read(OUT / "retrieval.json", None), answers)})
+        print(f"Wrote {SITE}")
 
 
 def main():
@@ -816,18 +999,28 @@ def main():
     step = steps.add_parser("ingest")
     step.add_argument("--api", required=True)
     step.add_argument("--papers", choices=["sample", "all"], default="all")
-    steps.add_parser("retrieval").add_argument("--limit", type=int, help="stop after this many questions")
+    step = steps.add_parser("retrieval")
+    step.add_argument("--limit", type=int, help="stop after this many questions")
+    step.add_argument("--only", nargs="+", help="run these variants and add them to the saved results")
     step = steps.add_parser("answer")
     step.add_argument("--api", required=True)
-    step.add_argument("--daily-tokens", type=int, default=200_000, help="Groq's free daily quota for the model")
+    step.add_argument("--model", help="openai/gpt-oss-20b (default) or openai/gpt-oss-120b")
+    step.add_argument("--daily-tokens", type=int, default=0, help="optional local daily token cap")
     step.add_argument("--max", type=int, help="stop after this many questions")
     step.add_argument("--timeout", type=float, default=240)
     step = steps.add_parser("judge")
-    step.add_argument("--provider", choices=sorted(JUDGES), default="gemini")
+    step.add_argument("--provider", choices=sorted(JUDGES), default="groq")
     step.add_argument("--model")
     step.add_argument("--pace", type=float, default=6, help="seconds between judge calls")
+    step.add_argument("--workers", type=int, default=3, help="answers graded in parallel")
+    step.add_argument("--extract", action="store_true", help="also ask for a short answer (one more call each)")
     steps.add_parser("score")
+    steps.add_parser("report").add_argument("--force", action="store_true")
+    for name in ("answer", "judge", "score"):
+        steps.choices[name].add_argument("--run", default="main", help="name of a separate pass, e.g. gpt-oss-20b")
     args = parser.parse_args()
+    if getattr(args, "run", "main") != "main":
+        use_run(args.run)
     if args.step == "download":
         download()
     elif args.step == "prepare":
@@ -835,13 +1028,15 @@ def main():
     elif args.step == "ingest":
         ingest(args.api, args.papers)
     elif args.step == "retrieval":
-        retrieval(args.limit)
+        retrieval(args.limit, args.only)
     elif args.step == "answer":
-        answer(args.api, args.daily_tokens, args.max, args.timeout)
+        answer(args.api, args.daily_tokens, args.max, args.timeout, args.model)
     elif args.step == "judge":
-        judge(args.provider, args.model, args.pace)
-    else:
+        judge(args.provider, args.model, args.pace, args.workers, args.extract)
+    elif args.step == "score":
         score()
+    else:
+        report(args.force)
 
 
 if __name__ == "__main__":

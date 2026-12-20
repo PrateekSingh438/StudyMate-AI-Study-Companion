@@ -93,6 +93,7 @@ def test_sample_is_fixed_and_takes_one_question_per_paper():
 
 def test_answer_cleaning_and_token_f1():
     assert qasper.clean_answer("They use **Convote** [S1][S2] and `BLEU`.") == "They use Convote and BLEU ."
+    assert qasper.clean_answer("state\u2011of\u2011the\u2011art\u00a0model [S3]") == "state-of-the-art model"
     assert qasper.token_f1("The Convote dataset", "convote") == pytest.approx(2 / 3)
     assert qasper.token_f1("Unanswerable", "Unanswerable") == 1.0
     assert qasper.token_f1("", "Yes") == 0.0
@@ -106,6 +107,45 @@ def test_helpers_parse_judge_output_and_bound_the_mean():
     assert low < 0.5 < high
     assert qasper.bootstrap([]) is None
     assert qasper.percentile([3, None, 1, 2], 0.5) == 2
+
+
+def test_site_summary_counts_outcomes_and_pairs_runs():
+    def part(hit5, returned):
+        return {"hit1": 0.0, "hit5": hit5, "recall5": hit5, "mrr": 0.0, "returned": returned}
+
+    rows = [{"production": part(0.0, 2), "production_no_floor": part(1.0, 5), "hybrid_no_rerank": part(1.0, 5)},
+            {"production": part(1.0, 5), "production_no_floor": part(1.0, 5), "hybrid_no_rerank": part(1.0, 5)}]
+    variant = {"hit1": 0, "hit5": 0.5, "recall5": 0.5, "mrr": 0, "empty": 0, "hit5_ci": [0, 1]}
+    summary = {"questions": 2, "skipped": {"no text evidence": 3}, "chunks": 9, "candidates": 40, "rerank_floor": -8.0,
+               "variants": {"production": variant, "production_no_floor": variant, "hybrid_no_rerank": variant,
+                            "dense_rerank": variant}}
+
+    def run(model, grades):
+        qs = [{"id": "a", "kind": "answerable", "outcome": "answered", "verdict": "pass", "grade": grades[0], "hit5": 1.0},
+              {"id": "b", "kind": "answerable", "outcome": "refused", "verdict": "", "grade": "incorrect", "hit5": 1.0},
+              {"id": "c", "kind": "unanswerable", "outcome": "refused", "verdict": "", "grade": "correct", "hit5": None}]
+        raw = {"Answer F1": 0.3, "Answer F1 CI": [0.1, 0.5], "Answer F1 by type": {"boolean": 0.0, "none": 1.0},
+               "Evidence F1": 0.2, "Evidence F1 (text only)": 0.25}
+        return {"scored": 3, "sample": 3, "by_model": {model: {}}, "questions": qs, "official": {"raw": raw},
+                "judge": {"grades": {"correct": 1}, "score": 0.5, "score_ci": [0, 1]},
+                "retrieval_on_sample": {"hit5": 1.0}, "latency_s": {"total_p50": 4.0},
+                "tokens_per_question": {"mean": 3000}}
+
+    out = qasper.site_summary(rows, summary, {"main": run("openai/gpt-oss-120b", ["correct"]),
+                                              "gpt-oss-20b": run("openai/gpt-oss-20b", ["partial"])})
+    assert "dense_rerank" not in out["retrieval"]["variants"]
+    assert out["retrieval"]["skipped"] == 3 and out["retrieval"]["cut_short_by_floor"] == 1
+    assert out["retrieval"]["hit5_gain_without_floor"]["mean"] == 0.5
+    big = out["answers"]["gpt-oss-120b"]
+    assert big["grades"] == {"correct": 1, "partial": 0, "incorrect": 0}
+    assert big["answered"] == {"total": 1, "correct": 1, "partial": 0, "incorrect": 0,
+                               "passed_check": 1, "wrong_passed_check": 0}
+    assert big["refused"] == {"total": 2, "correct": 1, "incorrect": 1}
+    assert big["refused_answerable"] == {"refused": 1, "of": 2, "evidence_shown": 1}
+    assert big["refused_unanswerable"] == {"refused": 1, "of": 1}
+    assert big["answer_f1_by_type"] == {"boolean": 0.0}
+    # Both runs answered a, b and c: 120B gets 1 + 0 + 1, 20B gets 0.5 + 0 + 1.
+    assert out["paired"] == {"questions": 3, "gpt-oss-120b": 0.667, "gpt-oss-20b": 0.5}
 
 
 def test_harness_refuses_anything_but_a_local_api_and_database(monkeypatch):

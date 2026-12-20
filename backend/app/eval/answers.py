@@ -123,10 +123,12 @@ def sign_in(client):
     return res.json()["access_token"]
 
 
-def ask(client, token, kb, question, timeout):
+def ask(client, token, kb, question, timeout, model=None):
     """Run one question in a fresh conversation; return events and timings."""
     events, first, started = [], None, time.monotonic()
     body = dict(question=question, stream_version=2, request_id=uuid.uuid4().hex)
+    if model:
+        body["model"] = model
     headers = {"Authorization": f"Bearer {token}"}
     try:
         with client.stream("POST", f"/chat/{kb}", json=body, headers=headers, timeout=timeout) as res:
