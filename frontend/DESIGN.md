@@ -54,8 +54,9 @@ All motion is transform/opacity, 150–380ms, `prefers-reduced-motion` respected
   ("Verified against your sources"); exam links styled as red-pen margin notes.
 - **CitationDrawer** — weighty slide, solid surface, mono metadata labels, snippet under a
   marker-washed rule.
-- **ServerWaking** — the 30–60s cold start narrated stage-by-stage in mono with a marker
-  progress bar ("cold start: booting the api container… the first token is the slowest"),
-  honest about the free tier.
+- **ServerWaking** — the cold start, told plainly in mono: "Waking the server — it sleeps
+  when nobody's using it. Usually 10–60 s · 12 s", over a sweeping marker line. No stages
+  and no progress bar, because nothing can report progress before the server answers.
+  After 90 s it says the wake-up is slower than usual.
 - **Dashboard / landing / benchmark / auth** — carried by the token layer (`--lp-*` remapped,
   `.glass` now flat, `.text-gradient` now renders as a highlight swipe under ink).
