@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { NavBar } from "@/components/NavBar";
 import { Card } from "@/components/ui";
-import { IconGradCap, IconSun, IconMoon, IconArrowLeft } from "@/components/icons";
+import { IconGradCap, IconSun, IconMoon, IconArrowLeft, IconGitHub, IconLinkedIn } from "@/components/icons";
 import { RankedBars, SegmentedBar, type BarRow, type Part } from "@/components/BenchmarkCharts";
 import qasper from "./qasper-v1.json";
 import synthetic from "./results-v1.json";
@@ -321,8 +321,10 @@ export default function BenchmarkPage() {
           )}
           <p className="flex flex-wrap gap-x-4 gap-y-1">
             <span>Built by {AUTHOR.name}</span>
-            <a className="underline hover:text-foreground" href={AUTHOR.github} target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a className="underline hover:text-foreground" href={AUTHOR.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <a className="inline-flex items-center gap-1.5 underline hover:text-foreground" href={AUTHOR.github}
+              target="_blank" rel="noopener noreferrer"><IconGitHub size={15} />GitHub</a>
+            <a className="inline-flex items-center gap-1.5 underline hover:text-foreground" href={AUTHOR.linkedin}
+              target="_blank" rel="noopener noreferrer"><IconLinkedIn size={15} />LinkedIn</a>
           </p>
         </footer>
       </main>

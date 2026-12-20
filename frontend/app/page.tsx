@@ -17,7 +17,7 @@ import { StudyMateLogo, StudyMateMark } from "@/components/StudyMateLogo";
 import qasper from "./benchmark/qasper-v1.json";
 import {
   IconSun, IconMoon, IconCamera, IconShieldCheck, IconClipboard, IconSearch,
-  IconFile, IconPencil, IconCheck, IconArrowRight,
+  IconFile, IconPencil, IconCheck, IconArrowRight, IconGitHub, IconLinkedIn,
 } from "@/components/icons";
 import { AUTHOR, REPO, REPO_PUBLIC } from "@/lib/site";
 
@@ -347,9 +347,14 @@ function Footer() {
         </span>
         <span className="flex gap-4">
           <Link href="/benchmark" className="hover:text-foreground">Benchmark</Link>
-          <a href={REPO_PUBLIC ? REPO : AUTHOR.github} className="hover:text-foreground" target="_blank"
-            rel="noopener noreferrer">{REPO_PUBLIC ? "Source on GitHub" : "GitHub"}</a>
-          <a href={AUTHOR.linkedin} className="hover:text-foreground" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+          <a href={REPO_PUBLIC ? REPO : AUTHOR.github} className="inline-flex items-center gap-1.5 hover:text-foreground"
+            target="_blank" rel="noopener noreferrer">
+            <IconGitHub size={14} />{REPO_PUBLIC ? "Source on GitHub" : "GitHub"}
+          </a>
+          <a href={AUTHOR.linkedin} className="inline-flex items-center gap-1.5 hover:text-foreground" target="_blank"
+            rel="noopener noreferrer">
+            <IconLinkedIn size={14} />LinkedIn
+          </a>
         </span>
       </div>
     </footer>
