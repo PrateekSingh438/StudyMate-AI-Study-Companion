@@ -10,7 +10,7 @@ The retrieval pipeline is written in plain Python, with no LangChain or LlamaInd
 
 - **Grounded, cited answers.** Responses stream over SSE with clickable `[S1]` citations that open the highlighted PDF page. Questions the documents cannot answer get a deterministic refusal.
 - **Hybrid retrieval, measured on real papers.** pgvector cosine search and PostgreSQL full-text search are fused with reciprocal rank fusion, then reranked by a cross-encoder. On the QASPER benchmark (1,309 expert-annotated test questions over 416 NLP papers), hybrid search alone puts the evidence in its top five for **80 %** of questions; production lowers that to **72 %** because the cross-encoder's score floor drops relevant passages. Without the floor it reaches **79 %**; tuning or removing the floor is the next fix ([Evaluation](#evaluation)).
-- **Measured end to end.** On 86 random QASPER test questions sent through the full agent loop, **43 of 62 answers** are graded correct and 14 partly correct. The main loss is caution: 15 of 74 answerable questions were refused, 10 of them with the evidence in hand.
+- **Measured end to end.** On 91 random QASPER test questions sent through the full agent loop, **45 of 65 answers** are graded correct and 14 partly correct. The main loss is caution: 16 of 77 answerable questions were refused, 10 of them with the evidence in hand.
 - **Agentic answer loop.** An agent controller routes each question, grades the evidence, rewrites the query once if search comes up empty, checks the draft against its sources and revises once if the check fails, all within strict step, call, token and time budgets. An answer that still fails is withheld, with the reason shown. An optional LangGraph multi-hop planner handles comparison questions. See [Agentic chat](#agentic-chat).
 - **OCR ingestion.** Scanned papers and photos of notes are rendered with PyMuPDF and read with RapidOCR.
 - **Study tools.** Practice questions, scored quizzes, day-by-day study plans, topic rankings and insights mined from past exam papers, all validated against your notes.
@@ -224,17 +224,17 @@ StudyMate is measured on [QASPER](https://huggingface.co/datasets/allenai/qasper
 | Hybrid search, no rerank | .798 | .744 |
 | PostgreSQL full-text search only | .765 | .705 |
 
-| Answers, 86 random test questions, GPT-OSS 120B | |
+| Answers, 91 random test questions, GPT-OSS 120B | |
 | --- | ---: |
-| Graded correct / partly correct / wrong | 43 / 14 / 5 of 62 answers |
-| Answerable questions refused | 15 of 74 (20 %) |
-| Official answer F1 / evidence F1 | .27 / .33 |
-| Median time to a checked answer | 4.1 s |
+| Graded correct / partly correct / wrong | 45 / 14 / 6 of 65 answers |
+| Answerable questions refused | 16 of 77 (21 %) |
+| Official answer F1 / evidence F1 | .28 / .35 |
+| Median time to a checked answer | 4.0 s |
 
 - The rerank score floor hurts on scientific text. It cuts the five sources short for 402 of 1,309 questions; without it, Hit@5 rises by 7.6 points, level with hybrid search alone.
-- Refusals, not wrong answers, are the main loss. For 10 of the 15 refused answerable questions the evidence was among the sources shown to the model.
+- Refusals, not wrong answers, are the main loss. For 10 of the 16 refused answerable questions the evidence was among the sources shown to the model.
 - Official F1 compares StudyMate's sentence answers with short reference spans, so it understates correct answers. The fine-tuned LED baseline reports 33.63 answer F1 and 39.37 evidence F1.
-- Grades come from one automated grader (Qwen 3.8 27B), not yet checked against people. 86 questions give wide intervals (grade score .69, 95 % interval .60–.77).
+- Grades come from one automated grader (Qwen 3.8 27B), not yet checked against people. 91 questions give wide intervals (grade score .68, 95 % interval .59–.76).
 
 A synthetic 86-question set stays as an offline regression check. Methodology, the ablations, limits and the commands to reproduce are in [docs/evaluation.md](docs/evaluation.md).
 
@@ -274,7 +274,7 @@ docs/           architecture, deployment and evaluation
 
 ## Limitations and roadmap
 
-- QASPER results cover one paper per course, PDFs printed from clean text, 86 end-to-end questions and one automated grader. The production score floor drops relevant passages on these papers.
+- QASPER results cover one paper per course, PDFs printed from clean text, 91 end-to-end questions and one automated grader. The production score floor drops relevant passages on these papers.
 - Free-tier generation caps chat at roughly 40–60 conversations a day across all users. A user's own key lifts that cap for them.
 - Only the two Groq GPT-OSS models have been evaluated. The Gemini models in the catalog are wired in and unit-tested against recorded request shapes, not benchmarked.
 - Sessions live in page memory, so a full refresh requires signing in again. HttpOnly-cookie refresh tokens are planned.

@@ -243,9 +243,10 @@ export default function BenchmarkPage() {
               search, declined.
             </Finding>
             <Finding title="The check confirms support, not correctness.">
-              It passed {big.answered.passed_check} of {big.answered.total} answers, including{" "}
-              {allWrongPassed ? `all ${big.answered.incorrect}` : `${big.answered.wrong_passed_check} of the ${big.answered.incorrect}`}{" "}
-              wrong ones: they matched the cited text but missed the question.
+              {big.answered.passed_check === big.answered.total
+                ? `It passed all ${big.answered.total} answers, including the ${big.answered.incorrect} wrong ones`
+                : `It passed ${big.answered.passed_check} of ${big.answered.total} answers, including ${allWrongPassed ? "all" : big.answered.wrong_passed_check + " of the"} ${big.answered.incorrect} wrong ones`}
+              : they matched the cited text but missed the question.
             </Finding>
             <Finding title="Word-overlap F1 understates sentence answers.">
               StudyMate answers in full sentences, so a right yes/no answer scores low (F1 {dec(big.answer_f1_by_type.boolean)} on
