@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",
-    "test": "node --experimental-strip-types --test tests/stream.test.mjs tests/benchmark.test.mjs"
+    "test": "node --experimental-strip-types --test tests/stream.test.mjs tests/benchmark.test.mjs tests/qasper.test.mjs"
   },
   "dependencies": {
     "framer-motion": "^12.40.0",

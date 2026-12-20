@@ -496,3 +496,37 @@ a:focus-visible {
   border-top: 1px solid var(--hairline);
   margin: 0.9rem 0;
 }
+
+/* Benchmark charts (BenchmarkCharts.tsx). Every value was checked with the dataviz validator against
+   the light (#ffffff) and dark (#1e211d) surfaces. Emphasis is the ink; context
+   bars are a gray that clears 3:1. Outcomes diverge from a neutral midpoint:
+   blue for right, red for wrong, each arm a light-to-dark ordinal pair. The ink
+   tokens are the label colours inside each fill (all at least 4.5:1). */
+.viz {
+  --viz-emphasis: #1b1d1a;
+  --viz-context: #8a9084;
+  --viz-good-2: #1b64be;
+  --viz-good-2-ink: #ffffff;
+  --viz-good-1: #84b9f3;
+  --viz-good-1-ink: #1b1d1a;
+  --viz-neutral: #e3e5df;
+  --viz-neutral-ink: #1b1d1a;
+  --viz-bad-1: #e8796e;
+  --viz-bad-1-ink: #1b1d1a;
+  --viz-bad-2: #a93226;
+  --viz-bad-2-ink: #ffffff;
+}
+.dark .viz {
+  --viz-emphasis: #ebede8;
+  --viz-context: #666c61;
+  --viz-good-2: #6aabf1;
+  --viz-good-2-ink: #1b1d1a;
+  --viz-good-1: #1f5fa8;
+  --viz-good-1-ink: #ffffff;
+  --viz-neutral: #32362f;
+  --viz-neutral-ink: #ebede8;
+  --viz-bad-1: #b9443a;
+  --viz-bad-1-ink: #ffffff;
+  --viz-bad-2: #f08a7e;
+  --viz-bad-2-ink: #1b1d1a;
+}

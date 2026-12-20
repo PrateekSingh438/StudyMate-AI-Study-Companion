@@ -1,8 +1,92 @@
 # Evaluation
 
-StudyMate measures retrieval on a labeled question set and keeps the published numbers reproducible offline. An end-to-end runner measures the answers students actually see; it is ready but has no published results yet. This page covers what is measured, the results, how to reproduce them and the known limits of the evidence.
+StudyMate is measured on QASPER, a public benchmark of questions about real research papers, both for retrieval and for the answers students see. A small synthetic benchmark stays as an offline regression check. This page covers what is measured, the results, how to reproduce them and the known limits of the evidence.
 
-## Retrieval benchmark
+## QASPER benchmark
+
+[QASPER](https://huggingface.co/datasets/allenai/qasper) (Dasigi et al., NAACL 2021; CC BY 4.0) has 1,451 test questions about 416 NLP papers. People who had read only a paper's title and abstract asked them; other experts answered them from the full text, marked the evidence paragraphs, or marked a question unanswerable. Most questions have two or three independent annotations, and every score below counts the annotation that best fits the prediction, as the official evaluator does.
+
+### Setup
+
+- **One course per paper.** Each test paper is uploaded as one PDF to its own course, through the real upload, PDF parsing, chunking, embedding and indexing code, into PostgreSQL with pgvector. The PDFs are printed by headless Edge from the dataset's text: title, abstract, sections, paragraphs and figure and table captions. The PDF reader gets back every word for 398 of 416 papers; the worst loses 0.9 %, all of it Arabic or Chinese example text. The 416 papers produced 9,697 chunks, a median of 22 a paper.
+- **Production settings.** The API runs locally with the production image's settings: default retrieval settings, two model threads, the production tokenizer vocabulary and 24 model requests and 8,000 tokens a minute. Each question starts in an empty one-minute window, as a lone student's question would.
+- **Evidence matching.** Retrieved chunks are mapped back to the dataset's paragraphs. A chunk covers a paragraph when they share at least half of the paragraph's word trigrams, or half of the chunk's. Evidence in tables, figures and section headings is left out of the retrieval scores.
+
+### Retrieval: all 1,309 questions with text evidence
+
+| Configuration | Hit@1 | Hit@5 | Recall@5 | MRR@5 |
+| --- | ---: | ---: | ---: | ---: |
+| **Production: hybrid search, cross-encoder rerank, score floor** | **.346** | **.717** | **.661** | **.485** |
+| Production without the score floor | .354 | .794 | .733 | .515 |
+| Hybrid search, no rerank | .372 | .798 | .744 | .528 |
+| Dense search only | .349 | .752 | .698 | .496 |
+| PostgreSQL full-text search only | .288 | .765 | .705 | .463 |
+- **Hit@5**: a gold evidence paragraph is in the five chunks returned. **Recall@5**: the share of an annotator's evidence paragraphs covered. **MRR@5**: 1/rank of the first chunk with evidence.
+- 95 % intervals for Hit@5: production .692–.741, hybrid without rerank .774–.820, production without the floor .771–.816.
+- The production row is exactly what the agent's search tool calls: 40 candidates, the MiniLM cross-encoder, a −8 score floor, a 0.8 diversity threshold and five results.
+
+**Takeaway: on real papers the rerank score floor makes retrieval worse.** Hybrid search without the reranker finds evidence for 8 points more questions than production, and its recall is 8.3 points higher (paired 95 % interval 6.1–10.6). Even plain full-text search beats production. Running production with only the floor turned off recovers almost all of it: Hit@5 .794 and recall .733. The floor alone costs 7.6 points of Hit@5 (paired interval 6.2–9.1). The MiniLM cross-encoder (`ms-marco-MiniLM-L-6-v2`, trained on web search queries) scores many relevant scientific paragraphs below −8, so the floor cuts the five sources short for 402 of the 1,309 questions and leaves none for 4.9 %. Without the floor, the reranker's order is no better than hybrid search's (1.8 points lower at Hit@1, interval −1.0 to 4.7), and it costs about two seconds a question on a CPU. This reverses the result of the synthetic benchmark below, which is too easy to show it.
+
+The 40-candidate pool holds the whole paper for 396 of the 416 papers, so once the reranker runs, dense and hybrid first stages give the same results (identical on all but one question). A new floor, or dropping the reranker, should be chosen on QASPER's development split, not on these test questions.
+
+### Answers: a random sample of 100 questions
+
+One question from each of 100 random test papers (seed 438): 84 answerable, 11 where annotators disagree on whether the paper answers it, and 5 unanswerable, the same mix as the whole test set. Each question goes through the chat endpoint in a fresh conversation: route, search, draft, check and, if the check fails, revise. Production offers two models. GPT-OSS 120B has answered 91 sampled questions so far: Groq's free tier allows 100 requests a day for that model, and the other 9 run when it refills. One question failed while the models loaded on the first request and was asked again with the models warm. The sample order is random, so the 91 are themselves a random sample. GPT-OSS 20B, the production default, answered the same questions in the same order until its daily quota ran out.
+
+| | GPT-OSS 120B | GPT-OSS 20B (default) |
+| --- | ---: | ---: |
+| Questions scored | 91 | 13 |
+| Grades: correct / partial / incorrect | 55 / 14 / 22 | 5 / 3 / 5 |
+| Grade score (95 % interval) | .68 (.59–.76) | .50 (.27–.73) |
+| Official answer F1 (95 % interval) | .28 (.22–.34) | .15 (.08–.24) |
+| Official evidence F1 (text paragraphs only) | .35 (.41) | .32 (.40) |
+| Answerable questions refused | 16 of 77 (21 %) | 2 of 12 |
+| Unanswerable questions refused | 4 of 4 | none in the 13 |
+| Answers that passed the check | 65 of 65 | 10 of 11 |
+| Gold evidence among the sources shown (Hit@5) | .81 | .75 |
+| Time to first token, median | 3.1 s | 3.2 s |
+| Time to the checked answer, median / 95th percentile | 4.0 s / 6.5 s | 3.9 s / 4.9 s |
+| Model tokens per question, mean | 2,934 | 2,997 |
+
+- **Grades.** Qwen 3.8 27B on Groq, a different model family from the GPT-OSS models that answer, compares each answer with all the references and grades it correct, partial or incorrect; score counts partial as half. A refusal is graded by rule: correct only when an annotator found the question unanswerable. The grader is strict: it sometimes marks an answer partial for missing items that only another annotator listed. It has not been validated against people; `judge-review.csv` lists 25 graded answers for a hand check. On the 5 answers that both Qwen and Gemini 3.6 Flash graded before Gemini's free quota of 20 requests a day ran out, they agreed on 3; both disagreements were Gemini's "correct" against Qwen's "partial".
+- **Official F1.** The official QASPER evaluator, run unchanged, compares the answer's words with the references after removing citation tags, markdown and typographic dashes and spaces. A refusal counts as "Unanswerable". Evidence F1 uses the paragraphs behind the cited sources. StudyMate answers in full sentences, so a right answer to a yes/no or short factual question scores low: GPT-OSS 120B's mean F1 is .22 on extractive questions and .03 on yes/no questions. The official fine-tuned LED baseline reports 33.63 answer F1 and 39.37 evidence F1 (dataset card); it was trained on QASPER to output short spans, so its numbers give context, not a head-to-head comparison.
+
+What the 120B run shows so far:
+
+- **When StudyMate answers, it is mostly right.** Of its 65 answers, 45 are correct, 14 partly correct and 6 wrong.
+- **Refusals are the main loss.** 16 of 77 answerable questions got "I couldn't find this in your uploaded documents." For 10 of them the gold evidence was among the sources shown to the model, so the model, not retrieval, declined. Questions with long free-form answers (8 of the 16) and yes/no questions (5) are refused most: a "No" in QASPER often has no passage that states it, and StudyMate is told to refuse when its sources don't contain the answer.
+- **The check confirms support, not correctness.** It passed all 65 answers, including the 6 wrong ones: they were supported by the cited text but answered a different question or missed the point.
+- **The two models can't be ranked from this run.** On the 13 questions both answered, 120B scored .58 and 20B .50, far inside the noise of 13 questions.
+
+### Limits of this evidence
+
+- 91 and 13 answered questions give wide intervals, and only 4 of the 91 are unanswerable by every annotator, so the refusal rate on unanswerable questions says little.
+- The PDFs are printed from clean text. Real papers have two columns, equations and table bodies, which make PDF parsing harder.
+- Each course holds one paper, so no other document competes for retrieval.
+- One automated grader, not checked against people.
+- Retrieval is scored on the student's question as asked. The agent can rewrite a question that finds nothing.
+- Times were measured on one Windows laptop while indexing and the retrieval benchmark shared the CPU, with Groq's free tier serving the models.
+
+### Reproduce
+
+The harness is [`qasper.py`](../backend/app/eval/qasper.py). It talks only to a local API and database, and its docstring has the exact API settings. Without the production tokenizer vocabulary (`TIKTOKEN_CACHE_DIR`), the app counts bytes as tokens and clips each source to about 55 words before drafting; an early run without it refused far more questions and was discarded.
+
+```sh
+cd backend
+python -m app.eval.qasper download      # test split and official evaluator, checked by SHA-256
+python -m app.eval.qasper prepare       # PDFs and the fixed sample
+export QASPER_DATABASE_URL=postgresql://...@127.0.0.1:5433/qasper   # local pgvector only
+python -m app.eval.qasper ingest --api http://127.0.0.1:8010
+python -m app.eval.qasper retrieval
+python -m app.eval.qasper answer --api http://127.0.0.1:8010 --model openai/gpt-oss-120b
+python -m app.eval.qasper judge
+python -m app.eval.qasper score
+python -m app.eval.qasper report        # writes app/eval/qasper-v1.json
+```
+
+The published numbers are in [`qasper-v1.json`](../backend/app/eval/qasper-v1.json): settings, commit, summaries and per-question scores, with no paper text.
+
+## Synthetic retrieval benchmark
 
 The dataset ([`backend/app/eval/dataset.json`](../backend/app/eval/dataset.json)) has 86 questions over 18 synthetic course documents. Each question has exactly one expected source file. Metrics are computed at k = 3.
 

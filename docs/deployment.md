@@ -78,7 +78,7 @@ Set `NEXT_PUBLIC_API_URL` in Vercel to the API's HTTPS origin. It must be a **Co
 | Retrieval traces | JSON lines on the `rag.trace` logger with stage timings and candidate counts |
 | Answer failures | `Draft failed validation`, `Revision unavailable`, `Answer withheld` and `Chat stage stopped` lines on the agent loggers, with counts and reasons but no message text |
 
-**Capacity.** Groq's free tier allows about 1,000 requests and 200,000 tokens a day for GPT-OSS 20B. `PROVIDER_RPM=24` and `PROVIDER_RPD=800` leave headroom, and new chats are admitted only below 80 % of each cap. In practice the token budget allows roughly 40–60 chats a day, shared by all users. The binding limit is usually tokens per minute: a checked answer uses about 5,000–6,000 of the 8,000 allowed, so back-to-back questions queue for the next minute.
+**Capacity.** Groq's free tier allows about 1,000 requests and 200,000 tokens a day for GPT-OSS 20B. `PROVIDER_RPM=24` and `PROVIDER_RPD=800` leave headroom, and new chats are admitted only below 80 % of each cap. In practice the token budget allows roughly 40–60 chats a day, shared by all users. The binding limit is usually tokens per minute. A checked answer used a median of about 3,400 of the 8,000 allowed on QASPER, but each step reserves its upper bound until it settles, so back-to-back questions can queue for the next minute.
 
 **Cost.** Everything scales to zero when idle. Container Apps bills about $0.22 per awake hour at 2 vCPU / 4 GiB, after a monthly free grant of roughly 25 such hours. Storage costs cents per month. Log ingestion is capped at 0.1 GB a day, inside the free monthly allowance. The budget alerts at 50, 80 and 100 % of actual and forecast spend.
 
