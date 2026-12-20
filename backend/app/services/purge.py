@@ -9,6 +9,7 @@ from sqlalchemy import text
 from ..config import settings
 from ..database import SessionLocal
 from ..models import Chunk, Document, DocumentFile, FileCleanup, QuizAttempt
+from .provider_keys import forget
 
 
 def legacy_path(kb_id, doc_id, name):
@@ -37,6 +38,7 @@ def purge_account(db, user):
         purge_course(db, kb)
     db.query(Grant).filter_by(user_id=user.id).delete()
     db.query(QuizAttempt).filter_by(user_id=user.id).delete()
+    forget(db, user.id)
     db.query(Budget).filter(Budget.key.in_([f"{k}:{user.id}" for k in
                             ("demo", "generation", "ingest", "preview")])).delete()
     db.add(Tombstone(token=user.storage_id))

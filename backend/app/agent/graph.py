@@ -9,6 +9,7 @@ from langgraph.runtime import Runtime
 from langsmith import tracing_context
 
 from ..config import settings
+from ..rag import byok
 from ..services.chat_runs import authorize
 from . import facets
 from .budgets import Exhausted
@@ -125,6 +126,12 @@ def compiled():
 
 
 async def execute(context: Context):
+    # This task's context, copied into every to_thread call, carries the key.
+    with byok.using(context.llm):
+        return await _execute(context)
+
+
+async def _execute(context: Context):
     turn = context.turn
     state = State(schema_version=1, scope=turn.scope, run_id=turn.run_id, status="running",
                   history_ids=[m.id for m in turn.history], next_node="route")

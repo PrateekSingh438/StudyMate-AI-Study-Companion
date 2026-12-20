@@ -34,7 +34,7 @@ def check_messages(answer, hits):
 
 def self_check(answer: str, hits) -> dict:
     raw = chat(check_messages(answer, hits), temperature=0.0, max_tokens=400,
-               response_format={"type": "json_object"})
+               response_format={"type": "json_object"}, role="fast")
     try:
         result = Verdict.model_validate_json(raw)
     except ValidationError:

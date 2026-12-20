@@ -44,9 +44,12 @@ from .routers import quiz as quiz_router
 from .routers import insights as insights_router
 from .routers import stats as stats_router
 from .routers import models as models_router
+from .routers import provider as provider_router
 
 
 def _check_secret_key():
+    from .services.provider_keys import ring
+    ring()  # A malformed PROVIDER_KEY_SECRETS stops startup instead of failing on first use.
     key = settings.secret_key.strip()
     if len(key) < 32 or len(set(key)) < 8 or key.lower().startswith(("change-me", "replace-with")):
         raise RuntimeError("Set SECRET_KEY from 32 random bytes before startup")
@@ -167,6 +170,7 @@ app.include_router(quiz_router.router)
 app.include_router(insights_router.router)
 app.include_router(stats_router.router)
 app.include_router(models_router.router)
+app.include_router(provider_router.router)
 
 
 @app.exception_handler(IntegrityFailure)
@@ -200,7 +204,7 @@ def ready():
         if time.monotonic() >= app.state.checked:
             try:
                 with SessionLocal() as db:
-                    app.state.db_ok = db.scalar(text("SELECT version_num FROM alembic_version")) == "006_outbox"
+                    app.state.db_ok = db.scalar(text("SELECT version_num FROM alembic_version")) == "007_provider_keys"
             except Exception:
                 app.state.db_ok = False
             app.state.checked = time.monotonic() + (300 if app.state.db_ok else 30)

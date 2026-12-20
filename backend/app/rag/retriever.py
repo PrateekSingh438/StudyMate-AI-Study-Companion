@@ -116,7 +116,7 @@ def retrieve_with_retry(kb_id, query, **kwargs):
         alt = chat(
             [{"role": "system", "content": _BROADEN_SYSTEM},
              {"role": "user", "content": query}],
-            temperature=0.0, max_tokens=60).strip().strip('"')
+            temperature=0.0, max_tokens=60, role="fast").strip().strip('"')
     except Exception:
         trace_logger.info(json.dumps({"retry": "rewrite_failed"}))
         return hits, info

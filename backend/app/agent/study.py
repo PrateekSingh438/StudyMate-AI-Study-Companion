@@ -11,11 +11,11 @@ from pydantic import Field, ValidationError, model_validator
 
 from ..database import SessionLocal
 from ..models import QuizAttempt, Chunk, Document
-from ..rag import store
+from ..rag import byok, store
 from ..rag.llm import chat
 from ..rag.verifier import self_check
 from ..ratelimit import charge, release_check
-from ..services import chat_runs as runs
+from ..services import chat_runs as runs, provider_keys
 from .budgets import Budget, Exhausted, clip_tokens
 from .tools import Strict, Task, Search, scoped_search
 
@@ -183,7 +183,8 @@ def generate(kind, topic, count, hits, budget):
             budget.take("revisions")
             messages[0]["content"] += " Correct the format, exact count, and cited support."
         with budget.stage("revise" if attempt else "draft", checking=True):
-            raw = chat(messages, temperature=0, max_tokens=1100, response_format={"type":"json_object"})
+            raw = chat(messages, temperature=0, max_tokens=1100, response_format={"type":"json_object"},
+                       role="strong")
         budget.take("tools")
         with budget.stage("validate"):
             try:
@@ -219,6 +220,7 @@ def artifact(kind, request, kb, body, user, db):
     scope = runs.Scope(owner, version, kb, 0, runs._version(db, kb), request.state.auth_expires)
     db.close()
     charge(owner)
+    profile = provider_keys.load(owner)
     def guard():
         runs._check_expiry(scope.auth_expires)
         with SessionLocal() as session:
@@ -238,7 +240,8 @@ def artifact(kind, request, kb, body, user, db):
                                  Search(query=body.topic))
             if not hits:
                 raise HTTPException(422, "No supporting notes found for this topic.")
-            result = generate(kind, body.topic, body.n, hits, budget)
+            with byok.using(profile):
+                result = generate(kind, body.topic, body.n, hits, budget)
         guard()
         return result
     except (TimeoutError, Exhausted):
