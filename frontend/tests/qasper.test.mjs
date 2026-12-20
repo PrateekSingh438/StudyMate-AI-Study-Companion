@@ -43,6 +43,8 @@ test("answer outcomes add up for every model", () => {
     assert.ok(run.refused_answerable.evidence_shown <= run.refused_answerable.refused, name);
     assert.ok(inside(run.score, run.score_ci) && inside(run.answer_f1, run.answer_f1_ci), name);
     assert.ok(run.scored <= run.sample, name);
+    assert.equal(run.scored + run.gaps, run.reached, name); // the scored questions are a prefix of the order
+    assert.ok(run.reached <= run.sample, name);
   }
   assert.ok(data.answers["gpt-oss-120b"] && data.answers["gpt-oss-20b"]);
 });

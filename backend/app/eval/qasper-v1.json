@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "commit": "0347f4a0b0091d4d1ec03c3815efa061212332c3",
-  "generated_at": "2026-12-20T19:53:26+0530",
+  "commit": "daeb71d913db7e556ff7d58c5b7df21db9084a40",
+  "generated_at": "2026-12-20T20:14:24+0530",
   "dataset": {
     "name": "QASPER",
     "version": "0.3",
@@ -9330,8 +9330,23 @@
     "gpt-oss-20b": {
       "split": "test",
       "scored": 13,
-      "sample": 100,
+      "sample": 416,
+      "reached": 13,
+      "gaps": 0,
+      "ungraded": 0,
       "seed": 438,
+      "app": {
+        "app": "d7b34bfb0e59bf62e8f013711041cb52f7963123",
+        "since": "2026-12-20",
+        "changes": [
+          {
+            "from": "a96c5a83ad24149bc0cdd7639fe1da8b24304b00",
+            "to": "d7b34bfb0e59bf62e8f013711041cb52f7963123",
+            "at": "2026-12-20",
+            "note": "Answers so far came from a96c5a8, before personal keys. d7b34bf adds personal keys; with no key set the free tier sends Groq the same requests: role only picks a model on a personal key, and _unfence leaves Groq JSON-mode replies unchanged. Checked by reading the diff on 20 December 2026."
+          }
+        ]
+      },
       "kinds": {
         "answerable": 12,
         "mixed": 1
@@ -9585,8 +9600,23 @@
     "main": {
       "split": "test",
       "scored": 91,
-      "sample": 100,
+      "sample": 416,
+      "reached": 91,
+      "gaps": 0,
+      "ungraded": 0,
       "seed": 438,
+      "app": {
+        "app": "d7b34bfb0e59bf62e8f013711041cb52f7963123",
+        "since": "2026-12-20",
+        "changes": [
+          {
+            "from": "a96c5a83ad24149bc0cdd7639fe1da8b24304b00",
+            "to": "d7b34bfb0e59bf62e8f013711041cb52f7963123",
+            "at": "2026-12-20",
+            "note": "Answers so far came from a96c5a8, before personal keys. d7b34bf adds personal keys; with no key set the free tier sends Groq the same requests: role only picks a model on a personal key, and _unfence leaves Groq JSON-mode replies unchanged. Checked by reading the diff on 20 December 2026."
+          }
+        ]
+      },
       "kinds": {
         "answerable": 77,
         "mixed": 10,
