@@ -91,6 +91,40 @@ def test_sample_is_fixed_and_takes_one_question_per_paper():
     assert first != qasper.sample_questions(data, size=10, seed=1)
 
 
+def test_extension_keeps_the_first_sample_and_adds_every_other_paper_once():
+    data = {f"p{i}": {"qas": [{"question_id": f"p{i}-q{j}"} for j in range(3)]} for i in range(30)}
+    first = qasper.sample_questions(data, size=10)
+    more = qasper.extend_order(data, first)
+    assert more == qasper.extend_order(data, first)
+    assert more != qasper.extend_order(data, first, seed=1)
+    papers = [q["paper"] for q in first + more]
+    assert sorted(papers) == sorted(data)  # every paper exactly once, the first ten untouched
+    assert all(q["id"].startswith(q["paper"] + "-") for q in more)
+
+
+def test_reached_counts_the_prefix_and_the_questions_skipped_in_it():
+    order = [{"id": c} for c in "abcde"]
+    assert qasper.reached(order, set()) == (0, 0)
+    assert qasper.reached(order, {"a", "b", "c"}) == (3, 0)
+    assert qasper.reached(order, {"a", "c", "d"}) == (4, 1)
+
+
+def test_a_run_stays_on_one_version_of_the_app():
+    fresh = qasper.check_app(None, "a" * 40, started=False)
+    assert fresh["app"] == "a" * 40 and fresh["changes"] == []
+    assert qasper.check_app(fresh, "a" * 40, started=True) is fresh
+    with pytest.raises(SystemExit):
+        qasper.check_app(fresh, "b" * 40, started=True)  # changed, and no reason given
+    with pytest.raises(SystemExit):
+        qasper.check_app(fresh, None, started=True)  # uncommitted app changes
+    with pytest.raises(SystemExit):
+        qasper.check_app(None, "b" * 40, started=True)  # answers from before versions were recorded
+    moved = qasper.check_app(fresh, "b" * 40, started=True, note="Logging only")
+    assert moved["app"] == "b" * 40
+    assert moved["changes"][0] | {"at": None} == {"from": "a" * 40, "to": "b" * 40, "at": None, "note": "Logging only"}
+    assert qasper.check_app(None, "b" * 40, started=True, note="Checked")["changes"][0]["from"] is None
+
+
 def test_answer_cleaning_and_token_f1():
     assert qasper.clean_answer("They use **Convote** [S1][S2] and `BLEU`.") == "They use Convote and BLEU ."
     assert qasper.clean_answer("state\u2011of\u2011the\u2011art\u00a0model [S3]") == "state-of-the-art model"

@@ -9,11 +9,12 @@ import { useTheme } from "@/lib/theme";
 import { NavBar } from "@/components/NavBar";
 import { Card } from "@/components/ui";
 import { IconGradCap, IconSun, IconMoon, IconArrowLeft } from "@/components/icons";
+import { AuthorCredit } from "@/components/AuthorCredit";
 import { RankedBars, SegmentedBar, type BarRow, type Part } from "@/components/BenchmarkCharts";
 import qasper from "./qasper-v1.json";
 import synthetic from "./results-v1.json";
+import { REPO, REPO_PUBLIC } from "@/lib/site";
 
-const REPO = "https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion";
 const EYEBROW = "font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-(--primary-3)";
 const H2 = "font-display text-2xl font-semibold tracking-tight text-foreground";
 
@@ -205,10 +206,11 @@ export default function BenchmarkPage() {
 
         <Section id="answers" eyebrow={`Part 2 · ${big.scored} questions`} title="Are the answers right?">
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-(--primary-2)">
-            One random question from each of {big.sample} random papers, asked in a fresh chat. GPT-OSS 120B answered{" "}
-            {big.scored} of them on Groq’s free tier. A different model family, Qwen 3.8 27B, graded each answer
-            against all the expert answers. A refusal counts as correct only when an expert found the question
-            unanswerable.
+            One random question from each of {big.reached} random papers, each asked of GPT-OSS 120B in a fresh chat
+            on Groq’s free tier{big.gaps > 0 && ` (${big.gaps} failed four times and are left out)`}. The papers come in
+            a fixed random order, so the sample grows a few dozen questions at a time toward one question from each of
+            the {big.sample} papers. A different model family, Qwen 3.8 27B, graded each answer against all the expert
+            answers. A refusal counts as correct only when an expert found the question unanswerable.
           </p>
           <Card className="mt-5 p-5 sm:p-6">
             <h3 className="mb-4 text-sm font-semibold text-foreground">
@@ -307,13 +309,18 @@ export default function BenchmarkPage() {
           <p>
             Dataset: QASPER {dataset.version}, {dataset.split} split (Dasigi et al., NAACL 2021), {dataset.license}.
             {released && <> Results from commit{" "}
-              <a className="underline" href={`${REPO}/commit/${qasper.commit}`}>{qasper.commit.slice(0, 8)}</a>.</>}
+              {REPO_PUBLIC
+                ? <a className="underline" href={`${REPO}/commit/${qasper.commit}`}>{qasper.commit.slice(0, 8)}</a>
+                : qasper.commit.slice(0, 8)}.</>}
           </p>
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
-            <a className="underline hover:text-foreground" href={`${REPO}/blob/main/docs/evaluation.md#qasper-benchmark`}>Method and limits</a>
-            <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper-v1.json`}>Per-question results</a>
-            <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper.py`}>Benchmark code</a>
-          </p>
+          {REPO_PUBLIC && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <a className="underline hover:text-foreground" href={`${REPO}/blob/main/docs/evaluation.md#qasper-benchmark`}>Method and limits</a>
+              <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper-v1.json`}>Per-question results</a>
+              <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper.py`}>Benchmark code</a>
+            </p>
+          )}
+          <AuthorCredit className="pt-2" />
         </footer>
       </main>
     </>

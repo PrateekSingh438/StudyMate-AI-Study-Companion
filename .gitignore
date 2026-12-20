@@ -8,7 +8,14 @@ env/
 
 # Secrets
 .env
+.env.*
+!.env.example
 backend/.env
+*.pem
+*.key
+
+# Local deploy scripts, encrypted secrets and Azure tools
+/ops/
 
 # Local data stores
 backend/chroma_data/

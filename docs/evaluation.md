@@ -29,9 +29,13 @@ StudyMate is measured on QASPER, a public benchmark of questions about real rese
 
 The 40-candidate pool holds the whole paper for 396 of the 416 papers, so once the reranker runs, dense and hybrid first stages give the same results (identical on all but one question). A new floor, or dropping the reranker, should be chosen on QASPER's development split, not on these test questions.
 
-### Answers: a random sample of 100 questions
+### Answers: a growing random sample
 
-One question from each of 100 random test papers (seed 438): 84 answerable, 11 where annotators disagree on whether the paper answers it, and 5 unanswerable, the same mix as the whole test set. Each question goes through the chat endpoint in a fresh conversation: route, search, draft, check and, if the check fails, revise. Production offers two models. GPT-OSS 120B has answered 91 sampled questions so far: Groq's free tier allows 100 requests a day for that model, and the other 9 run when it refills. One question failed while the models loaded on the first request and was asked again with the models warm. The sample order is random, so the 91 are themselves a random sample. GPT-OSS 20B, the production default, answered the same questions in the same order until its daily quota ran out.
+The papers are asked in one fixed random order, one random question each. The first 100 papers were drawn with seed 438: 84 answerable questions, 11 where annotators disagree on whether the paper answers it, and 5 unanswerable, the same mix as the whole test set. The other 316 papers follow in their own seeded order (`438:extend`), with the same mix (266, 33 and 17). The combined order is one random permutation of the 416 papers, so the first *n* questions are always one random question from each of *n* random papers. The sample can therefore grow a few dozen questions a day on Groq's free tier, which allows GPT-OSS 120B 100 requests a day, without changing its design.
+
+Each question goes through the chat endpoint in a fresh conversation: route, search, draft, check and, if the check fails, revise. Production offers two models. GPT-OSS 120B has answered the first 91 questions so far. One question failed while the models loaded on the first request and was asked again with the models warm. GPT-OSS 20B, the production default, answered the same questions in the same order until its daily quota ran out.
+
+A run measures one version of the app. The harness records the last commit that changed `backend/app` (outside `app/eval`) and refuses to add answers after a later change, unless the change is recorded with a reason it cannot alter answers. The first 91 answers came from `a96c5a8`. `d7b34bf`, which added personal API keys, was accepted on that basis: with no personal key set, the free tier sends Groq the same requests. A change that can alter answers, such as a new score floor, starts a new run.
 
 | | GPT-OSS 120B | GPT-OSS 20B (default) |
 | --- | ---: | ---: |
@@ -74,15 +78,18 @@ The harness is [`qasper.py`](../backend/app/eval/qasper.py). It talks only to a 
 ```sh
 cd backend
 python -m app.eval.qasper download      # test split and official evaluator, checked by SHA-256
-python -m app.eval.qasper prepare       # PDFs and the fixed sample
+python -m app.eval.qasper prepare       # PDFs and the fixed question order
 export QASPER_DATABASE_URL=postgresql://...@127.0.0.1:5433/qasper   # local pgvector only
 python -m app.eval.qasper ingest --api http://127.0.0.1:8010
 python -m app.eval.qasper retrieval
-python -m app.eval.qasper answer --api http://127.0.0.1:8010 --model openai/gpt-oss-120b
+python -m app.eval.qasper answer --api http://127.0.0.1:8010 --model openai/gpt-oss-120b --max 30
 python -m app.eval.qasper judge
 python -m app.eval.qasper score
 python -m app.eval.qasper report        # writes app/eval/qasper-v1.json
+python -m app.eval.qasper status        # how far each run has got
 ```
+
+Repeat `answer`, `judge`, `score` and `report` on later days to grow the sample. `answer` picks up at the first unanswered question. A sample made before the extension existed gets it from `python -m app.eval.qasper grow`, which leaves the first 100 questions as they are.
 
 The published numbers are in [`qasper-v1.json`](../backend/app/eval/qasper-v1.json): settings, commit, summaries and per-question scores, with no paper text.
 

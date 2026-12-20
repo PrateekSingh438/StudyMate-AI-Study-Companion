@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "commit": "0347f4a0b0091d4d1ec03c3815efa061212332c3",
-  "generated_at": "2026-12-20T19:53:26+0530",
+  "commit": "daeb71d913db7e556ff7d58c5b7df21db9084a40",
+  "generated_at": "2026-12-20T20:14:24+0530",
   "dataset": {
     "name": "QASPER",
     "version": "0.3",
@@ -94,7 +94,9 @@
     "gpt-oss-20b": {
       "model": "openai/gpt-oss-20b",
       "scored": 13,
-      "sample": 100,
+      "sample": 416,
+      "reached": 13,
+      "gaps": 0,
       "grades": {
         "correct": 5,
         "partial": 3,
@@ -150,7 +152,9 @@
     "gpt-oss-120b": {
       "model": "openai/gpt-oss-120b",
       "scored": 91,
-      "sample": 100,
+      "sample": 416,
+      "reached": 91,
+      "gaps": 0,
       "grades": {
         "correct": 55,
         "partial": 14,

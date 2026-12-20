@@ -18,6 +18,14 @@ Run from backend/ against a local API and a local database, never production:
     python -m app.eval.qasper judge       # grades from Qwen on Groq (another model family)
     python -m app.eval.qasper score       # official F1 and the summary
     python -m app.eval.qasper report      # one JSON with results and settings, for the repo
+    python -m app.eval.qasper status      # how far each run has got
+
+Part 2 asks the papers in one fixed random order, one question each: the first 100
+(seed 438), then the other 316 (`grow` adds them once). Every prefix of that order
+is a random sample, so `answer --max 30` a day grows the sample without changing
+its design. A run measures one version of the app: `answer` refuses to continue
+after a commit that changes backend/app, unless --accept-app-change records why
+the change cannot alter answers. Otherwise start a new run with --run.
 
 QASPER_DATABASE_URL names the local database the API uses. Start the API the way the
 production image runs it: per-minute limits, two model threads, and the tokenizer
@@ -75,14 +83,17 @@ DATA = Path(os.environ.get("QASPER_DIR") or Path(__file__).resolve().parents[2] 
 RAW, PDFS, OUT = DATA / "raw" / "test", DATA / "pdfs", DATA / "results"
 GOLD, EVALUATOR = RAW / "qasper-test-v0.3.json", RAW / "qasper_evaluator.py"
 COURSES, SAMPLE_FILE = DATA / "courses.json", DATA / "sample.json"
-ANSWERS, JUDGED, SUFFIX = OUT / "answers.jsonl", OUT / "judged.jsonl", ""
+ANSWERS, JUDGED, PIN, SUFFIX = OUT / "answers.jsonl", OUT / "judged.jsonl", OUT / "app.json", ""
+ROOT = Path(__file__).resolve().parents[3]
+# What the answers measure: the app and its model pins, not this harness or the website.
+APP_PATHS = ["backend/app", ":(exclude)backend/app/eval", "backend/model-sha256.txt"]
 
 
 def use_run(name):
     """Keep a second pass (another model on the same sample) in its own files."""
-    global ANSWERS, JUDGED, SUFFIX
+    global ANSWERS, JUDGED, PIN, SUFFIX
     SUFFIX = "" if name == "main" else "-" + re.sub(r"[^A-Za-z0-9.-]+", "-", name)
-    ANSWERS, JUDGED = OUT / f"answers{SUFFIX}.jsonl", OUT / f"judged{SUFFIX}.jsonl"
+    ANSWERS, JUDGED, PIN = OUT / f"answers{SUFFIX}.jsonl", OUT / f"judged{SUFFIX}.jsonl", OUT / f"app{SUFFIX}.json"
 
 CSS = ("@page {size: letter; margin: 0.8in;} body {font-family: 'Segoe UI', Arial, sans-serif; font-size: 10pt;"
        " line-height: 1.35;} h1 {font-size: 16pt;} h2 {font-size: 12pt; margin: 12pt 0 4pt;}"
@@ -170,6 +181,31 @@ def sample_questions(data, size=SAMPLE, seed=SEED):
     rng = random.Random(seed)
     papers = rng.sample(sorted(data), size)
     return [{"paper": p, "id": rng.choice(data[p]["qas"])["question_id"]} for p in papers]
+
+
+def extend_order(data, first, seed=SEED):
+    """Every other paper in its own fixed random order, one random question each.
+
+    `first` is a random ordered subset of the papers, so first + extension is one random
+    permutation of them, and every prefix is one random question from each of n random
+    papers: the sample can grow a few questions a day and keep the same design."""
+    rng = random.Random(f"{seed}:extend")
+    taken = {s["paper"] for s in first}
+    rest = [p for p in sorted(data) if p not in taken]
+    rng.shuffle(rest)
+    return [{"paper": p, "id": rng.choice(data[p]["qas"])["question_id"]} for p in rest]
+
+
+def ordered_sample():
+    """Part 2's questions in the order they are asked."""
+    saved = _read(SAMPLE_FILE, {"questions": []})
+    return saved["questions"] + saved.get("extension", [])
+
+
+def reached(order, finished):
+    """How far down the order a run has got, and the questions it skipped on the way."""
+    end = max((i + 1 for i, s in enumerate(order) if s["id"] in finished), default=0)
+    return end, sum(s["id"] not in finished for s in order[:end])
 
 
 def _grams(words, n=3):
@@ -394,9 +430,57 @@ def prepare(workers):
     worst = max(fidelity.items(), key=lambda item: item[1]["lost"])
     print(f"Text fidelity: worst paper {worst[0]} lost {worst[1]['lost']:.3%} of its words")
     if not SAMPLE_FILE.exists():
-        _write(SAMPLE_FILE, {"seed": SEED, "size": SAMPLE, "split_sha256": FILES[GOLD.name],
-                             "questions": sample_questions(data)})
-    print(f"Sample of {SAMPLE} questions in {SAMPLE_FILE}")
+        first = sample_questions(data)
+        _write(SAMPLE_FILE, {"seed": SEED, "size": SAMPLE, "split_sha256": FILES[GOLD.name], "questions": first,
+                             "extension_seed": f"{SEED}:extend", "extension": extend_order(data, first)})
+    print(f"Sample of {SAMPLE} questions, then {len(data) - SAMPLE} more, in {SAMPLE_FILE}")
+
+
+def grow():
+    """Add the other papers to a sample made before the extension existed; the first stay as they are."""
+    saved = _read(SAMPLE_FILE, None)
+    if saved is None:
+        sys.exit("No sample yet. Run prepare first.")
+    if saved["split_sha256"] != FILES[GOLD.name]:
+        sys.exit("The sample was drawn from another version of the test split.")
+    if "extension" not in saved:
+        saved["extension_seed"] = f"{SEED}:extend"
+        saved["extension"] = extend_order(load_split(), saved["questions"])
+        _write(SAMPLE_FILE, saved)
+    print(f"{len(saved['questions'])} questions, then {len(saved['extension'])} more, in {SAMPLE_FILE}")
+
+
+# --- The version under test ---------------------------------------------------
+
+def _git(*args):
+    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        sys.exit(f"git {args[0]} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def app_version():
+    """The last commit that changed the app, or None while the app has uncommitted changes."""
+    if _git("status", "--porcelain", "--", *APP_PATHS):
+        return None
+    return _git("log", "-1", "--format=%H", "--", *APP_PATHS)
+
+
+def check_app(pin, current, started, note=None):
+    """Keep a run on one version of the app: answers from two versions would blur the result."""
+    if current is None:
+        sys.exit("The app has uncommitted changes. A run measures a committed version: commit or stash them.")
+    if pin and pin["app"] == current:
+        return pin
+    if pin is None and not started:
+        return {"app": current, "since": time.strftime("%Y-%m-%d"), "changes": []}
+    if not note:
+        was = f"{pin['app'][:7]}" if pin else "an unrecorded version"
+        sys.exit(f"This run's answers came from {was}; the app is now {current[:7]}. Start a new run with --run <name>, "
+                 "or, if the change cannot alter answers, pass --accept-app-change \"why\".")
+    pin = pin or {"app": None, "since": None, "changes": []}
+    change = {"from": pin["app"], "to": current, "at": time.strftime("%Y-%m-%d"), "note": note}
+    return {**pin, "app": current, "changes": pin["changes"] + [change]}
 
 
 # --- Local API and database ---------------------------------------------------
@@ -621,28 +705,30 @@ def _sources(citations):
             for c, k in zip(citations, keys)]
 
 
-def answer(api, daily, most, timeout, model):
+def answer(api, daily, most, timeout, model, accept=None):
     import httpx
 
     from .answers import ask, classify
 
     _local_db()
     data, courses = load_split(), _read(COURSES, {})
-    sample = _read(SAMPLE_FILE, {"questions": []})["questions"]
+    sample = ordered_sample()
     questions = {q["question_id"]: q for p in data.values() for q in p["qas"]}
     tries = Counter(json.loads(line)["id"] for line in ANSWERS.read_text(encoding="utf-8").splitlines()
                     if line.strip()) if ANSWERS.exists() else Counter()
+    pin = check_app(_read(PIN, None), app_version(), bool(tries), accept)
+    _write(PIN, pin)
     # An answer whose check could not run (verdict "unavailable") is asked again on the next run.
     finished = {i for i, row in _latest(ANSWERS).items() if row["outcome"] in DONE and row["verdict"] != "unavailable"}
     todo = [s for s in sample if s["id"] not in finished and tries[s["id"]] < 4]
-    missing = [s["paper"] for s in todo if courses.get(s["paper"], {}).get("status") != "ready"]
+    missing = [s["paper"] for s in todo[:most] if courses.get(s["paper"], {}).get("status") != "ready"]
     if missing:
         sys.exit(f"{len(missing)} sampled papers are not indexed yet. Run ingest first.")
-    print(f"{len(finished)} of {len(sample)} answered; {len(todo)} to go.", flush=True)
+    print(f"{len(finished)} of {len(sample)} answered; {len(todo)} to go. App {pin['app'][:7]}.", flush=True)
     limited, unchecked, asked = 0, 0, 0
     with httpx.Client(base_url=_local_api(api)) as client:
         for s in todo:
-            if most and asked >= most:
+            if most is not None and asked >= most:
                 break
             question = questions[s["id"]]["question"]
             while True:
@@ -665,7 +751,7 @@ def answer(api, daily, most, timeout, model):
             limited, asked = 0, asked + 1
             done = next((e for e in events if e.get("type") == "done"), {})
             spent = sum(u for w, u in _receipts(started - 1))
-            row = {"id": s["id"], "paper": s["paper"], "model": model or "default",
+            row = {"id": s["id"], "paper": s["paper"], "model": model or "default", "app": pin["app"],
                    "outcome": result["outcome"], "error": result["error"],
                    "verdict": result["verdict"], "revised": result["revised"], "answer": result["answer"],
                    "sources": _sources(done.get("citations") or []), "tokens": spent,
@@ -678,7 +764,7 @@ def answer(api, daily, most, timeout, model):
                 print("Two answers in a row could not be checked: the checking model's quota looks spent.")
                 return
     left = len(sample) - len({i for i, r in _latest(ANSWERS).items() if r["outcome"] in DONE})
-    print(f"{left} questions left." if left else "All sampled questions answered.")
+    print(f"Asked {asked} this time; {left} questions left." if left else "All sampled questions answered.")
 
 
 # --- Judge ------------------------------------------------------------------------
@@ -797,7 +883,7 @@ def _official(predictions, gold, text_only):
 
 def score():
     data = load_split()
-    sample = _read(SAMPLE_FILE, {"questions": []})["questions"]
+    sample = ordered_sample()
     answered, graded = _latest(ANSWERS), _latest(JUDGED)
     rows, gold = [], {}
     for s in sample:  # only finished questions are scored, so an interim score stays meaningful
@@ -846,8 +932,11 @@ def score():
     unanswerable = [r for r in rows if r["kind"] == "unanswerable"]
     shown = [r for r in rows if r["outcome"] == "answered"]
     found = [r["retrieval"] for r in rows if r["retrieval"]]
+    end, gaps = reached(sample, {r["id"] for r in rows})
     summary = {
-        "split": "test", "scored": len(rows), "sample": len(sample), "seed": SEED, "kinds": dict(Counter(r["kind"] for r in rows)),
+        "split": "test", "scored": len(rows), "sample": len(sample), "reached": end, "gaps": gaps,
+        "ungraded": len(rows) - len(judged), "seed": SEED, "app": _read(PIN, None),
+        "kinds": dict(Counter(r["kind"] for r in rows)),
         "outcomes": dict(Counter(r["outcome"] for r in rows)),
         "official": official, "published_baseline": BASELINE,
         "judge": {"by": sorted({j.get("by") for j in graded.values()} - {"rule"}), "graded": len(judged),
@@ -930,6 +1019,7 @@ def site_summary(retrieval_rows, retrieval_summary, answers):
         model = next(iter(summary["by_model"]))
         runs[model.split("/")[-1]] = {
             "model": model, "scored": summary["scored"], "sample": summary["sample"],
+            "reached": summary.get("reached", summary["scored"]), "gaps": summary.get("gaps", 0),
             "grades": {g: summary["judge"]["grades"].get(g, 0) for g in GRADE_POINTS},
             "score": summary["judge"]["score"], "score_ci": summary["judge"]["score_ci"],
             "answered": {"total": len(answered), **{g: sum(q["grade"] == g for q in answered) for g in GRADE_POINTS},
@@ -991,6 +1081,21 @@ def report(force):
         print(f"Wrote {SITE}")
 
 
+def status():
+    """One line per run, from the last `score`: how far it has got and where its score stands."""
+    today = time.strftime("%Y-%m-%d")
+    for path in sorted(OUT.glob("answers-summary*.json")):
+        s, name = _read(path, None), path.stem.removeprefix("answers-summary").lstrip("-") or "main"
+        rows = _latest(OUT / f"answers{path.stem.removeprefix('answers-summary')}.jsonl").values()
+        new = sum(r.get("at", "").startswith(today) and r["outcome"] in DONE for r in rows)
+        j, f1 = s["judge"], s["official"]["raw"]
+        lo, hi = j["score_ci"] or (0, 0)
+        print(f"{name}: {s['scored']} of {s['sample']} scored ({new} today); grade score {j['score']:.3f} "
+              f"({lo:.3f}-{hi:.3f}); answer F1 {f1['Answer F1']:.3f}"
+              + (f"; {s['gaps']} skipped after four failures" if s.get("gaps") else "")
+              + (f"; {s['ungraded']} not graded yet: run judge" if s.get("ungraded") else ""))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = parser.add_subparsers(dest="step", required=True)
@@ -1008,6 +1113,10 @@ def main():
     step.add_argument("--daily-tokens", type=int, default=0, help="optional local daily token cap")
     step.add_argument("--max", type=int, help="stop after this many questions")
     step.add_argument("--timeout", type=float, default=240)
+    step.add_argument("--accept-app-change", metavar="WHY",
+                      help="continue this run on a changed app, recording why the change cannot alter answers")
+    steps.add_parser("grow")
+    steps.add_parser("status")
     step = steps.add_parser("judge")
     step.add_argument("--provider", choices=sorted(JUDGES), default="groq")
     step.add_argument("--model")
@@ -1030,11 +1139,15 @@ def main():
     elif args.step == "retrieval":
         retrieval(args.limit, args.only)
     elif args.step == "answer":
-        answer(args.api, args.daily_tokens, args.max, args.timeout, args.model)
+        answer(args.api, args.daily_tokens, args.max, args.timeout, args.model, args.accept_app_change)
+    elif args.step == "grow":
+        grow()
     elif args.step == "judge":
         judge(args.provider, args.model, args.pace, args.workers, args.extract)
     elif args.step == "score":
         score()
+    elif args.step == "status":
+        status()
     else:
         report(args.force)
 
