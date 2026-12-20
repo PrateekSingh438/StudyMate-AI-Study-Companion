@@ -240,8 +240,13 @@ body {
   .fade-in,
   .cite-chip::before,
   .mark-swipe::before,
-  .skeleton::after {
+  .skeleton::after,
+  .waking-line {
     animation: none !important;
+  }
+  .waking-line {
+    width: 100% !important;
+    opacity: 0.5;
   }
   .reveal,
   .rule-entry,
@@ -327,6 +332,21 @@ body {
 @keyframes shimmer {
   to {
     transform: translateX(100%);
+  }
+}
+
+/* Server-waking line: a marker segment sweeping its track. It says "still trying",
+   not "this far along": nothing can report progress before the server answers. */
+.waking-line {
+  width: 30%;
+  animation: waking-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes waking-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
   }
 }
 
