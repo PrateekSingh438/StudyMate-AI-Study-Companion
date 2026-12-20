@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "commit": "b3bb4e8a76402bdce1a4d7f2ae6c6aaf971f4a3d",
+  "generated_at": "2026-12-20T19:43:47+0530",
+  "dataset": {
+    "name": "QASPER",
+    "version": "0.3",
+    "split": "test",
+    "license": "CC BY 4.0",
+    "papers": 416,
+    "questions": 1451
+  },
+  "retrieval": {
+    "questions": 1309,
+    "skipped": 142,
+    "chunks": 9697,
+    "candidates": 40,
+    "floor": -8.0,
+    "variants": {
+      "production": {
+        "hit1": 0.3461,
+        "hit5": 0.7173,
+        "recall5": 0.6605,
+        "mrr": 0.4853,
+        "empty": 0.0489,
+        "hit5_ci": [
+          0.6921,
+          0.741
+        ]
+      },
+      "production_no_floor": {
+        "hit1": 0.3537,
+        "hit5": 0.7937,
+        "recall5": 0.7325,
+        "mrr": 0.515,
+        "empty": 0.0,
+        "hit5_ci": [
+          0.7708,
+          0.8159
+        ]
+      },
+      "hybrid_no_rerank": {
+        "hit1": 0.372,
+        "hit5": 0.7976,
+        "recall5": 0.7435,
+        "mrr": 0.5284,
+        "empty": 0.0,
+        "hit5_ci": [
+          0.7739,
+          0.8197
+        ]
+      },
+      "dense": {
+        "hit1": 0.3491,
+        "hit5": 0.7517,
+        "recall5": 0.6978,
+        "mrr": 0.4956,
+        "empty": 0.0,
+        "hit5_ci": [
+          0.728,
+          0.7754
+        ]
+      },
+      "keyword": {
+        "hit1": 0.288,
+        "hit5": 0.7647,
+        "recall5": 0.7046,
+        "mrr": 0.4629,
+        "empty": 0.0053,
+        "hit5_ci": [
+          0.7418,
+          0.7861
+        ]
+      }
+    },
+    "hit5_gain_without_rerank": {
+      "mean": 0.0802,
+      "ci": [
+        0.0565,
+        0.1039
+      ]
+    },
+    "hit5_gain_without_floor": {
+      "mean": 0.0764,
+      "ci": [
+        0.0619,
+        0.0909
+      ]
+    },
+    "cut_short_by_floor": 402
+  },
+  "answers": {
+    "gpt-oss-20b": {
+      "model": "openai/gpt-oss-20b",
+      "scored": 13,
+      "sample": 100,
+      "grades": {
+        "correct": 5,
+        "partial": 3,
+        "incorrect": 5
+      },
+      "score": 0.5,
+      "score_ci": [
+        0.2692,
+        0.7308
+      ],
+      "answered": {
+        "total": 11,
+        "correct": 5,
+        "partial": 3,
+        "incorrect": 3,
+        "passed_check": 10,
+        "wrong_passed_check": 3
+      },
+      "refused": {
+        "total": 2,
+        "correct": 0,
+        "incorrect": 2
+      },
+      "refused_answerable": {
+        "refused": 2,
+        "of": 12,
+        "evidence_shown": 0
+      },
+      "refused_unanswerable": {
+        "refused": 0,
+        "of": 0
+      },
+      "answer_f1": 0.1513,
+      "answer_f1_ci": [
+        0.0759,
+        0.2448
+      ],
+      "answer_f1_by_type": {
+        "extractive": 0.2019,
+        "abstractive": 0.1173,
+        "boolean": 0.0
+      },
+      "evidence_f1": 0.3193,
+      "evidence_f1_text": 0.3962,
+      "hit5_sample": 0.75,
+      "latency_s": {
+        "first_token_p50": 3.22,
+        "total_p50": 3.92,
+        "total_p95": 4.94
+      },
+      "tokens_mean": 2997
+    },
+    "gpt-oss-120b": {
+      "model": "openai/gpt-oss-120b",
+      "scored": 86,
+      "sample": 100,
+      "grades": {
+        "correct": 52,
+        "partial": 14,
+        "incorrect": 20
+      },
+      "score": 0.686,
+      "score_ci": [
+        0.5988,
+        0.7733
+      ],
+      "answered": {
+        "total": 62,
+        "correct": 43,
+        "partial": 14,
+        "incorrect": 5,
+        "passed_check": 61,
+        "wrong_passed_check": 5
+      },
+      "refused": {
+        "total": 24,
+        "correct": 9,
+        "incorrect": 15
+      },
+      "refused_answerable": {
+        "refused": 15,
+        "of": 74,
+        "evidence_shown": 10
+      },
+      "refused_unanswerable": {
+        "refused": 4,
+        "of": 4
+      },
+      "answer_f1": 0.2688,
+      "answer_f1_ci": [
+        0.2084,
+        0.336
+      ],
+      "answer_f1_by_type": {
+        "extractive": 0.2212,
+        "abstractive": 0.1627,
+        "boolean": 0.0371
+      },
+      "evidence_f1": 0.3349,
+      "evidence_f1_text": 0.3938,
+      "hit5_sample": 0.8026,
+      "latency_s": {
+        "first_token_p50": 3.16,
+        "total_p50": 4.08,
+        "total_p95": 6.53
+      },
+      "tokens_mean": 3012
+    }
+  },
+  "baseline": {
+    "model": "official LED baseline (allenai/qasper-led-baseline)",
+    "answer_f1": 33.63,
+    "evidence_f1": 39.37,
+    "source": "https://huggingface.co/datasets/allenai/qasper"
+  },
+  "paired": {
+    "questions": 12,
+    "gpt-oss-20b": 0.542,
+    "gpt-oss-120b": 0.625
+  }
+}

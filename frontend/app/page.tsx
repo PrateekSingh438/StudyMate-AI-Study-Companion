@@ -14,6 +14,7 @@ import { Reveal } from "@/components/motion";
 import { AgentTrace } from "@/components/AgentTrace";
 import { EASE } from "@/components/Dialog";
 import { StudyMateLogo, StudyMateMark } from "@/components/StudyMateLogo";
+import qasper from "./benchmark/qasper-v1.json";
 import {
   IconSun, IconMoon, IconCamera, IconShieldCheck, IconClipboard, IconSearch,
   IconFile, IconPencil, IconCheck, IconArrowRight,
@@ -151,6 +152,37 @@ function Nav() {
   );
 }
 
+const NEWS: { title: string; body: string; href: string; cta: string }[] = [
+  { title: "Your own API key",
+    body: "Use your own Groq or Gemini key instead of the shared free tier, and pick a strong model for answers and a fast one for checks. Set it in Profile.",
+    href: "/register", cta: "Try it" },
+  { title: "Tested on research papers",
+    body: `StudyMate was measured on QASPER: ${qasper.dataset.papers} papers and questions answered by experts.`,
+    href: "/benchmark", cta: "See the results" },
+];
+
+function WhatsNew() {
+  return (
+    <aside aria-label="What's new" className="border-b border-(--hairline) bg-surface">
+      <div className="mx-auto flex max-w-5xl flex-col gap-2.5 px-5 py-3 text-sm sm:flex-row sm:items-start sm:gap-5">
+        <span className="mark-swipe shrink-0 self-start px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em]">
+          What&apos;s new
+        </span>
+        <ul className="grid flex-1 gap-2 sm:grid-cols-2 sm:gap-8">
+          {NEWS.map((n) => (
+            <li key={n.title} className="leading-snug text-(--primary-2)">
+              <span className="font-semibold text-foreground">{n.title}.</span> {n.body}{" "}
+              <Link href={n.href} className="group inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-foreground underline-offset-4 hover:underline">
+                {n.cta} <IconArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </aside>
+  );
+}
+
 function Hero() {
   return (
     <section className="mx-auto grid max-w-5xl items-center gap-12 px-5 pb-20 pt-16 sm:pt-24 lg:grid-cols-[1fr_1.05fr]">
@@ -251,10 +283,12 @@ function HowItWorks() {
 }
 
 function Results() {
+  const run = qasper.answers["gpt-oss-120b"];
+  const refused = run.refused_answerable;
   const figures: [string, string][] = [
-    ["97.7%", "top-3 hit rate"],
-    ["0.917", "mean reciprocal rank"],
-    ["86", "questions, 18 short documents"],
+    [`${run.answered.correct} of ${run.answered.total}`, `answers graded correct, ${run.answered.partial} more partly`],
+    [`${Math.round(100 * qasper.retrieval.variants.production.hit5)}%`, "questions with the evidence in the top five sources"],
+    [`${run.latency_s.total_p50.toFixed(1)} s`, "median time to a checked answer"],
   ];
   return (
     <section id="results" className="scroll-mt-16 border-t border-(--hairline)">
@@ -263,13 +297,14 @@ function Results() {
           <p className={EYEBROW}>Results</p>
           <h2 className={`mt-3 ${H2}`}>Measured, with the caveats.</h2>
           <p className="mt-4 text-[16px] leading-relaxed text-(--primary-2)">
-            Retrieval is tested on a small synthetic benchmark: how often the right file shows up in the
-            top three results. The set is easy. Every document fits in one chunk, and a plain word-overlap
-            ranker also finds the right file every time. It catches regressions; it does not prove quality on
-            a real course. An end-to-end answer evaluation is ready to run but has no results yet.
+            Tested on QASPER, a public benchmark of questions about {qasper.dataset.papers} research papers with
+            answers and evidence marked by experts. Each paper went through the real upload, indexing and chat
+            pipeline. Answers were graded by a second model on {run.scored} random questions. The weak spots are
+            caution, with {Math.round((100 * refused.refused) / refused.of)}% of answerable questions refused, and
+            the reranker&apos;s score floor, which drops relevant passages from these papers.
           </p>
           <Link href="/benchmark" className="group mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline">
-            Full benchmark and method <IconArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
+            Full results and method <IconArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
           </Link>
         </Reveal>
         <dl className="grid content-start gap-px overflow-hidden rounded-lg border border-(--hairline) bg-(--hairline) sm:grid-cols-3 lg:grid-cols-1">
@@ -334,6 +369,7 @@ export default function Landing() {
   return (
     <div className="flex min-h-dvh flex-col">
       <Nav />
+      <WhatsNew />
       <main className="flex-1">
         <Hero />
         <Features />
