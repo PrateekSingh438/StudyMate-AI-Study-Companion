@@ -22,6 +22,7 @@ backend/studymate.db
 
 # Eval output
 backend/app/eval/results.json
+backend/eval_data/
 backend/historical-v*.json
 backend/hybrid-v*.json
 backend/paired-v*.json
