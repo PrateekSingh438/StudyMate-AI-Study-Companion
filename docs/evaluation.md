@@ -21,6 +21,7 @@ StudyMate is measured on QASPER, a public benchmark of questions about real rese
 | Hybrid search, no rerank | .372 | .798 | .744 | .528 |
 | Dense search only | .349 | .752 | .698 | .496 |
 | PostgreSQL full-text search only | .288 | .765 | .705 | .463 |
+
 - **Hit@5**: a gold evidence paragraph is in the five chunks returned. **Recall@5**: the share of an annotator's evidence paragraphs covered. **MRR@5**: 1/rank of the first chunk with evidence.
 - 95 % intervals for Hit@5: production .692–.741, hybrid without rerank .774–.820, production without the floor .771–.816.
 - The production row is exactly what the agent's search tool calls: 40 candidates, the MiniLM cross-encoder, a −8 score floor, a 0.8 diversity threshold and five results.
@@ -43,7 +44,7 @@ A run measures one version of the app. The harness records the last commit that 
 | Grades: correct / partial / incorrect | 55 / 14 / 22 | 5 / 3 / 5 |
 | Grade score (95 % interval) | .68 (.59–.76) | .50 (.27–.73) |
 | Official answer F1 (95 % interval) | .28 (.22–.34) | .15 (.08–.24) |
-| Official evidence F1 (text paragraphs only) | .35 (.41) | .32 (.40) |
+| Official evidence F1, all evidence (text paragraphs only) | .35 (.41) | .32 (.40) |
 | Answerable questions refused | 16 of 77 (21 %) | 2 of 12 |
 | Unanswerable questions refused | 4 of 4 | none in the 13 |
 | Answers that passed the check | 65 of 65 | 10 of 11 |
@@ -149,10 +150,11 @@ Offline mode disables dotenv and every model provider and needs the embedding an
 - One small synthetic course. Every file is 169–210 words and fits in a single chunk at 220 words, so the suite has little power to detect first-stage regressions, and a word-overlap ranker outscores the pipeline.
 - Labels have not been independently reviewed: all 86 are still marked `needs_human_review`. Intervals are descriptive.
 - Retrieval only. Nothing here measures whether answers are correct, how often answerable questions are refused, or whether citations point at the right page.
+- The timings on the benchmark page cover search and rerank only, not model loading, generation or the check. On one Windows CPU, search plus rerank took 2.37 s median and 2.62 s p95.
 
-## Answer evaluation
+## Checking answers on your own course
 
-[`answers.py`](../backend/app/eval/answers.py) sends each question through the live chat endpoint (route, search, draft, check, revise) in a fresh conversation, then deletes the conversation. For each answer it records whether it was answered, refused, withheld or failed, the check verdict, whether it was revised, the cited pages and the time to the first token and to the end. It reports:
+To check answers on a real course, with questions you write yourself, use [`answers.py`](../backend/app/eval/answers.py). It sends each question through the live chat endpoint (route, search, draft, check, revise) in a fresh conversation, then deletes the conversation. For each answer it records whether it was answered, refused, withheld or failed, the check verdict, whether it was revised, the cited pages and the time to the first token and to the end. It reports:
 
 - **False-refusal rate**: answerable questions that were refused or withheld.
 - **Correct-refusal rate**: questions the notes cannot answer that were refused.
@@ -170,7 +172,6 @@ python -m app.eval.answers --api https://<api host> --kb <course id> \
 ```
 
 The template has seven questions for the one-click sample course. A useful run needs about 50 questions from a real course, roughly 40 that the notes answer and 10 that they do not, written by someone who knows the material. Requests are paced 12 seconds apart because a checked answer uses most of the free tier's 8,000 tokens a minute, and every run spends real model quota.
-- Timings exclude model loading, generation and verification. On one Windows CPU, search plus rerank took 2.37 s median and 2.62 s p95.
 
 ## Multi-hop experiment
 

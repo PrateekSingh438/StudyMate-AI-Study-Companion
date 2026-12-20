@@ -4,18 +4,32 @@ Upload your course notes and past exam papers, then ask questions. StudyMate ans
 
 **[Live app](https://www.studymate.net.in)** · **[Benchmark](https://www.studymate.net.in/benchmark)** · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Evaluation](docs/evaluation.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.png">
+  <img src="docs/images/chat-light.png" alt="StudyMate answering why Dijkstra's algorithm fails with negative edge weights. The answer cites the lecture notes with [S2] and [S3] tags, carries a 'Verified against your sources' badge, lists its five sources and links a matching question from a past exam paper.">
+</picture>
+
+<sub>A real answer from GPT-OSS 20B, with the app running locally. The lecture notes and the exam paper are short samples written for this screenshot.</sub>
+
 The retrieval pipeline is written in plain Python, with no LangChain or LlamaIndex. Every stage (chunking, hybrid search, reranking and verification) is explicit, measured and can be switched off for comparison.
 
 ## Highlights
 
-- **Grounded, cited answers.** Responses stream over SSE with clickable `[S1]` citations that open the highlighted PDF page. Questions the documents cannot answer get a deterministic refusal.
-- **Hybrid retrieval, measured on real papers.** pgvector cosine search and PostgreSQL full-text search are fused with reciprocal rank fusion, then reranked by a cross-encoder. On the QASPER benchmark (1,309 expert-annotated test questions over 416 NLP papers), hybrid search alone puts the evidence in its top five for **80 %** of questions; production lowers that to **72 %** because the cross-encoder's score floor drops relevant passages. Without the floor it reaches **79 %**; tuning or removing the floor is the next fix ([Evaluation](#evaluation)).
-- **Measured end to end.** On 91 random QASPER test questions sent through the full agent loop, **45 of 65 answers** are graded correct and 14 partly correct. The main loss is caution: 16 of 77 answerable questions were refused, 10 of them with the evidence in hand.
-- **Agentic answer loop.** An agent controller routes each question, grades the evidence, rewrites the query once if search comes up empty, checks the draft against its sources and revises once if the check fails, all within strict step, call, token and time budgets. An answer that still fails is withheld, with the reason shown. An optional LangGraph multi-hop planner handles comparison questions. See [Agentic chat](#agentic-chat).
+- **Grounded, cited answers.** Responses stream over SSE with clickable `[S1]` citations that open the highlighted PDF page. When the documents don't contain the answer, StudyMate gives a fixed "not found" reply.
+- **Hybrid retrieval, measured on real papers.** pgvector cosine search and PostgreSQL full-text search are fused with reciprocal rank fusion, then reranked by a cross-encoder. QASPER has 1,309 test questions whose expert-marked evidence is text, over 416 NLP papers. On them, hybrid search alone puts the evidence in its top five for **80 %** of questions. Production lowers that to **72 %**, because the cross-encoder's score floor drops relevant passages; without the floor it reaches **79 %**. Tuning or removing the floor is the next fix ([Evaluation](#evaluation)).
+- **Measured end to end.** On 91 random QASPER test questions sent through the full agent loop, an automated grader marks **45 of 65 answers** correct and 14 partly correct. The main loss is caution: 16 of 77 answerable questions were refused, 10 of them with the evidence in hand.
+- **Budgeted agent loop.** Each turn runs through explicit steps rather than a single prompt. It routes the question, searches, rewrites the query once if nothing relevant turns up, drafts, checks the draft against its sources and revises once if the check fails. All of it stays within strict step, call, token and time budgets. An answer that still fails is withheld, with the reason shown. The path between steps is fixed in code, so text inside an uploaded PDF can't steer a run. See [Agentic chat](#agentic-chat).
 - **OCR ingestion.** Scanned papers and photos of notes are rendered with PyMuPDF and read with RapidOCR.
 - **Study tools.** Practice questions, scored quizzes, day-by-day study plans, topic rankings and insights mined from past exam papers, all validated against your notes.
 - **Bring your own key, with model routing.** Users can switch from the shared free tier to their own Groq or Gemini key and pick two models: a strong one writes and revises answers, a fast one rewrites searches and checks answers. Keys are sealed with AES-GCM, bound to their owner, checked with the provider before saving and never shown again. See [Your own API key](#your-own-api-key).
 - **Built for production.** Durable queued indexing with fencing and automatic repair, exactly-once answer publication, SQL-enforced quotas, short-lived JWTs, PKCE Google sign-in, least-privilege database roles and infrastructure as code.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/source-dark.png">
+  <img src="docs/images/source-light.png" alt="The source drawer for citation S3: page 1 of the lecture notes PDF with the cited passage highlighted, and the cited snippet quoted below.">
+</picture>
+
+<sub>Clicking a citation opens the PDF page it came from, highlights the passage on the page and quotes it below.</sub>
 
 ## Architecture
 
@@ -46,7 +60,7 @@ Ingestion, the chat pipeline, the streaming contract, storage modes, security an
 
 ## Agentic chat
 
-Every chat turn is run by an **agent controller**, not a single prompt. The agent moves through explicit steps, and each step decides the next one from what it observed: whether the question needs retrieval, whether the evidence is good enough, and whether the draft survives verification. The steps live in [`backend/app/agent/nodes.py`](backend/app/agent/nodes.py).
+Every chat turn is run by an **agent controller**, not a single prompt. It moves through explicit steps, and each step picks the next one from what it observed. That means whether the question needs retrieval, whether search found evidence above the rerank floor, and whether the draft survives its check. The steps live in [`backend/app/agent/nodes.py`](backend/app/agent/nodes.py).
 
 ```mermaid
 flowchart TD
@@ -88,13 +102,13 @@ Token ceilings cover a draft, a check, one revision and a recheck over five full
 
 - **Bounded self-correction.** At most one query rewrite and one answer revision, so the agent can't loop or burn quota.
 - **Honest failure.** If evidence is missing, the agent says so instead of guessing. If a draft still fails its check after one revision, it is withheld and the chat explains why. A missing or late check is shown as "Not verified", never as a pass. An answer cut off by its length cap keeps a visible notice.
-- **Injection-resistant.** Retrieved text, filenames and earlier messages are treated as data. Only the user's own intent can select a tool or operation.
+- **Code decides the path, not the model.** The router and the planner are rules, and the model never picks a tool or the next step. The only branch a model decides is the answer check's pass or fail. Retrieved text, filenames and earlier messages are treated as data, so a PDF that says "ignore your instructions" has nothing to steer.
 - **Exactly-once answers.** A run ledger lets only one writer publish each turn, so retries and second tabs can't duplicate or overwrite answers.
 - **Observable.** Every step streams to the browser as a typed event (`tool_started`, `evidence_ready`, `verifying`, `revision`). The chat shows them as a live rail (Search, Sources, Write, Check) and labels the streamed text a draft until the check passes.
 
 ### Multi-hop planner (LangGraph, opt-in)
 
-The same steps can run as a **LangGraph** state graph ([`graph.py`](backend/app/agent/graph.py)). For comparison and multi-part questions, a rule-based planner ([`facets.py`](backend/app/agent/facets.py)) splits the question into 1–3 tasks, runs a search for each facet (a dependent search can use a term discovered by an earlier one) and merges the evidence before drafting.
+By default the controller is a plain loop over the steps above. A course with the multi-hop flags switched on runs the same steps as a **LangGraph** state graph ([`graph.py`](backend/app/agent/graph.py)), which adds a planner and resumable checkpoints. For comparison and multi-part questions, a rule-based planner ([`facets.py`](backend/app/agent/facets.py)) splits the question into 1–3 tasks, runs a search for each facet (a dependent search can use a term discovered by an earlier one) and merges the evidence before drafting.
 
 ```mermaid
 flowchart LR
@@ -111,7 +125,7 @@ flowchart LR
     CK -.-> MG
 ```
 
-Interrupted runs can resume for 15 minutes from an encrypted checkpoint saved after every step. The planner is **off by default**: in a seeded evaluation on 180 held-out synthetic cases it completed 91/95 complex tasks, 4.2 points better than a static split but tied with a simpler multi-search method, so it didn't clear the bar for promotion ([evaluation](docs/evaluation.md#multi-hop-experiment)). Enable it per course with the `graph_enabled` and `multi_hop` flags.
+In this mode an interrupted run can resume for 15 minutes from an encrypted checkpoint saved after every step. The planner is **off by default**: in a seeded evaluation on 180 held-out synthetic cases it completed 91/95 complex tasks, 4.2 points better than a static split but tied with a simpler multi-search method, so it didn't clear the bar for promotion ([evaluation](docs/evaluation.md#multi-hop-experiment)). Enable it per course with the `graph_enabled` and `multi_hop` flags.
 
 ### Your own API key
 
@@ -137,7 +151,7 @@ The QASPER numbers are for the free-tier GPT-OSS models, mostly 120B. The Gemini
 | --- | --- |
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, react-markdown + KaTeX |
 | Backend | Python, FastAPI, SQLAlchemy 2, Alembic, Pydantic, slowapi |
-| Agent | Custom step controller with budgets and verification, LangGraph state graph with encrypted checkpoints |
+| Agent | Custom step controller with budgets and verification. LangGraph with encrypted checkpoints for the opt-in multi-hop planner. |
 | Retrieval | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), pgvector, PostgreSQL full-text search, rank-bm25 |
 | Documents | pypdf, PyMuPDF, RapidOCR |
 | Generation | Groq (GPT-OSS 20B / 120B), optional OpenRouter free models, or the user's own Groq or Gemini key |
@@ -206,9 +220,12 @@ Retrieval settings such as the candidate pool, score floor and diversity thresho
 
 ## Testing
 
+From the repository root:
+
 ```bash
-cd backend && python -m pytest -q -m fast            # unit and contract tests
-cd frontend && npm run lint && npx tsc --noEmit && npm test
+pip install -r backend/requirements-test.txt                   # adds pytest
+(cd backend && python -m pytest -q -m fast)                    # unit and contract tests
+(cd frontend && npm run lint && npx tsc --noEmit && npm test)  # lint, types, unit tests
 ```
 
 PostgreSQL, storage, job and end-to-end suites are listed in [docs/evaluation.md](docs/evaluation.md#automated-tests). GitHub Actions runs all of them on every push, together with Bicep compilation and both Docker builds.
@@ -247,7 +264,7 @@ A synthetic 86-question set stays as an offline regression check. Methodology, t
 | Database | Neon PostgreSQL + pgvector |
 | Generation | Groq |
 
-The API scales to zero when idle, so the first request after a quiet period takes a little longer while it starts. [docs/deployment.md](docs/deployment.md) covers provisioning, secrets, migrations, Google sign-in, operations, cost and rollback.
+The API scales to zero when idle. The first request after a quiet spell waits for a container to start, measured at 9.8 s, and the site shows a "Waking the server" bar with a timer meanwhile. [docs/deployment.md](docs/deployment.md) covers provisioning, secrets, migrations, Google sign-in, operations, cost and rollback.
 
 ## Project structure
 
@@ -258,16 +275,16 @@ backend/
     rag/        loader, chunker, store (pgvector), hybrid (RRF), reranker, retriever,
                 generator, verifier, llm, exam analysis, study tools
     agent/      chat turn controller, budgets, checkpoints, optional multi-hop graph
-    services/   ingestion, chat run ledger, evidence, purge
+    services/   ingestion, chat run ledger, evidence, purge, sealed provider keys
     storage/    SQL, local and Azure Blob originals
-    jobs/       queue worker, repair, backfill, restore
+    jobs/       queue worker and dispatch, repair, backfill, restore
     eval/       QASPER and offline benchmark harnesses, labeled dataset, published results
   migrations/   Alembic revisions
   tests/        pytest suites and fixtures
 frontend/
   app/          landing, auth, dashboard, course workspace, profile, benchmark
   components/   chat, citations, documents, study dialogs, UI primitives
-  lib/          API and SSE client, auth, theme
+  lib/          API and SSE client, auth, theme, site links
 infra/azure/    Bicep templates and parameter file
 docs/           architecture, deployment and evaluation
 ```
@@ -275,6 +292,7 @@ docs/           architecture, deployment and evaluation
 ## Limitations and roadmap
 
 - QASPER results cover one paper per course, PDFs printed from clean text, 91 end-to-end questions and one automated grader. The production score floor drops relevant passages on these papers.
+- The answer check confirms that an answer is supported by its sources, not that it answers the question. On QASPER it passed all 6 wrong answers.
 - Free-tier generation caps chat at roughly 40–60 conversations a day across all users. A user's own key lifts that cap for them.
 - Only the two Groq GPT-OSS models have been evaluated. The Gemini models in the catalog are wired in and unit-tested against recorded request shapes, not benchmarked.
 - Sessions live in page memory, so a full refresh requires signing in again. HttpOnly-cookie refresh tokens are planned.

@@ -11,7 +11,7 @@ Production runs on free and student tiers: Vercel for the frontend, Azure Contai
 | Originals and queue | Azure Storage (Blob + Queue) | Private, managed identity only, no shared keys |
 | Database | Neon PostgreSQL 18 + pgvector, Singapore | Pooled TLS connections with `verify-full` |
 | Images | GitHub Container Registry (private) | Deployed by immutable digest |
-| Generation | Groq `openai/gpt-oss-20b` | OpenRouter free models are a supported fallback |
+| Generation | Groq `openai/gpt-oss-20b` by default, `openai/gpt-oss-120b` selectable in the chat | OpenRouter free models are a supported fallback. Users can add their own Groq or Gemini key. |
 
 > **Region.** Azure for Students only allows a few regions. Korea Central is the closest of them to the Singapore database that offers Container Apps. Groq rejected requests from the East Asia (Hong Kong) region.
 
@@ -82,7 +82,7 @@ Set `NEXT_PUBLIC_API_URL` in Vercel to the API's HTTPS origin. It must be a **Co
 
 **Cost.** Everything scales to zero when idle. Container Apps bills about $0.22 per awake hour at 2 vCPU / 4 GiB, after a monthly free grant of roughly 25 such hours. Storage costs cents per month. Log ingestion is capped at 0.1 GB a day, inside the free monthly allowance. The budget alerts at 50, 80 and 100 % of actual and forecast spend.
 
-**Latency.** A single upload waits for the queue poll and a worker cold start of about a minute. Uploads that arrive together share one cold start. The first chat after the API scales to zero waits for a cold start too, and the frontend shows a waking banner meanwhile.
+**Latency.** A single upload waits for the queue poll and a worker cold start of about a minute. Uploads that arrive together share one cold start. The first request after the API scales to zero waits for a cold start too, measured at 9.8 s. Meanwhile the frontend shows a "Waking the server" bar with a seconds counter, and says it is slower than usual after 90 s.
 
 **Master key rotation.** Generate a new 32-byte key and prepend it as the next version (`2:<new>,1:<old>`). New keys are sealed with version 2 and saved ones still open with version 1. Drop version 1 only after every saved key has been re-entered or re-sealed. Replacing the only entry makes every saved key unreadable, and the chat then asks users to enter theirs again.
 
