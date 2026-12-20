@@ -13,6 +13,7 @@ The retrieval pipeline is written in plain Python, with no LangChain or LlamaInd
 - **Agentic answer loop.** An agent controller routes each question, grades the evidence, rewrites the query once if search comes up empty, checks the draft against its sources and revises once if the check fails, all within strict step, call, token and time budgets. An answer that still fails is withheld, with the reason shown. An optional LangGraph multi-hop planner handles comparison questions. See [Agentic chat](#agentic-chat).
 - **OCR ingestion.** Scanned papers and photos of notes are rendered with PyMuPDF and read with RapidOCR.
 - **Study tools.** Practice questions, scored quizzes, day-by-day study plans, topic rankings and insights mined from past exam papers, all validated against your notes.
+- **Bring your own key, with model routing.** Users can switch from the shared free tier to their own Groq or Gemini key and pick two models: a strong one writes and revises answers, a fast one rewrites searches and checks answers. Keys are sealed with AES-GCM, bound to their owner, checked with the provider before saving and never shown again. See [Your own API key](#your-own-api-key).
 - **Built for production.** Durable queued indexing with fencing and automatic repair, exactly-once answer publication, SQL-enforced quotas, short-lived JWTs, PKCE Google sign-in, least-privilege database roles and infrastructure as code.
 
 ## Architecture
@@ -26,7 +27,7 @@ flowchart LR
     A --> P[(Neon PostgreSQL<br/>+ pgvector)]
     W --> P
     A --> O[(Azure Blob<br/>originals)]
-    A -->|generate| G[Groq<br/>GPT-OSS 20B / 120B]
+    A -->|generate| G[Groq free tier<br/>or the user's own<br/>Groq / Gemini key]
 ```
 
 ```mermaid
@@ -111,6 +112,24 @@ flowchart LR
 
 Interrupted runs can resume for 15 minutes from an encrypted checkpoint saved after every step. The planner is **off by default**: in a seeded evaluation on 180 held-out synthetic cases it completed 91/95 complex tasks, 4.2 points better than a static split but tied with a simpler multi-search method, so it didn't clear the bar for promotion ([evaluation](docs/evaluation.md#multi-hop-experiment)). Enable it per course with the `graph_enabled` and `multi_hop` flags.
 
+### Your own API key
+
+Everyone on the free tier shares one Groq quota of 8,000 tokens a minute, and a checked answer uses about 5,000–6,000 of them. In **Profile → Model provider**, a user can switch to their own Groq or Google Gemini key instead.
+
+| Step | Model | Why |
+| --- | --- | --- |
+| Draft and revision, quizzes, practice sets, topic rankings | Strong | What the user reads |
+| Follow-up rewrite, query broadening, answer check | Fast | Short, structured and frequent |
+
+On the free tier the chat's model menu picks the writing model and GPT-OSS 20B does the rest, as before.
+
+- **No user-supplied URLs.** Providers come from a fixed catalog with fixed HTTPS endpoints, so a key cannot point the server at an internal address. Redirects are refused.
+- **Sealed at rest.** Keys are encrypted with AES-GCM under a master key held as a Container Apps secret (`PROVIDER_KEY_SECRETS`). The owner's ID and the provider are bound in as associated data, so a ciphertext copied to another row will not decrypt. A versioned key ring allows the master key to be rotated without losing saved keys.
+- **Checked, then write-only.** Saving lists the provider's models with the key, which spends no generation quota and confirms the chosen models exist. The API returns only the last four characters. Keys never appear in logs, URLs or error messages, and deleting your data or account deletes them.
+- **Own quota, same guardrails.** Requests on a personal key skip the shared quota but keep every per-turn step, call, token and time budget. A rejected key or a rate limit ends the turn with an error that names the key and where to fix it.
+
+The benchmark and evaluation numbers are for the free-tier GPT-OSS 20B. Other models are wired in but have not been evaluated.
+
 ## Tech stack
 
 | Layer | Technology |
@@ -120,7 +139,7 @@ Interrupted runs can resume for 15 minutes from an encrypted checkpoint saved af
 | Agent | Custom step controller with budgets and verification, LangGraph state graph with encrypted checkpoints |
 | Retrieval | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), pgvector, PostgreSQL full-text search, rank-bm25 |
 | Documents | pypdf, PyMuPDF, RapidOCR |
-| Generation | Groq (GPT-OSS 20B / 120B), optional OpenRouter free models |
+| Generation | Groq (GPT-OSS 20B / 120B), optional OpenRouter free models, or the user's own Groq or Gemini key |
 | Data | PostgreSQL + pgvector (Neon), Azure Blob and Queue, SQLite for local development |
 | Infrastructure | Docker, Azure Container Apps, Bicep, Vercel, GitHub Actions, GitHub Container Registry |
 
@@ -174,6 +193,7 @@ The backend reads environment variables or `backend/.env`. See [`backend/.env.ex
 | `SECRET_KEY` | JWT signing key (required, at least 32 random bytes) |
 | `LLM_PROVIDER` | `groq` (default) or `openrouter` |
 | `GROQ_API_KEY` / `GROQ_MODEL` | Groq key and default model (`openai/gpt-oss-20b`) |
+| `PROVIDER_KEY_SECRETS` | Master keys (`version:base64`, newest first) that seal users' own API keys. Empty turns the feature off. |
 | `PROVIDER_RPM` / `PROVIDER_RPD` / `PROVIDER_TPD` | Deployment-wide provider request and token caps |
 | `STORAGE_BACKEND` | `postgres` (default), `local` or `azure` for original files |
 | `QUEUE_BACKEND` | `inline` (default) or `azure` for separate worker jobs |
@@ -239,6 +259,7 @@ docs/           architecture, deployment and evaluation
 ## Limitations and roadmap
 
 - The benchmark is small (86 questions, one synthetic course). It gives directional evidence, not a broad quality claim.
-- Free-tier generation caps chat at roughly 40–60 conversations a day across all users.
+- Free-tier generation caps chat at roughly 40–60 conversations a day across all users. A user's own key lifts that cap for them.
+- Only GPT-OSS 20B has been evaluated. The Gemini models in the catalog are wired in and unit-tested against recorded request shapes, not benchmarked.
 - Sessions live in page memory, so a full refresh requires signing in again. HttpOnly-cookie refresh tokens are planned.
 - The multi-hop planner stays off until it beats simpler controls on independently graded coursework.
