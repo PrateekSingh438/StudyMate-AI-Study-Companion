@@ -4,6 +4,7 @@
 // done event swaps in the checked answer with its citations and exam links.
 // Streams can be stopped, resumed after a dropped connection, or retried.
 import { useEffect, useState, useCallback, useRef, KeyboardEvent } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import * as api from "@/lib/api";
 import { ChatMessage, Citation, Progress } from "@/lib/api";
@@ -14,7 +15,7 @@ import { useToast } from "./Toast";
 import {
   IconTarget, IconCalendar, IconSparkles, IconClipboard, IconChart,
   IconPlus, IconX, IconChevronDown, IconSend, IconCpu, IconCheck,
-  IconStop, IconMenu, IconPencil, IconSearch,
+  IconStop, IconMenu, IconPencil, IconSearch, IconKey,
 } from "./icons";
 
 const MODEL_STORAGE_KEY = "sm_model";
@@ -95,6 +96,18 @@ export function ChatPanel({
       setModel(saved && models.some((m) => m.id === saved) ? saved : def);
     }).catch(() => {});
   }, []);
+
+  // With a personal key, the key's models answer and the free-tier picker steps aside.
+  const [own, setOwn] = useState<{ label: string; strong: string; fast: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.getProvider(token).then((s) => {
+      const spec = s.providers?.find((p) => p.id === s.provider);
+      const name = (id: string | null) => spec?.models.find((m) => m.id === id)?.label ?? id ?? "";
+      if (live) setOwn(spec ? { label: spec.label, strong: name(s.strong), fast: name(s.fast) } : null);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [token]);
 
   // Esc closes menus and the drawer, "/" focuses the composer, Ctrl/Cmd+K starts a new chat.
   useEffect(() => {
@@ -528,7 +541,14 @@ export function ChatPanel({
             <h2 className="font-display text-sm font-semibold text-foreground">Chat</h2>
           </div>
           <div className="flex items-center gap-2">
-            {models.length > 0 && (
+            {own ? (
+              <Link href="/profile#model-provider" title={`${own.strong} writes · ${own.fast} checks`}
+                aria-label={`Using your ${own.label} key: ${own.strong} writes, ${own.fast} checks. Change in Profile.`}
+                className="inline-flex items-center gap-1.5 rounded-md border border-(--hairline) px-2.5 py-2 text-sm font-medium text-(--primary-2) transition-colors hover:bg-(--soft) hover:text-foreground">
+                <IconKey size={15} />
+                <span className="hidden max-w-36 truncate sm:inline">Your {own.label} key</span>
+              </Link>
+            ) : models.length > 0 && (
               <div className="relative">
                 <button
                   onClick={() => setModelOpen((o) => !o)}

@@ -8,6 +8,7 @@ from ..models import User, KnowledgeBase
 from ..schemas import UserCreate, UserOut, Token, ProfileUpdate, ChangePassword
 from ..auth import hash_password, verify_password, create_access_token, get_current_user
 from ..services.purge import purge_course, purge_account
+from ..services.provider_keys import forget
 from .google import router as google_router
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -79,9 +80,10 @@ def logout(db: Session = Depends(get_db), user: User = Depends(get_current_user)
 @router.delete("/me/data")
 def delete_all_data(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Danger zone: wipe all of the user's knowledge bases, documents, conversations,
-    quiz history, vectors, and uploaded files. The account itself is kept."""
+    quiz history, vectors, uploaded files and saved API keys. The account itself is kept."""
     for kb in db.query(KnowledgeBase).filter_by(owner_id=user.id).order_by(KnowledgeBase.id).with_for_update():
         purge_course(db, kb)
+    forget(db, user.id)
     db.commit()
     return {"deleted": True}
 

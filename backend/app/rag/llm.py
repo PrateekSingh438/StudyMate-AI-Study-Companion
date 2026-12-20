@@ -5,11 +5,16 @@ from functools import lru_cache
 from types import SimpleNamespace
 
 import httpx
+from fastapi import HTTPException
 from groq import APIConnectionError, Groq
 
 from ..config import settings
+from ..cost import allowed
 from ..agent.budgets import current_stage, input_bound
 from ..ratelimit import reserve_provider, settle_provider
+from . import byok
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "openai/gpt-oss-20b"
 RETIRED = {"llama-3.1-8b-instant", "llama-3.3-70b-versatile"}
@@ -32,11 +37,12 @@ def model_catalog():
 
 
 class ProviderError(Exception):
-    def __init__(self, status=503):
+    def __init__(self, status=503, detail=None):
         self.status = status
-        super().__init__({429: "Model quota reached. Try again later.",
-                          422: "Unsupported model or request format."}.get(
-                              status, "Generation unavailable. Try again later."))
+        self.detail = detail
+        super().__init__(detail or {429: "Model quota reached. Try again later.",
+                                    422: "Unsupported model or request format."}.get(
+                                        status, "Generation unavailable. Try again later."))
 
 
 class Truncated(ProviderError):
@@ -76,9 +82,12 @@ def _openrouter_client():
     )
 
 
-class _OpenRouterStream:
-    def __init__(self, response):
+class _SSEStream:
+    """OpenAI-style server-sent chunks. OpenRouter must end with [DONE]; other
+    providers may just close, and chat_stream still requires finish_reason "stop"."""
+    def __init__(self, response, strict=True):
         self.response = response
+        self.strict = strict
 
     def __enter__(self):
         return self
@@ -97,7 +106,8 @@ class _OpenRouterStream:
             if getattr(chunk, "error", None):
                 raise ProviderError()
             yield chunk
-        raise ProviderError()
+        if self.strict:
+            raise ProviderError()
 
 
 def _openrouter_create(**kwargs):
@@ -114,7 +124,7 @@ def _openrouter_create(**kwargs):
     try:
         response.raise_for_status()
         if streaming:
-            return _OpenRouterStream(response)
+            return _SSEStream(response)
         result = json.loads(response.content, object_hook=lambda data: SimpleNamespace(**data))
         if getattr(result, "error", None):
             raise ProviderError()
@@ -124,7 +134,80 @@ def _openrouter_create(**kwargs):
             response.close()
 
 
-def _create(messages, temperature, max_tokens, model, stream=False, response_format=None):
+_NO_JSON_MODE: set[str] = set()
+
+
+def _personal_send(profile, body, timeout):
+    request = byok.client().build_request(
+        "POST", profile.spec.base + "chat/completions", json=body, timeout=timeout,
+        headers={"Authorization": "Bearer " + profile.key})
+    response = byok.client().send(request, stream=body["stream"])
+    try:
+        response.raise_for_status()
+        if body["stream"]:
+            return _SSEStream(response, strict=False)
+        result = json.loads(response.content, object_hook=lambda data: SimpleNamespace(**data))
+        if getattr(result, "error", None):
+            raise ProviderError()
+        return result
+    finally:
+        if not body["stream"] or not response.is_success:
+            response.close()
+
+
+def _personal(profile, role, messages, temperature, max_tokens, stream, response_format):
+    """The user's own key: no shared quota, but the same per-turn limits."""
+    if not allowed("provider"):
+        raise HTTPException(429, "Generation paused")
+    spec = profile.spec
+    stage = current_stage.get()
+    output = min(stage.output, max_tokens) if stage else max_tokens + 256
+    prompt = input_bound(messages)
+    body = dict(model=profile.model(role), messages=messages, stream=stream, **spec.params(output, temperature))
+    if response_format and spec.id not in _NO_JSON_MODE:
+        body["response_format"] = response_format
+    dropped = False
+    while True:
+        if stage:
+            stage.remaining()
+            stage.budget.reserve(prompt, output, stage.checking)
+            if stage.budget.guard:
+                stage.budget.guard()
+        try:
+            # Usage is counted in the provider's own tokens. Keep the reservation
+            # (our own estimate) instead of settling against a different tokenizer.
+            result = _personal_send(profile, body, stage.remaining() if stage else 35)
+            if dropped:
+                _NO_JSON_MODE.add(spec.id)  # It worked without JSON mode: stop asking for it.
+            return result, (None, stage, None)
+        except ProviderError:
+            raise
+        except Exception as exc:
+            code = getattr(getattr(exc, "response", None), "status_code", None)
+            logger.warning("Generation rejected provider=%s role=%s status=%s", spec.id, role, code)
+            if code == 400 and "response_format" in body:
+                # Perhaps no JSON mode. The prompts already ask for JSON only.
+                body.pop("response_format")
+                dropped = True
+                continue
+            transient = isinstance(exc, (TimeoutError, httpx.TransportError)) or code in {500, 502, 503, 504}
+            if stage and transient and not stage.budget.used["retries"]:
+                stage.budget.take("retries")
+                continue
+            if code in (401, 403):
+                raise ProviderError(401, f"Your {spec.label} key was rejected. Update it in Profile.") from None
+            if code in (413, 429):  # Groq answers 413 when one request exceeds the per-minute tokens
+                raise ProviderError(429, f"Your {spec.label} key hit its rate limit. Try again in a minute.") from None
+            if code == 404:
+                raise ProviderError(422, f"Your {spec.label} key can't use {body['model']}. "
+                                         "Pick another model in Profile.") from None
+            raise ProviderError(503) from None
+
+
+def _create(messages, temperature, max_tokens, model, stream=False, response_format=None, role="strong"):
+    profile = byok.active.get()
+    if profile:
+        return _personal(profile, role, messages, temperature, max_tokens, stream, response_format)
     mode = "stream" if stream else "json" if response_format else "chat"
     stage = current_stage.get()
     output = min(stage.output, max_tokens) if stage else max_tokens + 256
@@ -155,7 +238,7 @@ def _create(messages, temperature, max_tokens, model, stream=False, response_for
             return response, (receipt, stage, (prompt, output))
         except Exception as exc:
             code = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
-            logging.getLogger(__name__).warning("Generation rejected provider=%s status=%s", settings.llm_provider, code)
+            logger.warning("Generation rejected provider=%s role=%s status=%s", settings.llm_provider, role, code)
             transient = isinstance(exc, (APIConnectionError, TimeoutError, httpx.TransportError)) or code in {500, 502, 503, 504}
             if stage and transient and not stage.budget.used["retries"]:
                 stage.budget.take("retries")
@@ -165,6 +248,8 @@ def _create(messages, temperature, max_tokens, model, stream=False, response_for
 
 def _settle(ticket, response):
     receipt, stage, reservation = ticket
+    if receipt is None:
+        return  # A personal key: nothing was taken from the shared quota.
     usage = getattr(response, "usage", None) or getattr(getattr(response, "x_groq", None), "usage", None)
     if usage is None:
         return
@@ -176,19 +261,31 @@ def _settle(ticket, response):
             stage.budget.settle(reservation, prompt, output)
 
 
+def _unfence(text):
+    """JSON wrapped in a Markdown code fence, from a provider without JSON mode."""
+    body = text.strip()
+    if body.startswith("```") and body.endswith("```"):
+        body = body[3:-3].strip()
+        if body[:4].lower() == "json":
+            body = body[4:]
+    return body.strip()
+
+
 def chat(messages, temperature=0.2, max_tokens=1024, response_format=None,
-         model: str | None = None) -> str:
-    result, ticket = _create(messages, temperature, max_tokens, model, response_format=response_format)
+         model: str | None = None, role: str = "strong") -> str:
+    """role picks the model on a personal key: "fast" for rewrites and checks,
+    "strong" for anything the user reads. The free tier keeps its own choice."""
+    result, ticket = _create(messages, temperature, max_tokens, model, response_format=response_format, role=role)
     _settle(ticket, result)
     if result.choices:
         choice = result.choices[0]
         if choice.finish_reason == "stop" and (choice.message.content or "").strip():
-            return choice.message.content
+            return _unfence(choice.message.content) if response_format else choice.message.content
     raise ProviderError()
 
 
-def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = None):
-    stream, ticket = _create(messages, temperature, max_tokens, model, stream=True)
+def chat_stream(messages, temperature=0.2, max_tokens=1024, model: str | None = None, role: str = "strong"):
+    stream, ticket = _create(messages, temperature, max_tokens, model, stream=True, role=role)
     last = reason = None
     content = finished = False
     try:
@@ -224,3 +321,4 @@ def close_client():
     if _openrouter_client.cache_info().currsize:
         _openrouter_client().close()
         _openrouter_client.cache_clear()
+    byok.close()

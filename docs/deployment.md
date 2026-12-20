@@ -28,6 +28,7 @@ Production runs on free and student tiers: Vercel for the frontend, Azure Contai
 | `STAGE_SIGNING_KEY` | JWT signing key, at least 32 random bytes |
 | `STAGE_GROQ_API_KEY` | Groq key. Takes precedence over OpenRouter. |
 | `STAGE_OPENROUTER_API_KEY` | Optional free-tier fallback |
+| `STAGE_PROVIDER_KEY_SECRETS` | Optional master keys for users' own API keys, `version:base64(32 bytes)`, newest first. Empty turns the feature off. |
 | `STAGE_FRONTEND_ORIGIN` / `STAGE_EXTRA_ORIGINS` | Main frontend origin (the Google sign-in return target) and extra comma-separated CORS origins |
 | `STAGE_GOOGLE_CLIENT_ID` / `STAGE_GOOGLE_CLIENT_SECRET` | Optional Google OAuth. The callback is derived from the API's hostname. |
 | `STAGE_TESTER_CIDR` | Optional single allowed CIDR. Empty means public ingress. |
@@ -46,6 +47,7 @@ Review the what-if output before every deployment. Redeploying with a new `STAGE
 1. Create a Neon project with pgvector available and keep the owner connection for migrations only.
 2. Run migrations once from a trusted machine over a direct connection: `DATABASE_URL=<owner url> python -m alembic upgrade head` from `backend/`. Revisions are additive and take a migration lock.
 3. Create separate `api`, `worker` and `repair` logins with table- and column-level grants. Workers cannot read password hashes or email addresses. None of the runtime roles can create schema objects or modify `alembic_version`.
+4. After a migration that adds a table, grant it to the logins that need it before rolling out the image. Revision `007_provider_keys` adds `provider_keys`, which only the API login may use: `GRANT SELECT, INSERT, UPDATE, DELETE ON provider_keys TO <api login>`. The API's `/ready` check waits for the new revision, so migrate first, then deploy.
 
 ## Building and publishing the API image
 
@@ -76,11 +78,13 @@ Set `NEXT_PUBLIC_API_URL` in Vercel to the API's HTTPS origin. It must be a **Co
 | Retrieval traces | JSON lines on the `rag.trace` logger with stage timings and candidate counts |
 | Answer failures | `Draft failed validation`, `Revision unavailable`, `Answer withheld` and `Chat stage stopped` lines on the agent loggers, with counts and reasons but no message text |
 
-**Capacity.** Groq's free tier allows about 1,000 requests and 200,000 tokens a day for GPT-OSS 20B. `PROVIDER_RPM=24` and `PROVIDER_RPD=800` leave headroom, and new chats are admitted only below 80 % of each cap. In practice the token budget allows roughly 40–60 chats a day, shared by all users. The binding limit is usually tokens per minute: a checked answer uses about 5,000–6,000 of the 8,000 allowed, so back-to-back questions queue for the next minute.
+**Capacity.** Groq's free tier allows about 1,000 requests and 200,000 tokens a day for GPT-OSS 20B. `PROVIDER_RPM=24` and `PROVIDER_RPD=800` leave headroom, and new chats are admitted only below 80 % of each cap. In practice the token budget allows roughly 40–60 chats a day, shared by all users. The binding limit is usually tokens per minute. A checked answer used a median of about 3,400 of the 8,000 allowed on QASPER, but each step reserves its upper bound until it settles, so back-to-back questions can queue for the next minute.
 
 **Cost.** Everything scales to zero when idle. Container Apps bills about $0.22 per awake hour at 2 vCPU / 4 GiB, after a monthly free grant of roughly 25 such hours. Storage costs cents per month. Log ingestion is capped at 0.1 GB a day, inside the free monthly allowance. The budget alerts at 50, 80 and 100 % of actual and forecast spend.
 
 **Latency.** A single upload waits for the queue poll and a worker cold start of about a minute. Uploads that arrive together share one cold start. The first chat after the API scales to zero waits for a cold start too, and the frontend shows a waking banner meanwhile.
+
+**Master key rotation.** Generate a new 32-byte key and prepend it as the next version (`2:<new>,1:<old>`). New keys are sealed with version 2 and saved ones still open with version 1. Drop version 1 only after every saved key has been re-entered or re-sealed. Replacing the only entry makes every saved key unreadable, and the chat then asks users to enter theirs again.
 
 ## Rollback
 

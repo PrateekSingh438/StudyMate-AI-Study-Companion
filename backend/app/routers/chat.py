@@ -19,7 +19,7 @@ from ..rag.generator import NOT_FOUND_ANSWER
 from ..rag.llm import resolve_model, ProviderError
 from ..ratelimit import limiter
 from ..schemas import ChatRequest, ConversationOut, ConversationDetail, ConversationUpdate
-from ..services import chat_runs
+from ..services import chat_runs, provider_keys
 from ..services.evidence import history_message, validate_sources
 
 logger = logging.getLogger(__name__)
@@ -66,12 +66,12 @@ def _response(stream):
                              headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
-async def _stream(request, turn, public_id, question, model, v2=False, recovery=None):
+async def _stream(request, turn, public_id, question, model, v2=False, recovery=None, llm=None):
     budget = Budget(turn.complex, started=turn.started, run_id=turn.run_id, guard=lambda: chat_runs.authorize(turn))
     loop = asyncio.get_running_loop()
     tokens = asyncio.Queue()
     context = Context(turn, question, model, budget,
-                      lambda token: loop.call_soon_threadsafe(tokens.put_nowait, token))
+                      lambda token: loop.call_soon_threadsafe(tokens.put_nowait, token), llm=llm)
     if turn.remaining:
         budget.deadline = turn.started + turn.remaining
     if turn.thread_id:
@@ -154,10 +154,12 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
                 yield writer.send("cancelled", conversation_id=turn.scope.conversation_id)
             else:
                 limited = getattr(exc, "status", getattr(exc, "status_code", None)) == 429
+                rejected = isinstance(exc, ProviderError) and exc.status == 401
                 detail = getattr(exc, "detail", None)
-                yield writer.send("error", code="provider_limited" if limited else "interrupted",
-                                  retryable=True, **({"retry_after_s": 60} if limited else {}),
-                                  **({"detail": detail} if limited and isinstance(detail, str) else {}))
+                code = "provider_limited" if limited else "key_rejected" if rejected else "interrupted"
+                yield writer.send("error", code=code, retryable=not rejected,
+                                  **({"retry_after_s": 60} if limited else {}),
+                                  **({"detail": detail} if (limited or rejected) and isinstance(detail, str) else {}))
         else:
             yield _event("error", error=message)
     finally:
@@ -185,11 +187,14 @@ def chat_endpoint(request: Request, kb_id: int, payload: ChatRequest, db: Sessio
         raise HTTPException(422, "Version 2 requires request_id")
     owner_id, version = user.id, user.session_version
     db.close()
-    model = resolve_model(payload.model, "stream")
-    turn = chat_runs.admit(owner_id, version, kb_id, payload, auth_expires=request.state.auth_expires)
+    # A personal key brings its own models and quota. The free tier keeps the picker's model.
+    profile = provider_keys.load(owner_id)
+    model = profile.strong if profile else resolve_model(payload.model, "stream")
+    turn = chat_runs.admit(owner_id, version, kb_id, payload, auth_expires=request.state.auth_expires,
+                           model=model, shared=profile is None)
     public_id = payload.run_id or turn.request_id
     if turn.status == "new":
-        stream = _stream(request, turn, public_id, payload.question, model, v2)
+        stream = _stream(request, turn, public_id, payload.question, model, v2, llm=profile)
     else:
         saved, route = chat_runs.replay(turn)
         if v2:
@@ -224,7 +229,14 @@ def cancel(run_id: str, user: User = Depends(get_current_user)):
 def resume(request: Request, run_id: str, user: User = Depends(get_current_user)):
     from ..agent.checkpoints import resume as recover
     turn, data = recover(user.id, user.session_version, run_id, request.state.auth_expires)
-    return _response(_stream(request, turn, run_id, data["question"], data["model"], True, data))
+    profile = provider_keys.load(user.id)
+    model = data["model"]
+    if profile is None:
+        try:
+            model = resolve_model(model, "stream")
+        except ProviderError:
+            model = resolve_model(None, "stream")  # started on a personal key since removed
+    return _response(_stream(request, turn, run_id, data["question"], model, True, data, llm=profile))
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

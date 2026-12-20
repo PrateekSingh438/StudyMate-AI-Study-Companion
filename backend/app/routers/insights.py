@@ -12,8 +12,10 @@ from ..models import User, Document
 from ..schemas import (ExamAnalysisResponse, StudyInsightsResponse,
                        StudyPlanRequest, StudyPlanResponse)
 from ..agent.budgets import Budget, Exhausted
+from ..rag import byok
 from ..rag.topic_analysis import analyze_study_topics
 from ..ratelimit import limiter, charge
+from ..services import provider_keys
 
 router = APIRouter(prefix="/kb/{kb_id}", tags=["insights"])
 
@@ -29,8 +31,10 @@ def _topics(analyze, kb_id, user, db):
     version = tuple(db.query(Document.id, Document.source_version, Document.active_index,
                              Document.generation, Document.status, Document.num_chunks)
                     .filter_by(kb_id=kb_id).order_by(Document.id))
+    owner = user.id
     db.close()
-    return _cached(analyze, kb_id, user.id, version, int(monotonic() // 300))
+    with byok.using(provider_keys.load(owner)):
+        return _cached(analyze, kb_id, owner, version, int(monotonic() // 300))
 
 
 @router.get("/exam-analysis", response_model=ExamAnalysisResponse)

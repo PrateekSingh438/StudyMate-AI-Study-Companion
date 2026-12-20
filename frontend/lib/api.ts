@@ -385,6 +385,35 @@ export interface ModelInfo {
 export const getModels = () =>
   req<{ default: string; models: ModelInfo[] }>("/models", null);
 
+// ---- Personal model provider (your own API key) ----
+export type ProviderId = "free" | "groq" | "gemini";
+export interface ProviderInfo {
+  id: Exclude<ProviderId, "free">;
+  label: string;
+  description: string;
+  key_url: string;
+  // Default models: strong writes and revises, fast rewrites searches and checks answers.
+  strong: string;
+  fast: string;
+  models: { id: string; label: string }[];
+}
+export interface ProviderSettings {
+  enabled: boolean;
+  provider: ProviderId;
+  strong: string | null;
+  fast: string | null;
+  // Saved keys by provider, as "…" plus the last four characters. Never the key itself.
+  keys: Partial<Record<string, string>>;
+  providers: ProviderInfo[];
+}
+export const getProvider = (token: string) => req<ProviderSettings>("/provider", token);
+export const saveProvider = (
+  token: string,
+  body: { provider: ProviderId; strong?: string; fast?: string; key?: string },
+) => req<ProviderSettings>("/provider", token, { ...jsonBody(body), method: "PUT" });
+export const deleteProviderKey = (token: string, provider: string) =>
+  req<ProviderSettings>("/provider/keys/" + encodeURIComponent(provider), token, { method: "DELETE" });
+
 // ---- Streaming chat (SSE) ----
 export type Run = {
   request_id: string; run_id: string; status: string; conversation_id: number;
@@ -476,7 +505,17 @@ export async function streamChat(
   });
   if (!res.ok || !res.body) {
     if (res.status === 401) window.location.replace("/login?expired=1");
-    if (res.status === 409) throw new Error("Conversation changed. Reload it before retrying.");
+    if (res.status === 409) {
+      // Also sent when a saved API key can no longer be read.
+      let detail = "Conversation changed. Reload it before retrying.";
+      try {
+        const body = await res.json();
+        if (typeof body?.detail === "string" && body.detail.includes("API key")) detail = body.detail;
+      } catch {
+        /* keep generic message */
+      }
+      throw new Error(detail);
+    }
     if (res.status === 429) {
       // The server distinguishes a short request burst from the daily model budget.
       let detail = "Too many requests. Please wait a moment.";
@@ -533,6 +572,10 @@ export async function streamChat(
           if (data.code === "provider_limited") {
             throw new Error(typeof data.detail === "string" && data.detail ? data.detail
               : "The model's rate limit was reached. Try again in a minute.");
+          }
+          if (data.code === "key_rejected") {
+            throw new Error(typeof data.detail === "string" && data.detail ? data.detail
+              : "Your API key was rejected. Update it in Profile.");
           }
           throw data.error ? new Error(data.error) : interrupted;
         } else if (data.type === "done") {

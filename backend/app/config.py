@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     llm_provider: Literal["groq", "openrouter"] = "groq"
     openrouter_api_key: str = ""
+    # Master keys that seal users' own API keys: "version:base64(32 bytes)", newest
+    # first. Empty turns personal keys off and everyone uses the shared free tier.
+    provider_key_secrets: str = ""
     # Local safety defaults. Operators may lower them for account-specific limits.
     provider_rpm: int = 10
     provider_rpd: int = 100

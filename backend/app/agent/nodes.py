@@ -52,6 +52,7 @@ class Context:
     repair: str = ""
     conflict: bool = False
     saver: object | None = None
+    llm: object | None = None  # byok.Profile for a personal key, None for the free tier
 
     def history(self):
         return [{"role": m.role, "content": _TAG.sub("", m.content)[:300]} for m in self.turn.history]
@@ -134,8 +135,8 @@ def rewrite(c: Context):
         system = _REWRITE
     try:
         alt = chat([{"role": "system", "content": system}, {"role": "user", "content": text}],
-                   temperature=0, max_tokens=180 if settings.llm_provider == "openrouter" else 60
-                   ).strip().strip('"')[:512].strip()
+                   temperature=0, max_tokens=180 if settings.llm_provider == "openrouter" else 60,
+                   role="fast").strip().strip('"')[:512].strip()
     except ProviderError:
         return rewrite_fallback(c)
     except HTTPException as exc:
@@ -183,7 +184,7 @@ def generate(c: Context):
         check = input_bound(check_messages("", c.hits)) + _output(c)
         c.budget.hold = min(c.budget.limits["input"], check) + 300
     try:
-        for token in chat_stream(messages, model=c.model, max_tokens=1400):
+        for token in chat_stream(messages, model=c.model, max_tokens=1400, role="strong"):
             c.budget.remaining()
             pending.append(token)
             if last is None or c.budget.clock() - last >= .1:

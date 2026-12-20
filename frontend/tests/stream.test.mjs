@@ -122,3 +122,21 @@ test("a rate limit keeps the server's explanation", async (t) => {
   t.mock.method(globalThis, "fetch", async () => new Response(wire));
   await assert.rejects(streamChat(1, "Hi", "token", 2, () => {}, assert.fail, { requestId }), { message: detail });
 });
+
+test("a rejected personal key says which key and where to fix it", async (t) => {
+  const requestId = crypto.randomUUID();
+  const detail = "Your Google Gemini key was rejected. Update it in Profile.";
+  const wire = v2Wire(requestId, [["run_started"], ["error", { code: "key_rejected", retryable: false, detail }]]);
+  t.mock.method(globalThis, "fetch", async () => new Response(wire));
+  await assert.rejects(streamChat(1, "Hi", "token", 2, () => {}, assert.fail, { requestId }), { message: detail });
+});
+
+test("an unreadable saved key is reported instead of a conversation conflict", async (t) => {
+  const detail = "Your saved API key can't be read. Enter it again in Profile.";
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ detail }), { status: 409 }));
+  await assert.rejects(streamChat(1, "Hi", "token", 2, () => {}, assert.fail), { message: detail });
+  t.mock.restoreAll();
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ detail: "Conversation busy." }), { status: 409 }));
+  await assert.rejects(streamChat(1, "Hi", "token", 2, () => {}, assert.fail),
+    { message: "Conversation changed. Reload it before retrying." });
+});
