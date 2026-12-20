@@ -1,12 +1,13 @@
 "use client";
 // Profile and settings on one page: profile details with a save bar that slides
-// in when something changed, study stats and badges, password, and a guarded
-// "delete all my data".
+// in when something changed, the model provider (free tier or your own key),
+// study stats and badges, password, and a guarded "delete all my data".
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { useRequireAuth } from "@/lib/auth";
 import * as api from "@/lib/api";
 import { NavBar } from "@/components/NavBar";
+import { ProviderSettings } from "@/components/ProviderSettings";
 import { Dialog, EASE } from "@/components/Dialog";
 import { Button, Input, Card, Spinner } from "@/components/ui";
 import { IconCamera, IconTrash, IconAward, IconLock, IconCheck, IconAlertTriangle } from "@/components/icons";
@@ -167,6 +168,10 @@ export default function ProfilePage() {
           </div>
         </Section>
 
+        <Section id="model-provider" title="Model provider">
+          <ProviderSettings token={token} />
+        </Section>
+
         <Section title="Study stats">
           {!stats ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -233,9 +238,11 @@ export default function ProfilePage() {
   );
 }
 
-function Section({ title, danger, children }: { title: string; danger?: boolean; children: React.ReactNode }) {
+function Section({ id, title, danger, children }: {
+  id?: string; title: string; danger?: boolean; children: React.ReactNode;
+}) {
   return (
-    <section className="mb-8">
+    <section id={id} className="mb-8 scroll-mt-20">
       <h2 className={`mb-3 font-mono text-[11px] font-medium uppercase tracking-wider ${danger ? "text-pen" : "text-(--primary-3)"}`}>
         {title}
       </h2>
@@ -326,8 +333,8 @@ function DangerZone({ token, onDeleted }: { token: string; onDeleted: () => void
   return (
     <>
       <p className="mb-3 text-sm text-(--primary-2)">
-        Permanently delete <strong>all</strong> your courses, documents, conversations and quiz history. Your account
-        stays, but this cannot be undone.
+        Permanently delete <strong>all</strong> your courses, documents, conversations, quiz history and saved API
+        keys. Your account stays, but this cannot be undone.
       </p>
       {done && <p role="status" className="mb-3 text-sm text-foreground">All your data has been deleted.</p>}
       <Button variant="danger" className="border border-(--pen)/30" onClick={() => setOpen(true)}>

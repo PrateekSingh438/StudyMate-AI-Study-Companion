@@ -20,6 +20,9 @@ param extraOrigins string = ''
 param googleClientId string = ''
 @secure()
 param googleClientSecret string = ''
+@secure()
+@description('Master keys that seal users\' own API keys: "version:base64(32 bytes)", newest first. Empty turns personal keys off.')
+param providerKeySecrets string = ''
 
 var google = !empty(googleClientId) && !empty(googleClientSecret)
 var callback = 'https://${name}.${config.domain}/auth/google/callback'
@@ -73,7 +76,9 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
         { name: 'groq-api-key', value: groqApiKey }
       ], google ? [
         { name: 'google-client-secret', value: googleClientSecret }
-      ] : [])
+      ] : [], empty(providerKeySecrets) ? [] : [
+        { name: 'provider-keys', value: providerKeySecrets }
+      ])
       registries: [{ server: 'ghcr.io', username: config.registryUser, passwordSecretRef: 'pull' }]
     }
     template: {
@@ -97,7 +102,9 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = {
           { name: 'GOOGLE_CLIENT_ID', value: googleClientId }
           { name: 'GOOGLE_CLIENT_SECRET', secretRef: 'google-client-secret' }
           { name: 'GOOGLE_REDIRECT_URI', value: callback }
-        ] : [])
+        ] : [], empty(providerKeySecrets) ? [] : [
+          { name: 'PROVIDER_KEY_SECRETS', secretRef: 'provider-keys' }
+        ])
         probes: [for probe in probes: {
           type: probe.type
           httpGet: { path: probe.path, port: 8000 }

@@ -27,6 +27,9 @@ param extraOrigins string = ''
 param googleClientId string = ''
 @secure()
 param googleClientSecret string = ''
+@secure()
+@description('Master keys for users\' own API keys. See api.bicep.')
+param providerKeySecrets string = ''
 @description('Single allowed CIDR, or empty for public ingress.')
 param testerCidr string = ''
 @secure()
@@ -117,6 +120,7 @@ module api 'api.bicep' = {
     extraOrigins: extraOrigins
     googleClientId: googleClientId
     googleClientSecret: googleClientSecret
+    providerKeySecrets: providerKeySecrets
   }
   dependsOn: [budget]
 }

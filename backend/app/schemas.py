@@ -1,7 +1,8 @@
 """Pydantic request/response models — the API's typed contract, kept separate
 from the ORM models. Phase 1 covers auth; later phases extend this file."""
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, model_validator
+from typing import Literal
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, SecretStr, model_validator
 
 
 # ---- Auth ----
@@ -224,3 +225,36 @@ class StudyPlanResponse(BaseModel):
     has_docs: bool
     overview: str = ""
     days: list[StudyPlanDay] = []
+
+
+# ---- Personal model provider ----
+class ProviderModelOut(BaseModel):
+    id: str
+    label: str
+
+
+class ProviderOut(BaseModel):
+    id: str
+    label: str
+    description: str
+    key_url: str
+    strong: str
+    fast: str
+    models: list[ProviderModelOut]
+
+
+class ProviderSettingsOut(BaseModel):
+    enabled: bool
+    provider: str
+    strong: str | None
+    fast: str | None
+    keys: dict[str, str]          # provider -> last four characters, never the key
+    providers: list[ProviderOut]
+
+
+class ProviderSettingsIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    provider: Literal["free", "groq", "gemini"]
+    strong: str | None = Field(None, max_length=100)
+    fast: str | None = Field(None, max_length=100)
+    key: SecretStr | None = Field(None, min_length=16, max_length=300)

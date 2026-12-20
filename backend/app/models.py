@@ -28,9 +28,24 @@ class User(Base):
     name = Column(String, nullable=True)              # display name (profile / Google)
     institution = Column(String, nullable=True)       # user-editable profile field
     picture = Column(String, nullable=True)           # avatar URL (from Google)
+    # Personal model provider. NULL means the shared free tier.
+    llm_provider = Column(String, nullable=True)
+    llm_strong = Column(String, nullable=True)        # writes and revises answers
+    llm_fast = Column(String, nullable=True)          # rewrites queries and checks answers
     created_at = Column(DateTime, default=datetime.utcnow)
     knowledge_bases = relationship("KnowledgeBase", back_populates="owner",
                                    cascade="all, delete-orphan")
+
+
+class ProviderKey(Base):
+    """A user's API key for one provider, sealed with AES-GCM (services/provider_keys.py)."""
+    __tablename__ = "provider_keys"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    provider = Column(String, primary_key=True)
+    key_version = Column(Integer, nullable=False)
+    ciphertext = Column(LargeBinary, nullable=False)
+    hint = Column(String(4), nullable=False)          # last four characters, for display
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class KnowledgeBase(Base):

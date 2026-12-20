@@ -79,6 +79,7 @@ flowchart TD
 - **Verification.** Only a well-formed passing verdict earns a passing badge. A failed check triggers one revision, which is checked again. If the revision still fails, the streamed draft is replaced by the refusal and `verification.withheld` is set with a `reason` (`citations` or `unsupported`), which the chat explains. Unavailable or late verification is shown as "Not verified", never as a pass.
 - **Length.** A draft that reaches its output cap is kept with a short notice that it was cut off, instead of being discarded.
 - **Budgets.** Every turn has caps on steps, searches, provider calls, tokens and wall-clock time ([`budgets.py`](../backend/app/agent/budgets.py)). Each call reserves its prompt plus its output cap; a streamed draft also holds a measured reservation for its check, so a draft that has been shown can always be checked. Reservations settle to actual use. A deployment-wide limiter charges provider attempts per minute and per rolling day, and the error event carries the server's explanation of which limit was reached.
+- **Model routing.** Each model call names a role. With a personal key, `strong` calls (draft, revision, study sets) use the user's strong model and `fast` calls (rewrite, broadening, verification) use their fast model. The profile travels in a context variable that asyncio tasks and `to_thread` workers inherit, so every call in a run sees the same key ([`byok.py`](../backend/app/rag/byok.py)). Personal-key calls skip the deployment-wide limiter but keep the per-turn budgets. They are not settled against provider-reported usage, because providers count tokens differently. Each call keeps its own estimated reservation instead.
 - **Durability.** Each turn is recorded in a run ledger keyed by a client `request_id`. Only one writer can publish a turn, so a retry or a second tab cannot duplicate or overwrite an answer.
 
 ### Stream contract
@@ -109,6 +110,7 @@ Deleting a document removes its chunks, originals, jobs and checkpoints in one t
 - Every query is scoped to the owner's course in SQL. Quotas are enforced in the database, so they hold across replicas.
 - Retrieved text, filenames and prior messages are treated as untrusted data and cannot choose tools or operations.
 - CORS uses an explicit origin list. Wildcards are rejected at startup.
+- Users' own API keys are sealed with AES-GCM under a versioned master key, with the owner and provider as associated data ([`provider_keys.py`](../backend/app/services/provider_keys.py)). They are checked with the provider before saving, never returned or logged, and only sent to the fixed HTTPS endpoint of their provider.
 
 ## Limits
 

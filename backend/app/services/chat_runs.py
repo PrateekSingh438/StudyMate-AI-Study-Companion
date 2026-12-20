@@ -89,7 +89,9 @@ def _existing(db, owner_id, version, kb_id, key, digest, auth_expires):
     return Turn(scope, run.id, key, run.graph, run.status)
 
 
-def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth_expires=None) -> Turn:
+def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth_expires=None,
+          model: str | None = None, shared: bool = True) -> Turn:
+    """shared=False for a personal key: its quota is the user's, not the deployment's."""
     _check_expiry(auth_expires)
     started = monotonic()
     key = payload.request_id or payload.run_id or uuid4().hex
@@ -143,9 +145,10 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
             if advanced and payload.stream_version == 2:
                 from ..agent.checkpoints import allocate
                 from ..rag.llm import resolve_model
-                thread = allocate(db, run, turn, payload.question, resolve_model(payload.model))
+                thread = allocate(db, run, turn, payload.question, model or resolve_model(payload.model))
                 turn = replace(turn, thread_id=thread)
-            provider_admission(db)
+            if shared:
+                provider_admission(db)
             charge_in(db, owner_id)
             if monotonic() - started >= 3:
                 raise HTTPException(503, "Chat admission timed out")

@@ -11,6 +11,7 @@ from threading import Event
 from time import monotonic
 
 from ..config import settings
+from ..rag import byok
 
 # A turn must afford draft, check, one revision and a recheck over five full
 # sources: four prompts of up to `input` tokens plus their outputs. Reservations
@@ -113,13 +114,15 @@ class Budget:
         if name == "draft" and self.limits is COMPLEX:
             duration, output = 25, 1400
         # Free OpenRouter requests can spend several seconds waiting for a
-        # provider. Keep the overall turn deadline and token limits intact.
-        if settings.llm_provider == "openrouter":
+        # provider, and Gemini always thinks first. Keep the overall turn
+        # deadline and token limits intact.
+        profile = byok.active.get()
+        if profile.spec.slow if profile else settings.llm_provider == "openrouter":
             duration = max(duration, {
                 "talk": 18, "plan": 14, "rewrite": 12, "draft": 28,
                 "verify": 15, "revise": 22,
             }.get(name, duration))
-            if name == "rewrite":
+            if name == "rewrite" and not profile:
                 output = 180
         seconds = min(duration, self.remaining(final=name == "commit"))
         stage = Stage(self, self.clock() + seconds, output, checking)
