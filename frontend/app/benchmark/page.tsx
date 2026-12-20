@@ -12,8 +12,8 @@ import { IconGradCap, IconSun, IconMoon, IconArrowLeft } from "@/components/icon
 import { RankedBars, SegmentedBar, type BarRow, type Part } from "@/components/BenchmarkCharts";
 import qasper from "./qasper-v1.json";
 import synthetic from "./results-v1.json";
+import { AUTHOR, REPO, REPO_PUBLIC } from "@/lib/site";
 
-const REPO = "https://github.com/PrateekSingh438/StudyMate-AI-Study-Companion";
 const EYEBROW = "font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-(--primary-3)";
 const H2 = "font-display text-2xl font-semibold tracking-tight text-foreground";
 
@@ -308,12 +308,21 @@ export default function BenchmarkPage() {
           <p>
             Dataset: QASPER {dataset.version}, {dataset.split} split (Dasigi et al., NAACL 2021), {dataset.license}.
             {released && <> Results from commit{" "}
-              <a className="underline" href={`${REPO}/commit/${qasper.commit}`}>{qasper.commit.slice(0, 8)}</a>.</>}
+              {REPO_PUBLIC
+                ? <a className="underline" href={`${REPO}/commit/${qasper.commit}`}>{qasper.commit.slice(0, 8)}</a>
+                : qasper.commit.slice(0, 8)}.</>}
           </p>
+          {REPO_PUBLIC && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <a className="underline hover:text-foreground" href={`${REPO}/blob/main/docs/evaluation.md#qasper-benchmark`}>Method and limits</a>
+              <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper-v1.json`}>Per-question results</a>
+              <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper.py`}>Benchmark code</a>
+            </p>
+          )}
           <p className="flex flex-wrap gap-x-4 gap-y-1">
-            <a className="underline hover:text-foreground" href={`${REPO}/blob/main/docs/evaluation.md#qasper-benchmark`}>Method and limits</a>
-            <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper-v1.json`}>Per-question results</a>
-            <a className="underline hover:text-foreground" href={`${REPO}/blob/main/backend/app/eval/qasper.py`}>Benchmark code</a>
+            <span>Built by {AUTHOR.name}</span>
+            <a className="underline hover:text-foreground" href={AUTHOR.github} target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a className="underline hover:text-foreground" href={AUTHOR.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
           </p>
         </footer>
       </main>
