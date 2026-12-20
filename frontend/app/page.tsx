@@ -17,9 +17,10 @@ import { StudyMateLogo, StudyMateMark } from "@/components/StudyMateLogo";
 import qasper from "./benchmark/qasper-v1.json";
 import {
   IconSun, IconMoon, IconCamera, IconShieldCheck, IconClipboard, IconSearch,
-  IconFile, IconPencil, IconCheck, IconArrowRight, IconGitHub, IconLinkedIn,
+  IconFile, IconPencil, IconCheck, IconArrowRight,
 } from "@/components/icons";
-import { AUTHOR, REPO, REPO_PUBLIC } from "@/lib/site";
+import { AuthorCredit } from "@/components/AuthorCredit";
+import { REPO, REPO_PUBLIC } from "@/lib/site";
 
 const EYEBROW = "font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-(--primary-3)";
 const H2 = "font-display text-[clamp(1.75rem,4vw,2.5rem)] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground";
@@ -339,23 +340,15 @@ function CTA() {
 function Footer() {
   return (
     <footer className="border-t border-(--hairline)">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-(--primary-3)">
-        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-4 px-5 py-6 text-xs text-(--primary-3)">
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="inline-flex items-center gap-2"><StudyMateMark size={14} /> StudyMate</span>
-          <span aria-hidden="true">·</span>
-          <span>Built by {AUTHOR.name}</span>
-        </span>
-        <span className="flex gap-4">
           <Link href="/benchmark" className="hover:text-foreground">Benchmark</Link>
-          <a href={REPO_PUBLIC ? REPO : AUTHOR.github} className="inline-flex items-center gap-1.5 hover:text-foreground"
-            target="_blank" rel="noopener noreferrer">
-            <IconGitHub size={14} />{REPO_PUBLIC ? "Source on GitHub" : "GitHub"}
-          </a>
-          <a href={AUTHOR.linkedin} className="inline-flex items-center gap-1.5 hover:text-foreground" target="_blank"
-            rel="noopener noreferrer">
-            <IconLinkedIn size={14} />LinkedIn
-          </a>
+          {REPO_PUBLIC && (
+            <a href={REPO} className="hover:text-foreground" target="_blank" rel="noopener noreferrer">Source code</a>
+          )}
         </span>
+        <AuthorCredit />
       </div>
     </footer>
   );
