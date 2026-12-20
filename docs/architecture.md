@@ -15,7 +15,7 @@ flowchart LR
     W --> P
     A --> O[(Azure Blob<br/>originals)]
     W --> O
-    A -->|chat completions| G[Groq<br/>GPT-OSS 20B / 120B]
+    A -->|chat completions| G[Groq GPT-OSS 20B / 120B,<br/>or the user's own<br/>Groq / Gemini key]
 ```
 
 | Component | Responsibility |
@@ -55,7 +55,7 @@ flowchart LR
 
 ## Chat
 
-A budgeted agent controller runs each turn. The README's [Agentic chat](../README.md#agentic-chat) section diagrams its steps, guardrails and the opt-in LangGraph planner. The flow below shows the retrieval path in more detail.
+A budgeted agent controller runs each turn. The README's [Agentic chat](../README.md#agentic-chat) section diagrams its steps, guardrails and the opt-in LangGraph planner. By default the controller is a plain loop over the steps in [`nodes.py`](../backend/app/agent/nodes.py). A course with `graph_enabled` runs the same steps through LangGraph ([`graph.py`](../backend/app/agent/graph.py)). Both modes share the same guarded transitions and budgets, and in both the next step is chosen by code, never by the model. The flow below shows the retrieval path in more detail.
 
 ```mermaid
 flowchart TD
@@ -76,7 +76,7 @@ flowchart TD
 
 - **Retrieval.** Up to 40 candidates from dense and keyword search are fused with reciprocal rank fusion (constant 60), reranked by `ms-marco-MiniLM-L-6-v2`, filtered at a score floor of −8 and deduplicated at Jaccard 0.8. At most five chunks reach the prompt.
 - **Citations.** The prompt asks for one `[S1]`-style tag per factual sentence. Before validation, variants the model sometimes writes (`[S1, S2]`, `(S1)`, `【S1†L3】`, `[S1-S3]`) are normalised to canonical tags, and reworded refusals are mapped to the canonical refusal, so neither triggers a revision.
-- **Verification.** Only a well-formed passing verdict earns a passing badge. A failed check triggers one revision, which is checked again. If the revision still fails, the streamed draft is replaced by the refusal and `verification.withheld` is set with a `reason` (`citations` or `unsupported`), which the chat explains. Unavailable or late verification is shown as "Not verified", never as a pass.
+- **Verification.** A separate call to the fast model (GPT-OSS 20B on the free tier) checks the draft's claims against the cited sources and returns a structured verdict. It confirms that claims are supported, not that the answer addresses the question. Only a well-formed passing verdict earns a passing badge. A failed check triggers one revision, which is checked again. If the revision still fails, the streamed draft is replaced by the refusal and `verification.withheld` is set with a `reason` (`citations` or `unsupported`), which the chat explains. Unavailable or late verification is shown as "Not verified", never as a pass.
 - **Length.** A draft that reaches its output cap is kept with a short notice that it was cut off, instead of being discarded.
 - **Budgets.** Every turn has caps on steps, searches, provider calls, tokens and wall-clock time ([`budgets.py`](../backend/app/agent/budgets.py)). Each call reserves its prompt plus its output cap; a streamed draft also holds a measured reservation for its check, so a draft that has been shown can always be checked. Reservations settle to actual use. A deployment-wide limiter charges provider attempts per minute and per rolling day, and the error event carries the server's explanation of which limit was reached.
 - **Model routing.** Each model call names a role. With a personal key, `strong` calls (draft, revision, study sets) use the user's strong model and `fast` calls (rewrite, broadening, verification) use their fast model. The profile travels in a context variable that asyncio tasks and `to_thread` workers inherit, so every call in a run sees the same key ([`byok.py`](../backend/app/rag/byok.py)). Personal-key calls skip the deployment-wide limiter but keep the per-turn budgets. They are not settled against provider-reported usage, because providers count tokens differently. Each call keeps its own estimated reservation instead.
@@ -86,7 +86,7 @@ flowchart TD
 
 `POST /chat/{kb_id}` with `stream_version: 2` and a random `request_id` returns server-sent events with one JSON object per line. Every event carries `v`, `request_id`, `run_id` and a gap-free `seq`. A stream starts with `run_started` and may emit `status`, `tool_started`, `tool_completed`, `evidence_ready`, `token`, `verifying` and `revision`. It ends with exactly one of `done`, `error` or `cancelled`. `done` is sent after the database commit and carries the canonical content, citations, exam links and verification.
 
-If the connection drops, read `GET /chat/runs/{run_id}` or `GET /chat/requests/{request_id}` instead of resubmitting. `POST /chat/runs/{run_id}/cancel` stops a run, and `POST /chat/runs/{run_id}/resume` continues an interrupted one within its window.
+If the connection drops, read `GET /chat/runs/{run_id}` or `GET /chat/requests/{request_id}` instead of resubmitting. `POST /chat/runs/{run_id}/cancel` stops a run. `POST /chat/runs/{run_id}/resume` continues an interrupted multi-hop run from its encrypted checkpoint within 15 minutes. Other runs keep no checkpoint, so the chat offers a retry instead.
 
 ## Study tools
 
@@ -125,4 +125,4 @@ Deleting a document removes its chunks, originals, jobs and checkpoints in one t
 
 ## Experimental features
 
-A LangGraph multi-hop planner with encrypted checkpoints exists behind the per-course `graph_enabled` and `multi_hop` flags. Both are off by default. In a paired synthetic evaluation it did not beat a simpler multi-search control (see [evaluation](evaluation.md#multi-hop-experiment)), so it stays disabled.
+A LangGraph multi-hop planner with encrypted checkpoints exists behind the per-course `graph_enabled` and `multi_hop` flags. Both are off by default, so production chats use neither LangGraph nor checkpoints. In a paired synthetic evaluation it did not beat a simpler multi-search control (see [evaluation](evaluation.md#multi-hop-experiment)), so it stays disabled.
