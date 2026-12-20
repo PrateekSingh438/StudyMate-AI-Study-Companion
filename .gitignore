@@ -8,7 +8,11 @@ env/
 
 # Secrets
 .env
+.env.*
+!.env.example
 backend/.env
+*.pem
+*.key
 
 # Local data stores
 backend/chroma_data/
