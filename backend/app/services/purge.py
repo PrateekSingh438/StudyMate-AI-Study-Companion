@@ -17,6 +17,8 @@ def legacy_path(kb_id, doc_id, name):
 
 
 def purge_document(db, doc):
+    # Nothing writes checkpoints since the multi-hop planner was removed, but the table
+    # stays until a migration drops it, so deletion still clears any old rows.
     db.execute(text("DELETE FROM graph_checkpoints WHERE run_id IN "
                     "(SELECT id FROM chat_runs WHERE kb_id=:kb)"), {"kb": doc.kb_id})
     for model in (Chunk, DocumentFile):

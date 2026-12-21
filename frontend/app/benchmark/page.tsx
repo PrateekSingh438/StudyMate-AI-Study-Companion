@@ -19,7 +19,9 @@ const EYEBROW = "font-mono text-[11px] font-medium uppercase tracking-[0.14em] t
 const H2 = "font-display text-2xl font-semibold tracking-tight text-foreground";
 
 const pct = (v: number, digits = 0) => `${(100 * v).toFixed(digits)}%`;
-const dec = (v: number) => v.toFixed(3).replace(/^0/, "");
+// Round half up on the stored decimal (0.6605 -> .661, as in the docs). toFixed alone
+// rounds the binary value, which sits just below 0.6605, down to .660.
+const dec = (v: number) => (Math.round((v + Number.EPSILON) * 1000) / 1000).toFixed(3).replace(/^0/, "");
 const num = (v: number) => v.toLocaleString("en-US");
 const range = ([lo, hi]: number[], f: (v: number) => string) => `${f(lo)}–${f(hi)}`;
 
@@ -253,14 +255,14 @@ export default function BenchmarkPage() {
             <Finding title="Word-overlap F1 understates sentence answers.">
               StudyMate answers in full sentences, so a right yes/no answer scores low (F1 {dec(big.answer_f1_by_type.boolean)} on
               yes/no questions). The fine-tuned {baseline.model.split(" (")[0].replace("official ", "")} reports{" "}
-              {baseline.answer_f1} answer F1; it was trained to output short spans, so it is context, not a rival.
+              {dec(baseline.answer_f1 / 100)} answer F1; it was trained to output short spans, so it is context, not a rival.
             </Finding>
           </ul>
 
           <h3 className="mt-10 text-sm font-semibold text-foreground">Both production models</h3>
           <p className="mt-1 max-w-2xl text-sm text-(--primary-2)">
             GPT-OSS 20B, the default, ran the same questions until its free daily quota ran out.
-            {paired && ` On the ${paired.questions} questions both answered, 120B scored ${dec(paired["gpt-oss-120b"])} and 20B ${dec(paired["gpt-oss-20b"])}: far too few to rank them.`}
+            {paired && ` On the ${paired.questions} questions both models were scored on, 120B scored ${dec(paired["gpt-oss-120b"])} and 20B ${dec(paired["gpt-oss-20b"])}: far too few to rank them.`}
           </p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -287,7 +289,8 @@ export default function BenchmarkPage() {
 
         <Section id="limits" eyebrow="Read with care" title="Limits of this evidence">
           <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-(--primary-2)">
-            <li>{big.scored} and {small.scored} answered questions give wide intervals, and only {big.refused_unanswerable.of} of
+            <li>{big.scored} and {small.scored} scored questions ({big.answered.total} and {small.answered.total} answered, the
+              rest refused) give wide intervals, and only {big.refused_unanswerable.of} of
               the {big.scored} are unanswerable by every expert.</li>
             <li>The PDFs are printed from clean text. Real papers have two columns, equations and tables that make parsing harder.</li>
             <li>Each course holds one paper, so no other document competes for retrieval.</li>

@@ -1,4 +1,4 @@
-"""Shared serial nodes. Only the saver projects a bounded subset of runtime state."""
+"""The chat turn's steps. Each returns the name of the next step; controller.py runs them."""
 from collections.abc import Callable
 from dataclasses import dataclass, field
 import logging
@@ -15,8 +15,7 @@ from ..rag.retriever import _BROADEN_SYSTEM
 from ..rag.verifier import check_messages, self_check, revise_answer, revise_messages, TAG_ISSUE
 from ..services.chat_runs import Turn, authorize
 from .budgets import Budget, Exhausted, STAGES, current_stage, input_bound, clip_tokens
-from . import facets
-from .tools import Plan, Search, Task, search
+from .tools import Search, Task, search
 
 logger = logging.getLogger(__name__)
 _TAG = re.compile(r"\[S(\d+)\]")
@@ -46,12 +45,6 @@ class Context:
     followup: bool = False
 
     event: Callable = field(default=lambda *a, **kw: None)
-    plan: Plan | None = None
-    results: dict = field(default_factory=dict)
-    missing: list = field(default_factory=list)
-    repair: str = ""
-    conflict: bool = False
-    saver: object | None = None
     llm: object | None = None  # byok.Profile for a personal key, None for the free tier
 
     def history(self):
@@ -93,7 +86,7 @@ def _output(c):
     stage = current_stage.get()
     if stage and stage.output:
         return stage.output
-    return 1400 if c.budget.limits["tasks"] > 1 else STAGES["draft"][1]
+    return STAGES["draft"][1]
 
 
 def choose(c: Context):
@@ -105,15 +98,13 @@ def choose(c: Context):
     if short and not c.turn.history:
         c.answer = "Which topic in your study material should I explain?"
         return dict(route=intent, next_node="safe")
-    if c.budget.limits['tasks'] > 1:
-        return dict(route=intent, next_node="plan")
     c.budget.take("tasks")
     operation = "retrieve_evidence"
     if re.search(r"\b(?:only (?:my )?notes|notes only)\b", c.question, re.I):
         operation = "search_notes"
     elif re.search(r"\b(?:only exam papers|exam papers only)\b", c.question, re.I):
         operation = "search_exam_papers"
-    c.task = Plan(tasks=[Task(id="study", operation=operation)]).tasks[0]
+    c.task = Task(id="study", operation=operation)
     c.followup = bool(c.turn.history and (short or _REFERENCE.search(c.question)))
     return dict(route=intent, next_node="rewrite" if c.followup else "search")
 
@@ -214,17 +205,6 @@ def validate(c: Context):
         c.verification, c.truncated = None, False
         return dict(next_node="exam")
     valid = tags and tags <= {str(i + 1) for i in range(len(c.hits))}
-    if c.conflict:
-        return dict(next_node="ready")
-    if c.plan:
-        covered = {task for i, h in enumerate(c.hits, 1) if str(i) in tags for task in h["ranks"]}
-        valid = valid and all(not rows or task in covered for task, rows in c.results.items())
-        if len(c.plan.tasks) == 3 and c.plan.tasks[-1].id == "papers":
-            cited = facets.words(" ".join(h["text"] for i, h in enumerate(c.hits, 1)
-                                         if str(i) in tags and "papers" in h["ranks"]))
-            for task in c.plan.tasks[:2]:
-                if task.query not in facets.missing_papers(c) and not facets.words(task.query) & cited:
-                    valid = False
     if not valid:
         logger.info("Draft failed validation tags=%d out_of_range=%d chars=%d revised=%s",
                     len(tags), len(tags - {str(i + 1) for i in range(len(c.hits))}),
@@ -246,8 +226,6 @@ def verify(c: Context):
     if result["verdict"] == "fail":
         retry = not c.replaced and result["unsupported"]
         return dict(next_node="revise" if retry else "safe", verdict="fail")
-    if c.plan and result["verdict"] != "pass":
-        return dict(next_node="safe")
     return dict(next_node="exam", verdict=result["verdict"])
 
 
@@ -288,12 +266,6 @@ def safe(c: Context):
 
 
 def exam(c: Context):
-    if c.plan:
-        if c.missing and c.answer != NOT_FOUND_ANSWER:
-            c.answer += "\n\n**Missing evidence**\n" + ", ".join(c.missing)
-            c.replaced = True
-            c.verification = dict(verdict="unavailable", unsupported=[])
-        return dict(next_node="ready")
     if c.task.operation == "search_notes":
         return dict(next_node="ready")
     if c.task.operation == "search_exam_papers":
@@ -311,6 +283,5 @@ def exam(c: Context):
     return dict(next_node="ready")
 
 
-NODES = dict(plan=facets.start, facet=facets.retrieve, merge=facets.merge,
-             route=choose, talk=generate, rewrite=rewrite, search=retrieve, grade=grade,
+NODES = dict(route=choose, talk=generate, rewrite=rewrite, search=retrieve, grade=grade,
              draft=generate, validate=validate, verify=verify, revise=revise, safe=safe, exam=exam)

@@ -21,11 +21,11 @@ router = APIRouter(prefix="/kb/{kb_id}", tags=["insights"])
 
 
 @lru_cache(maxsize=32)
-def _cached(analyze, kb_id, owner_id, version, period):
+def _cached(analyze, kb_id, owner_id, version, period, models):
     return analyze(kb_id)
 
 
-def _topics(analyze, kb_id, user, db):
+def _topics(analyze, kb_id, user, db, uses_model=True):
     owned_kb(kb_id, user, db)
     charge(user.id)
     version = tuple(db.query(Document.id, Document.source_version, Document.active_index,
@@ -33,8 +33,13 @@ def _topics(analyze, kb_id, user, db):
                     .filter_by(kb_id=kb_id).order_by(Document.id))
     owner = user.id
     db.close()
-    with byok.using(provider_keys.load(owner)):
-        return _cached(analyze, kb_id, owner, version, int(monotonic() // 300))
+    # Deterministic analysis needs no key, so a broken saved key can't block it.
+    profile = provider_keys.load(owner) if uses_model else None
+    # The cache key names the provider and models (never the key), so switching
+    # models recomputes instead of returning the previous model's result.
+    models = (profile.provider, profile.strong, profile.fast) if profile else None
+    with byok.using(profile):
+        return _cached(analyze, kb_id, owner, version, int(monotonic() // 300), models)
 
 
 @router.get("/exam-analysis", response_model=ExamAnalysisResponse)
@@ -44,7 +49,7 @@ def exam_analysis(kb_id: int, db: Session = Depends(get_db),
     try:
         with budget.stage("analytics"):
             budget.take("tools")
-            topics = _topics(analyze_exams, kb_id, user, db)
+            topics = _topics(analyze_exams, kb_id, user, db, uses_model=False)
     except Exhausted:
         raise HTTPException(503, "Exam analysis timed out") from None
     if topics is None:

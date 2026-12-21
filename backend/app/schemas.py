@@ -1,8 +1,19 @@
 """Pydantic request/response models — the API's typed contract, kept separate
 from the ORM models. Phase 1 covers auth; later phases extend this file."""
-from datetime import datetime
-from typing import Literal
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, SecretStr, model_validator
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+from pydantic import (BaseModel, EmailStr, ConfigDict, Field, PlainSerializer, SecretStr,
+                      model_validator)
+
+
+
+def _utc(value: datetime) -> str:
+    return (value if value.tzinfo else value.replace(tzinfo=UTC)).isoformat()
+
+
+# The database stores naive UTC. Send an explicit offset, or a browser in India
+# reads 23:30 UTC as the same calendar day and shows dates a day early.
+UTCDatetime = Annotated[datetime, PlainSerializer(_utc, return_type=str, when_used="json")]
 
 
 # ---- Auth ----
@@ -17,7 +28,7 @@ class UserOut(BaseModel):
     name: str | None = None
     institution: str | None = None
     picture: str | None = None
-    created_at: datetime
+    created_at: UTCDatetime
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -49,7 +60,7 @@ class RecentItem(BaseModel):
     kind: str  # "chat" | "quiz"
     title: str
     kb_id: int | None = None
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class StatsResponse(BaseModel):
@@ -59,7 +70,7 @@ class StatsResponse(BaseModel):
     highest_score_pct: int
     current_streak: int
     longest_streak: int
-    member_since: datetime
+    member_since: UTCDatetime
     badges: list[Badge]
     weak_topics: list[WeakTopic]
     recent: list[RecentItem]
@@ -92,7 +103,7 @@ class KBCreate(BaseModel):
 class KBOut(BaseModel):
     id: int
     name: str
-    created_at: datetime
+    created_at: UTCDatetime
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -107,7 +118,7 @@ class DocumentOut(BaseModel):
     skipped_pages: int
     attempts: int = 0
     size_bytes: int | None = None
-    created_at: datetime
+    created_at: UTCDatetime
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -131,7 +142,7 @@ class ConversationUpdate(BaseModel):
 class ConversationOut(BaseModel):
     id: int
     title: str
-    created_at: datetime
+    created_at: UTCDatetime
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -142,13 +153,13 @@ class MessageOut(BaseModel):
     citations: list = []
     exam_links: list = []
     verification: dict | None = None
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class ConversationDetail(BaseModel):
     id: int
     title: str
-    created_at: datetime
+    created_at: UTCDatetime
     messages: list[MessageOut]
 
 

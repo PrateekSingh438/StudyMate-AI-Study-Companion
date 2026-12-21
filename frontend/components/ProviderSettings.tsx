@@ -31,7 +31,9 @@ export function ProviderSettings({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  // The provider whose key the next click removes. Bound to one provider, so a
+  // pending confirmation never carries over when the user switches providers.
+  const [confirmRemove, setConfirmRemove] = useState<api.ProviderId | null>(null);
   const removeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -63,6 +65,8 @@ export function ProviderSettings({ token }: { token: string }) {
   function choose(provider: api.ProviderId) {
     setDraft(draftFrom(settings!, provider));
     setReplacing(false);
+    setConfirmRemove(null);
+    clearTimeout(removeTimer.current);
     setError(null);
     setNotice(null);
   }
@@ -89,14 +93,14 @@ export function ProviderSettings({ token }: { token: string }) {
 
   async function remove() {
     if (!spec || busy) return;
-    if (!confirmRemove) {
-      setConfirmRemove(true);
+    if (confirmRemove !== spec.id) {
+      setConfirmRemove(spec.id);
       clearTimeout(removeTimer.current);
-      removeTimer.current = setTimeout(() => setConfirmRemove(false), 3500);
+      removeTimer.current = setTimeout(() => setConfirmRemove(null), 3500);
       return;
     }
     clearTimeout(removeTimer.current);
-    setConfirmRemove(false);
+    setConfirmRemove(null);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -165,10 +169,10 @@ export function ProviderSettings({ token }: { token: string }) {
                   <span className="text-xs text-(--primary-3)">saved</span>
                   <span className="ml-auto flex gap-1">
                     <Button variant="ghost" className="px-2.5! py-1!" disabled={busy}
-                      onClick={() => { setReplacing(true); setNotice(null); }}>Replace</Button>
+                      onClick={() => { setReplacing(true); setNotice(null); setConfirmRemove(null); }}>Replace</Button>
                     <Button variant="danger" className="px-2.5! py-1!" disabled={busy} onClick={remove}
-                      aria-label={confirmRemove ? `Confirm removing your ${spec.label} key` : `Remove your ${spec.label} key`}>
-                      <IconTrash size={14} /> {confirmRemove ? "Confirm remove" : "Remove"}
+                      aria-label={confirmRemove === spec.id ? `Confirm removing your ${spec.label} key` : `Remove your ${spec.label} key`}>
+                      <IconTrash size={14} /> {confirmRemove === spec.id ? "Confirm remove" : "Remove"}
                     </Button>
                   </span>
                 </div>

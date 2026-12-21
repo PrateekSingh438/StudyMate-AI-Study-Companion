@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.database import SessionLocal
-from app.models import ChatRun, Chunk, Document, KnowledgeBase, Message, User
+from app.models import ChatRun, Chunk, Document, Message, User
 from app.rag import llm, retriever, store
 from app.rag.generator import NOT_FOUND_ANSWER
 
@@ -20,11 +20,6 @@ def events(client, owner, course, **body):
     assert response.status_code == 200, response.text
     assert response.text.endswith("\n\n")
     return [json.loads(line.removeprefix("data: ")) for line in response.text.strip().split("\n\n")]
-
-
-def flag(course, value):
-    with SessionLocal.begin() as db:
-        db.get(KnowledgeBase, course).graph_enabled = value
 
 
 @pytest.fixture
@@ -77,26 +72,19 @@ def test_failed_optional_rewrite_returns_no_evidence(client, owner, course, monk
     assert "".join(event["content"] for event in result if event["type"] == "token") == NOT_FOUND_ANSWER
 
 
-def test_closed_tools_and_dag():
-    from app.agent.tools import Plan, Search
-    for bad in [
-        [{"id": "a", "operation": "shell"}],
-        [{"id": "a", "depends_on": ["b"]}, {"id": "b", "depends_on": ["a"]}],
-        [{"id": "a", "depends_on": ["a"]}],
-        [{"id": "a", "depends_on": ["unknown"]}],
-        [{"id": "a"}, {"id": "a"}],
-        [{"id": "a"}, {"id": "b", "depends_on": ["a"]}, {"id": "c", "depends_on": ["b"]}],
-        [{"id": str(i)} for i in range(4)],
-    ]:
+def test_closed_tools():
+    from app.agent.tools import Search, Task
+    for bad in [dict(id="a", operation="shell"), dict(id="a b"), dict(id="x" * 33),
+                dict(id="a", query="chosen by a model")]:
         with pytest.raises(ValidationError):
-            Plan(tasks=bad)
+            Task(**bad)
     for opts in (dict(kb_id=2), dict(user_id=1), dict(url="external"), dict(k=6),
                  dict(k="3"), dict(query="x"*513)):
         with pytest.raises(ValidationError):
             Search(**{"query": "test", **opts})
 
 
-def test_seeded_offline_parity(client, owner, course, evidence, monkeypatch):
+def test_seeded_offline_replay(client, owner, course, evidence, monkeypatch):
     monkeypatch.setattr(llm.settings, "provider_rpm", 30)
     rng = random.Random(438)
     calls = []
@@ -122,28 +110,20 @@ def test_seeded_offline_parity(client, owner, course, evidence, monkeypatch):
              ("What are nodes?", [1100, 300], "Nodes [S1]")]
     rng.shuffle(cases)
     for question, expected, answer in cases:
-        pair = []
-        for graph in rng.sample([False, True], 2):
-            flag(course, graph)
-            calls.clear()
-            result = events(client, owner, course, question=question, request_id=uuid4().hex)
-            assert result[0] == dict(type="token", content=answer)
-            assert result[-1]["type"] == "done" and len(result) == 2
-            assert calls == expected
-            with SessionLocal() as db:
-                run = db.query(ChatRun).filter_by(conversation_id=result[-1]["conversation_id"]).one()
-                assert run.graph == graph and run.status == "completed"
-                usage = json.loads(run.usage)
-                assert usage["calls"] == len(expected)
-                assert usage.get("plan", 0) == 0
-            pair.append({k:v for k,v in result[-1].items() if k not in {"conversation_id","run_id","message_id"}})
-        assert pair[0] == pair[1]
+        calls.clear()
+        result = events(client, owner, course, question=question, request_id=uuid4().hex)
+        assert result[0] == dict(type="token", content=answer)
+        assert result[-1]["type"] == "done" and len(result) == 2
+        assert calls == expected
+        with SessionLocal() as db:
+            run = db.query(ChatRun).filter_by(conversation_id=result[-1]["conversation_id"]).one()
+            assert not run.graph and run.status == "completed"
+            assert json.loads(run.usage)["calls"] == len(expected)
 
 
 @pytest.mark.parametrize("change", ["cancel", "revoke", "document"])
 def test_lost_scope(client, owner, course, evidence, monkeypatch, change):
     from app.agent import nodes as chat
-    flag(course, True)
     def stream(*a, **kw):
         yield "draft"
         with SessionLocal.begin() as db:
@@ -165,7 +145,6 @@ def test_lost_scope(client, owner, course, evidence, monkeypatch, change):
 @pytest.mark.parametrize("destination", ["route", "unknown_tool"])
 def test_graph_stops_on_bad_transitions(client, owner, course, monkeypatch, destination):
     from app.agent.nodes import NODES
-    flag(course, True)
     count = []
     def broken(_):
         count.append(1)
@@ -191,10 +170,7 @@ def test_disconnect_expires_worker(course, monkeypatch):
     async def drain():
         return [frame async for frame in _stream(Obj(is_disconnected=disconnected), turn,
                                                  turn.request_id, "Hi", llm.DEFAULT_MODEL)]
-    flag(course, True)
     turn = admit(1, 0, course, ChatRequest(question="Hi"))
-    flag(course, False)
-    assert turn.graph
     monkeypatch.setattr(nodes, "chat_stream", lambda *a, **kw: iter(["Hi"]))
     assert asyncio.run(drain()) == []
     with SessionLocal() as db:
@@ -204,7 +180,6 @@ def test_disconnect_expires_worker(course, monkeypatch):
 
 def test_reject_wrong_evidence_before_provider(client, owner, course, evidence, monkeypatch):
     from app.agent import nodes
-    flag(course, True)
     evidence[0]["text"] = "Another course"
     monkeypatch.setattr(nodes, "chat_stream", lambda *a, **kw: pytest.fail("unauthorized dispatch"))
     assert events(client, owner, course, question="Explain trees")[0]["type"] == "error"
@@ -212,7 +187,6 @@ def test_reject_wrong_evidence_before_provider(client, owner, course, evidence, 
 
 def test_failed_revision_replaced_with_refusal(client, owner, course, evidence, monkeypatch):
     from app.agent import nodes
-    flag(course, True)
     calls = []
     def fail(answer, hits):
         calls.append(answer)
@@ -264,7 +238,6 @@ def test_no_retry_after_revocation(client, owner, course, monkeypatch):
 
 def test_explicit_filters_and_clarification(client, owner, course, evidence, monkeypatch):
     from app.agent import nodes
-    flag(course, True)
     seen = []
     def scoped(kb, query, **kwargs):
         seen.append(kwargs["doc_type"])

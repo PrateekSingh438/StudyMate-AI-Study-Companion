@@ -17,7 +17,7 @@ import { QuizDialog } from "@/components/QuizDialog";
 import { ExamInsightsDialog } from "@/components/ExamInsightsDialog";
 import { StudyInsightsDialog } from "@/components/StudyInsightsDialog";
 import { StudyPlanDialog } from "@/components/StudyPlanDialog";
-import { Card, Spinner } from "@/components/ui";
+import { Button, Card, Spinner } from "@/components/ui";
 import { IconArrowLeft } from "@/components/icons";
 
 export default function KBWorkspacePage() {
@@ -36,13 +36,23 @@ export default function KBWorkspacePage() {
   // On small screens the two panels don't fit side by side, so toggle between them.
   const [mobileTab, setMobileTab] = useState<"docs" | "chat">("chat");
 
+  // A missing course (404) and a server that is briefly unavailable need different screens.
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     if (!token) return;
+    let live = true;
     api
       .getKB(token, kbId)
-      .then(setKb)
-      .catch(() => setNotFound(true));
-  }, [token, kbId]);
+      .then((value) => { if (live) { setKb(value); setUnavailable(false); } })
+      .catch((e) => {
+        if (!live) return;
+        if (e instanceof api.ApiError && (e.status === 404 || e.status === 403)) setNotFound(true);
+        else setUnavailable(true);
+      });
+    return () => { live = false; };
+  }, [token, kbId, attempt]);
 
   if (loading || !token) {
     return (
@@ -62,13 +72,23 @@ export default function KBWorkspacePage() {
           </Link>
           <span className="text-(--primary-3)">/</span>
           <h1 className="font-display font-semibold text-foreground">
-            {notFound ? "Not found" : kb?.name || "…"}
+            {notFound ? "Not found" : unavailable && !kb ? "Unavailable" : kb?.name || "…"}
           </h1>
         </div>
 
         {notFound ? (
           <Card className="grid place-items-center py-20 text-muted-foreground">
             This course does not exist, or it belongs to another account.
+          </Card>
+        ) : unavailable && !kb ? (
+          <Card className="grid place-items-center gap-3 py-20 text-center text-muted-foreground">
+            <p>StudyMate couldn&apos;t load this course right now. Your notes are safe.</p>
+            <div className="flex gap-2">
+              <Button onClick={() => { setUnavailable(false); setAttempt((n) => n + 1); }}>Try again</Button>
+              <Link href="/dashboard" className="inline-flex items-center rounded-md px-3 text-sm text-(--primary-3) hover:text-foreground">
+                Back to dashboard
+              </Link>
+            </div>
           </Card>
         ) : (
           <>

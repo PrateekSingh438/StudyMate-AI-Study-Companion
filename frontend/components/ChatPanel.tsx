@@ -2,7 +2,7 @@
 // Chat workspace: past conversations beside the active thread. A question
 // streams through the agent loop (shown live in the answer bubble), then the
 // done event swaps in the checked answer with its citations and exam links.
-// Streams can be stopped, resumed after a dropped connection, or retried.
+// Streams can be stopped, checked after a dropped connection, or retried.
 import { useEffect, useState, useCallback, useRef, KeyboardEvent } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -71,6 +71,9 @@ export function ChatPanel({
   const [editTitle, setEditTitle] = useState("");
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
+  // The chat open right now. A slow delete reads this, not the id it closed over.
+  const activeRef = useRef<number | null>(null);
+  useEffect(() => { activeRef.current = activeId; }, [activeId]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -232,7 +235,9 @@ export function ChatPanel({
       toast("Couldn't delete the conversation", "error");
       return;
     }
-    if (activeId === id) newChat();
+    // Only clear the screen if the deleted chat is still the one open and no
+    // answer is streaming. The user may have moved to another chat meanwhile.
+    if (activeRef.current === id && !pending.current) newChat();
     loadConversations();
   }
 
@@ -253,6 +258,7 @@ export function ChatPanel({
     setMessages((prev) => {
       const next = [...prev];
       const last = next[next.length - 1];
+      if (!last) return prev;
       next[next.length - 1] = { ...last, streaming: false, ...patch };
       return next;
     });
@@ -286,19 +292,17 @@ export function ChatPanel({
     } else {
       // The run opened its conversation; a retry belongs in the same one.
       setActiveId((id) => id ?? run.conversation_id);
-      setRecovery(run.resumable || run.status === "active" ? run : null);
+      setRecovery(run.status === "active" ? run : null);
       void loadConversations();
     }
   }
 
-  async function runStream(question: string, regenerate: boolean, resume?: api.Run) {
+  async function runStream(question: string, regenerate: boolean) {
     selection.current++;
-    const entry = { key: resume?.request_id ?? crypto.randomUUID(), run: resume?.run_id, stopped: false };
+    const entry: { key: string; run?: string; stopped: boolean } = { key: crypto.randomUUID(), stopped: false };
     pending.current = entry;
     setRecovery(null);
-    setProgress(waiting(resume ? "Resuming" : "Connecting"));
-    if (resume) finalizeLast({ content: "", streaming: true, incomplete: false,
-      verification: null, citations: [], exam_links: [] });
+    setProgress(waiting("Connecting"));
     setSending(true);
     atBottomRef.current = true;
 
@@ -306,6 +310,7 @@ export function ChatPanel({
       setMessages((prev) => {
         const next = [...prev];
         const last = next[next.length - 1];
+        if (!last) return prev; // the thread was cleared under the stream
         next[next.length - 1] = { ...last, content: last.content + t };
         return next;
       });
@@ -326,7 +331,7 @@ export function ChatPanel({
         });
         if (!activeId) setActiveId(meta.conversation_id);
         loadConversations();
-      }, { requestId: entry.key, resume: resume?.run_id, progress(p) {
+      }, { requestId: entry.key, progress(p) {
           if (pending.current !== entry || entry.stopped) return;
           entry.run = p.run;
           setProgress(p);
@@ -473,7 +478,9 @@ export function ChatPanel({
     </>
   );
 
-  const conversationSearch = conversations.length > 3 && (
+  // Keep the search while a filter is applied, or a delete below the threshold
+  // leaves "No matches." with no way to clear it.
+  const conversationSearch = (conversations.length > 3 || convFilter !== "") && (
     <div className="relative mb-2">
       <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--primary-3)" />
       <input
@@ -642,7 +649,7 @@ export function ChatPanel({
                   progress={last && m.streaming ? progress : null}
                   onCitation={onCitation}
                   onRegenerate={m.role === "assistant" && last && !sending && !m.incomplete ? regenerate : undefined}
-                  onRetry={last && m.incomplete && !sending && !recovery?.resumable ? retry : undefined}
+                  onRetry={last && m.incomplete && !sending ? retry : undefined}
                 />
               );
             })
@@ -654,16 +661,12 @@ export function ChatPanel({
             <div role="status" className="msg-in mb-2 flex flex-wrap items-center gap-3 text-sm text-(--primary-2)">
               <span>Connection interrupted</span>
               <Button variant="secondary" onClick={async () => {
-                if (recovery.resumable) {
-                  void runStream("", !!messages.at(-1)?.id, recovery);
-                  return;
-                }
                 const ticket = selection.current;
                 try {
                   const updated = await api.runStatus(token, recovery.request_id, recovery.run_id);
                   if (ticket === selection.current) await reconcile(updated);
                 } catch { toast("Unable to check this answer.", "error"); }
-              }}>{recovery.resumable ? "Resume answer" : "Check status"}</Button>
+              }}>Check status</Button>
             </div>
           )}
           <div className="flex items-end gap-2 rounded-xl border border-(--hairline) bg-surface p-2 transition-shadow focus-within:border-(--primary-3) focus-within:ring-2 focus-within:ring-(--mark)/50">

@@ -134,7 +134,9 @@ def _openrouter_create(**kwargs):
             response.close()
 
 
-_NO_JSON_MODE: set[str] = set()
+# (provider, model) pairs that rejected JSON mode. One model's fallback must not
+# turn off structured output for the provider's other models.
+_NO_JSON_MODE: set[tuple[str, str]] = set()
 
 
 def _personal_send(profile, body, timeout):
@@ -164,7 +166,7 @@ def _personal(profile, role, messages, temperature, max_tokens, stream, response
     output = min(stage.output, max_tokens) if stage else max_tokens + 256
     prompt = input_bound(messages)
     body = dict(model=profile.model(role), messages=messages, stream=stream, **spec.params(output, temperature))
-    if response_format and spec.id not in _NO_JSON_MODE:
+    if response_format and (spec.id, body["model"]) not in _NO_JSON_MODE:
         body["response_format"] = response_format
     dropped = False
     while True:
@@ -178,7 +180,7 @@ def _personal(profile, role, messages, temperature, max_tokens, stream, response
             # (our own estimate) instead of settling against a different tokenizer.
             result = _personal_send(profile, body, stage.remaining() if stage else 35)
             if dropped:
-                _NO_JSON_MODE.add(spec.id)  # It worked without JSON mode: stop asking for it.
+                _NO_JSON_MODE.add((spec.id, body["model"]))  # It worked without JSON mode: stop asking this model.
             return result, (None, stage, None)
         except ProviderError:
             raise
@@ -195,7 +197,8 @@ def _personal(profile, role, messages, temperature, max_tokens, stream, response
                 stage.budget.take("retries")
                 continue
             if code in (401, 403):
-                raise ProviderError(401, f"Your {spec.label} key was rejected. Update it in Profile.") from None
+                # 403, not 401: a 401 means the StudyMate session expired and signs the student out.
+                raise ProviderError(403, f"Your {spec.label} key was rejected. Update it in Profile.") from None
             if code in (413, 429):  # Groq answers 413 when one request exceeds the per-minute tokens
                 raise ProviderError(429, f"Your {spec.label} key hit its rate limit. Try again in a minute.") from None
             if code == 404:

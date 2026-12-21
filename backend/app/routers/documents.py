@@ -52,7 +52,8 @@ def upload_document(kb_id: int, file: UploadFile, background: BackgroundTasks,
     data = file.file.read(limit + 1)
     if len(data) > limit:
         raise HTTPException(413, "File too large")
-    name = Path((file.filename or "").replace("\\", "/")).name
+    # Strip surrounding spaces: citations compare a stripped filename with the stored one.
+    name = Path((file.filename or "").replace("\\", "/")).name.strip()
     signatures = {".pdf": b"%PDF-", ".jpeg": b"\xff\xd8\xff", ".jpg": b"\xff\xd8\xff",
                   ".png": b"\x89PNG\r\n\x1a\n", ".webp": b"RIFF"}
     ext = Path(name).suffix.lower()

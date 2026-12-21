@@ -68,7 +68,6 @@ flowchart TD
     RT -->|small talk| TK[talk<br/>answer from history]
     RT -->|too vague| CL[safe<br/>ask which topic]
     CL --> DN
-    RT -->|comparison or<br/>multi-part| PL[plan<br/>multi-hop, opt-in]
     RT -->|follow-up| RW[rewrite<br/>resolve references]
     RT -->|study question| SR[search<br/>hybrid + rerank]
     RW --> SR
@@ -76,7 +75,6 @@ flowchart TD
     GR -->|no, first time| RW2[rewrite<br/>broaden query] --> SR
     GR -->|no, already retried| SF[safe<br/>honest 'not found']
     GR -->|yes| DR[draft<br/>stream grounded answer]
-    PL -.->|facet searches,<br/>see below| DR
     DR --> VA{validate<br/>citations well-formed?}
     VA -->|no| RV
     VA -->|yes| VF{verify<br/>claims vs sources}
@@ -90,42 +88,27 @@ flowchart TD
 
 **Guardrails on every turn**
 
-| Budget | Simple question | Complex question |
-| --- | ---: | ---: |
-| Agent steps / nodes | 16 / 18 | 24 / 30 |
-| Searches / tool calls | 3 / 7 | 5 / 12 |
-| Model calls | 5 | 7 |
-| Total tokens (ceiling) | 16,000 | 20,000 |
-| Wall-clock time | 50 s | 75 s |
+| Budget | Per turn |
+| --- | ---: |
+| Agent steps / nodes | 16 / 18 |
+| Searches / tool calls | 3 / 7 |
+| Model calls | 5 |
+| Total tokens (ceiling) | 16,000 |
+| Wall-clock time | 50 s |
 
 Token ceilings cover a draft, a check, one revision and a recheck over five full sources. Reservations settle to actual use. On QASPER a checked answer used a median of about 3,400 tokens, and 9 in 10 used under 4,000.
 
 - **Bounded self-correction.** At most one query rewrite and one answer revision, so the agent can't loop or burn quota.
 - **Honest failure.** If evidence is missing, the agent says so instead of guessing. If a draft still fails its check after one revision, it is withheld and the chat explains why. A missing or late check is shown as "Not verified", never as a pass. An answer cut off by its length cap keeps a visible notice.
-- **Code decides the path, not the model.** The router and the planner are rules, and the model never picks a tool or the next step. The only branch a model decides is the answer check's pass or fail. Retrieved text, filenames and earlier messages are treated as data, so a PDF that says "ignore your instructions" has nothing to steer.
+- **Code decides the path, not the model.** The router is rules, and the model never picks a tool or the next step. The only branch a model decides is the answer check's pass or fail. Retrieved text, filenames and earlier messages are treated as data, so a PDF that says "ignore your instructions" has nothing to steer.
 - **Exactly-once answers.** A run ledger lets only one writer publish each turn, so retries and second tabs can't duplicate or overwrite answers.
 - **Observable.** Every step streams to the browser as a typed event (`tool_started`, `evidence_ready`, `verifying`, `revision`). The chat shows them as a live rail (Search, Sources, Write, Check) and labels the streamed text a draft until the check passes.
 
-### Multi-hop planner (LangGraph, opt-in)
+The controller ([`controller.py`](backend/app/agent/controller.py)) is a plain loop over these steps.
 
-By default the controller is a plain loop over the steps above. A course with the multi-hop flags switched on runs the same steps as a **LangGraph** state graph ([`graph.py`](backend/app/agent/graph.py)), which adds a planner and resumable checkpoints. For comparison and multi-part questions, a rule-based planner ([`facets.py`](backend/app/agent/facets.py)) splits the question into 1–3 tasks, runs a search for each facet (a dependent search can use a term discovered by an earlier one) and merges the evidence before drafting.
+### Tried and removed: a multi-hop planner
 
-```mermaid
-flowchart LR
-    Q([Compare A and B]) --> PL[plan<br/>split into facets]
-    PL --> F1[search facet A]
-    PL --> F2[search facet B]
-    F1 --> MG{merge<br/>every facet covered?}
-    F2 --> MG
-    MG -->|missing facet| RF[shared reformulation<br/>search again] --> MG
-    MG -->|conflicting sources| VA[validate]
-    MG -->|covered| DR[draft<br/>max 8 evidence chunks]
-    DR --> VA --> VF[verify]
-    CK[(encrypted checkpoint<br/>after every step)] -.-> PL
-    CK -.-> MG
-```
-
-In this mode an interrupted run can resume for 15 minutes from an encrypted checkpoint saved after every step. The planner is **off by default**: in a seeded evaluation on 180 held-out synthetic cases it completed 91/95 complex tasks, 4.2 points better than a static split but tied with a simpler multi-search method, so it didn't clear the bar for promotion ([evaluation](docs/evaluation.md#multi-hop-experiment)). Enable it per course with the `graph_enabled` and `multi_hop` flags.
+A rule-based planner that split comparison and multi-part questions into separate searches, run as a LangGraph state graph with resumable checkpoints, was built and tested on 180 held-out synthetic cases. It completed 91/95 complex tasks, the same as a simpler multi-search loop and 4.2 points above a static split, short of the 10-point bar set for shipping it ([evaluation](docs/evaluation.md#multi-hop-experiment)). It was off for every production course and was removed in December 2026. The code is in the history at `b5d7acf`.
 
 ### Your own API key
 
@@ -151,7 +134,7 @@ The QASPER numbers are for the free-tier GPT-OSS models, mostly 120B. The Gemini
 | --- | --- |
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, react-markdown + KaTeX |
 | Backend | Python, FastAPI, SQLAlchemy 2, Alembic, Pydantic, slowapi |
-| Agent | Custom step controller with budgets and verification. LangGraph with encrypted checkpoints for the opt-in multi-hop planner. |
+| Agent | Custom step controller with budgets and verification |
 | Retrieval | sentence-transformers (`BAAI/bge-small-en-v1.5`, `cross-encoder/ms-marco-MiniLM-L-6-v2`), pgvector, PostgreSQL full-text search, rank-bm25 |
 | Documents | pypdf, PyMuPDF, RapidOCR |
 | Generation | Groq (GPT-OSS 20B / 120B), optional OpenRouter free models, or the user's own Groq or Gemini key |
@@ -250,7 +233,7 @@ StudyMate is measured on [QASPER](https://huggingface.co/datasets/allenai/qasper
 
 - The rerank score floor hurts on scientific text. It cuts the five sources short for 402 of 1,309 questions; without it, Hit@5 rises by 7.6 points, level with hybrid search alone.
 - Refusals, not wrong answers, are the main loss. For 13 of the 24 refused answerable questions the evidence was among the sources shown to the model.
-- Official F1 compares StudyMate's sentence answers with short reference spans, so it understates correct answers. The fine-tuned LED baseline reports 33.63 answer F1 and 39.37 evidence F1.
+- Official F1 compares StudyMate's sentence answers with short reference spans, so it understates correct answers. The fine-tuned LED baseline reports .336 answer F1 and .394 evidence F1.
 - Grades come from one automated grader (Qwen 3.8 27B), not yet checked against people. 121 questions give wide intervals (grade score .66, 95 % interval .59–.74).
 
 A synthetic 86-question set stays as an offline regression check. Methodology, the ablations, limits and the commands to reproduce are in [docs/evaluation.md](docs/evaluation.md).
@@ -274,7 +257,7 @@ backend/
     routers/    HTTP endpoints: auth, courses, documents, chat, quiz, practice, insights
     rag/        loader, chunker, store (pgvector), hybrid (RRF), reranker, retriever,
                 generator, verifier, llm, exam analysis, study tools
-    agent/      chat turn controller, budgets, checkpoints, optional multi-hop graph
+    agent/      chat turn controller and steps, budgets, tool contracts, study tools
     services/   ingestion, chat run ledger, evidence, purge, sealed provider keys
     storage/    SQL, local and Azure Blob originals
     jobs/       queue worker and dispatch, repair, backfill, restore
@@ -296,4 +279,4 @@ docs/           architecture, deployment and evaluation
 - Free-tier generation caps chat at roughly 40–60 conversations a day across all users. A user's own key lifts that cap for them.
 - Only the two Groq GPT-OSS models have been evaluated. The Gemini models in the catalog are wired in and unit-tested against recorded request shapes, not benchmarked.
 - Sessions live in page memory, so a full refresh requires signing in again. HttpOnly-cookie refresh tokens are planned.
-- The multi-hop planner stays off until it beats simpler controls on independently graded coursework.
+- A comparison or multi-part question gets one search, so one side can be missing from the sources. A planner for these was tried and removed (see above).

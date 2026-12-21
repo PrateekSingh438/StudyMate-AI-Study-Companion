@@ -38,7 +38,8 @@ def inspect_source(path):
     else:
         from PIL import Image
         with Image.open(path) as source:
-            if source.width * source.height > settings.max_pixels or source.is_animated:
+            # JPEG has no animation flag (Pillow 12), so read it with a default.
+            if source.width * source.height > settings.max_pixels or getattr(source, "is_animated", False):
                 raise ValueError
             if source.format != {".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP", ".png": "PNG"}[path.suffix]:
                 raise ValueError
@@ -50,11 +51,13 @@ def render(path, number, snippet):
 
     if path.suffix != ".pdf":
         from io import BytesIO
-        from PIL import Image
-        with Image.open(path) as image:
-            if (number != 1 or image.width * image.height > settings.max_pixels
-                    or image.format not in ("JPEG", "PNG", "WEBP")):
+        from PIL import Image, ImageOps
+        with Image.open(path) as source:
+            if (number != 1 or source.width * source.height > settings.max_pixels
+                    or source.format not in ("JPEG", "PNG", "WEBP")):
                 raise ValueError("Image rejected")
+            # Phone photos store their rotation in EXIF. Show them upright.
+            image = ImageOps.exif_transpose(source)
             image.thumbnail((2000, 2000))
             result = BytesIO()
             image.convert("RGB").save(result, "PNG")

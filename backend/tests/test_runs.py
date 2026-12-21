@@ -17,7 +17,6 @@ def test_admission_conflict_expiry_and_purge(course):
 
     payload = ChatRequest(question="Explain BFS", request_id="one_request_1234")
     a = runs.admit(1, 0, course, payload)
-    assert not a.graph
     with pytest.raises(HTTPException) as conflict:
         runs.admit(1, 0, course, payload.model_copy(update={"question": "DFS"}))
     assert conflict.value.status_code == 409
@@ -30,9 +29,7 @@ def test_admission_conflict_expiry_and_purge(course):
         assert db.get(Budget, "generation:1").used == 1
         assert db.query(Conversation).count() == 1
         db.get(ChatRun, a.run_id).lease_until = datetime.now(UTC) - timedelta(seconds=1)
-        db.get(KnowledgeBase, course).graph_enabled = True
     b = runs.admit(1, 0, course, other)
-    assert b.graph
     assert runs.admit(1, 0, course, payload).status == "expired"
     with pytest.raises(HTTPException):
         runs.authorize(a)

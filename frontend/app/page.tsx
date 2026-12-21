@@ -2,7 +2,7 @@
 // Logged-out landing. One idea per section: what it does, how the agent loop
 // works (including when it withholds an answer), and what has been measured.
 // The hero demo replays the real chat rail on a loop.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -43,8 +43,17 @@ const PHASES: { step: Step | "done"; label: string; ms: number }[] = [
   { step: "done", label: "", ms: 4200 },
 ];
 
+const noSubscription = () => () => {};
+
+// false on the server and during hydration, true after. The first client render
+// must match the server's HTML, so read the motion preference only after that.
+function useHydrated() {
+  return useSyncExternalStore(noSubscription, () => true, () => false);
+}
+
 function useDemo() {
-  const reduced = useReducedMotion();
+  const prefersReduced = useReducedMotion();
+  const reduced = useHydrated() && prefersReduced;
   const [phase, setPhase] = useState(0);
   const [shown, setShown] = useState(0);
   useEffect(() => {

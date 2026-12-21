@@ -143,10 +143,22 @@ async function req<T>(
         /* ignore */
       }
     }
-    throw new Error(detail);
+    throw new ApiError(detail, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+/** An HTTP error from the API. `status` separates "missing" (404) from "unavailable" (5xx). */
+export class ApiError extends Error {
+  // A plain field, not a constructor parameter property: Node's type stripping
+  // (used by the unit tests) rejects parameter properties.
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
 }
 
 function jsonBody(data: unknown): RequestInit {
@@ -241,16 +253,31 @@ export function uploadDocument(
   docType: string,
   onProgress?: (pct: number) => void,
 ): Promise<Doc> {
-  return new Promise((resolve, reject) => {
+  // One key per upload. If the connection drops after the server saved the file,
+  // the retry sends the same key and gets the first record back, not a duplicate.
+  const key = crypto.randomUUID();
+  const send = () => new Promise<Doc>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API}/kb/${kbId}/documents`);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("Idempotency-Key", key);
+    xhr.timeout = 5 * 60 * 1000;
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(JSON.parse(xhr.responseText) as Doc);
+        // A malformed success must still settle, or the panel stays busy forever.
+        try {
+          const doc = JSON.parse(xhr.responseText) as Doc;
+          if (doc && typeof doc.id === "number") {
+            resolve(doc);
+            return;
+          }
+        } catch {
+          /* fall through */
+        }
+        reject(new ApiError("The server sent an unreadable reply. Refresh to check the upload.", xhr.status));
         return;
       }
       let detail = xhr.status === 429
@@ -262,15 +289,23 @@ export function uploadDocument(
       } catch {
         /* keep generic message */
       }
-      reject(new Error(detail));
+      reject(new ApiError(detail, xhr.status));
     };
-    xhr.onerror = () => reject(new Error("Network error during upload"));
+    xhr.onerror = () => reject(new LostUpload("Network error during upload"));
+    xhr.ontimeout = () => reject(new LostUpload("The upload timed out"));
+    xhr.onabort = () => reject(new Error("Upload cancelled"));
     const form = new FormData();
     form.append("file", file);
     form.append("doc_type", docType);
     xhr.send(form);
   });
+  return send().catch((e) => {
+    if (e instanceof LostUpload) return send(); // one retry, same key
+    throw e;
+  });
 }
+
+class LostUpload extends Error {}
 
 export const deleteDocument = (token: string, kbId: number, docId: number) =>
   req<{ deleted: number }>(`/kb/${kbId}/documents/${docId}`, token, { method: "DELETE" });
@@ -417,7 +452,7 @@ export const deleteProviderKey = (token: string, provider: string) =>
 // ---- Streaming chat (SSE) ----
 export type Run = {
   request_id: string; run_id: string; status: string; conversation_id: number;
-  kb_id: number; resumable: boolean;
+  kb_id: number;
 };
 
 export const runStatus = (token: string, request: string, run?: string) =>
@@ -484,14 +519,13 @@ export async function streamChat(
     content?: string;
   }) => void,
   opts: { model?: string; signal?: AbortSignal; regenerate?: boolean; targetId?: number;
-    requestId?: string; resume?: string; progress?: (p: Progress) => void } = {},
+    requestId?: string; progress?: (p: Progress) => void } = {},
 ) {
   const runId = opts.requestId ?? crypto.randomUUID();
-  const path = opts.resume ? "runs/" + encodeURIComponent(opts.resume) + "/resume" : kbId;
-  const res = await fetch(`${API}/chat/${path}`, {
+  const res = await fetch(`${API}/chat/${kbId}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: opts.resume ? undefined : JSON.stringify({
+    body: JSON.stringify({
       request_id: opts.requestId,
       stream_version: opts.requestId ? 2 : undefined,
       question,
@@ -531,7 +565,7 @@ export async function streamChat(
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  let buffer = "", current = opts.resume, seq = 0, conversation = conversationId;
+  let buffer = "", current: string | undefined, seq = 0, conversation = conversationId;
   let progress: Progress | null = null;
   const interrupted = new Error("The answer was interrupted.");
   try {
@@ -552,11 +586,11 @@ export async function streamChat(
           if (!Number.isSafeInteger(data.seq) || data.seq < 1 || !data.run_id) throw interrupted;
           if (data.seq <= seq) continue;
           if (!seq) {
-            if (data.type !== "run_started" || (!opts.resume && data.seq !== 1)
+            if (data.type !== "run_started" || data.seq !== 1
                 || (conversation && data.conversation_id !== conversation)) throw interrupted;
             current = data.run_id;
             conversation = data.conversation_id;
-            progress = { run: data.run_id, step: "search", label: opts.resume ? "Resuming" : "Starting",
+            progress = { run: data.run_id, step: "search", label: "Starting",
               revisions: 0, drafting: false };
             opts.progress?.(progress);
           } else if (data.seq !== seq + 1 || data.type === "run_started") throw interrupted;

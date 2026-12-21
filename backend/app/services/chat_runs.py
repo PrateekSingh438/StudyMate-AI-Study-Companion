@@ -1,5 +1,5 @@
 """SQL is the sole authority for admission, cancellation and publication."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
@@ -17,6 +17,16 @@ from ..ratelimit import charge_in, provider_admission, release_check
 from ..schemas import ChatRequest
 from .evidence import history_message, validate_sources
 
+# The database lease outlives the agent's own deadline by this many seconds, so a
+# turn that finishes inside its budget can always publish.
+_LEASE_MARGIN = 5
+
+
+def turn_seconds():
+    """The agent's wall-clock budget. The lease and publication deadline follow it."""
+    from ..agent.budgets import SIMPLE
+    return SIMPLE["seconds"]
+
 
 @dataclass(frozen=True)
 class Scope:
@@ -33,14 +43,10 @@ class Turn:
     scope: Scope
     run_id: str
     request_id: str
-    graph: bool
     status: str
     history: tuple[Message, ...] = ()
     started: float = 0
-    complex: bool = False
     epoch: int = 0
-    thread_id: str | None = None
-    remaining: float = 0
 
 
 def now():
@@ -86,7 +92,7 @@ def _existing(db, owner_id, version, kb_id, key, digest, auth_expires):
     if run.status == "active" and run.lease_until <= now():
         run.status = "expired"
     scope = Scope(owner_id, version, kb_id, run.conversation_id, _version(db, kb_id), auth_expires)
-    return Turn(scope, run.id, key, run.graph, run.status)
+    return Turn(scope, run.id, key, run.status)
 
 
 def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth_expires=None,
@@ -132,21 +138,14 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
             for message in prior:
                 db.expunge(message)
             scope = Scope(owner_id, version, kb_id, conv.id, _version(db, kb_id), auth_expires)
-            from ..agent.facets import plan
-            advanced = bool(kb.graph_enabled and kb.multi_hop and plan(payload.question))
-            turn = Turn(scope, uuid4().hex, key, kb.graph_enabled, "new", tuple(prior[-6:]),
-                        monotonic(), advanced)
+            turn = Turn(scope, uuid4().hex, key, "new", tuple(prior[-6:]), monotonic())
+            # graph stays False: the column predates the removal of the LangGraph mode.
             run = ChatRun(id=turn.run_id, owner_id=owner_id, kb_id=kb_id, conversation_id=conv.id,
-                           request_id=key, digest=digest, status="active", graph=turn.graph,
+                           request_id=key, digest=digest, status="active", graph=False,
                            expected_latest=latest, target_id=latest if payload.regenerate else None,
-                           lease_until=now() + timedelta(seconds=75 if advanced else 40))
+                           lease_until=now() + timedelta(seconds=turn_seconds() + _LEASE_MARGIN))
             db.add(run)
             db.flush()
-            if advanced and payload.stream_version == 2:
-                from ..agent.checkpoints import allocate
-                from ..rag.llm import resolve_model
-                thread = allocate(db, run, turn, payload.question, model or resolve_model(payload.model))
-                turn = replace(turn, thread_id=thread)
             if shared:
                 provider_admission(db)
             charge_in(db, owner_id)
@@ -187,7 +186,6 @@ def expire_abandoned():
     """Clear dead workers even if the client never retries their request."""
     with SessionLocal.begin() as db:
         _timeouts(db)
-        db.execute(text("DELETE FROM graph_checkpoints WHERE expires <= :now"), {"now": now()})
         db.query(ChatRun).filter_by(status="active").filter(
             ChatRun.lease_until <= now()).update({"status": "expired"})
 
@@ -202,9 +200,6 @@ def finish(turn, status, usage=None):
         ).update(dict(status=status, usage=json.dumps(usage)))
         if changed:
             release_check(db, turn.run_id)
-            if turn.thread_id:
-                from ..agent.checkpoints import remove
-                remove(db, turn.run_id)
         return db.query(ChatRun.status).filter_by(id=turn.run_id).scalar()
 
 
@@ -220,14 +215,9 @@ def snapshot(user, run_id=None, *, key=None, cancel=False):
         if cancel and row.status in {"active", "expired"}:
             row.status = "cancelled"
             release_check(db, row.id)
-            if row.thread_id:
-                from ..agent.checkpoints import remove
-                remove(db, row.id)
         status = "expired" if row.status == "active" and row.lease_until <= now() else row.status
-        recoverable = status == "expired" and bool(row.thread_id) and bool(db.scalar(text(
-            "SELECT 1 FROM graph_checkpoints WHERE run_id=:r AND expires>:now"), dict(r=row.id, now=now())))
         return dict(run_id=row.id, request_id=row.request_id, conversation_id=row.conversation_id,
-                    kb_id=row.kb_id, status="interrupted" if recoverable else status, resumable=recoverable)
+                    kb_id=row.kb_id, status=status)
 
 
 def replay(turn):
@@ -249,7 +239,7 @@ def replay(turn):
 
 
 def publish(turn, question, content, cites, links, verification, route, usage, cancelled=None):
-    deadline = min(turn.started + (turn.remaining or (75 if turn.complex else 40)), monotonic() + 3)
+    deadline = min(turn.started + turn_seconds(), monotonic() + 3)
     s = turn.scope
     _check_expiry(s.auth_expires)
     for attempt in range(2):
@@ -279,9 +269,6 @@ def publish(turn, question, content, cites, links, verification, route, usage, c
                                                              usage=json.dumps(usage)))
                 if updated != 1:
                     raise HTTPException(409, "Lost publication lease")
-                if turn.thread_id:
-                    from ..agent.checkpoints import remove
-                    remove(db, turn.run_id)
                 release_check(db, turn.run_id)
                 _check_expiry(s.auth_expires)
                 if cancelled is not None and cancelled.is_set():
