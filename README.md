@@ -250,7 +250,7 @@ StudyMate is measured on [QASPER](https://huggingface.co/datasets/allenai/qasper
 
 - The rerank score floor hurts on scientific text. It cuts the five sources short for 402 of 1,309 questions; without it, Hit@5 rises by 7.6 points, level with hybrid search alone.
 - Refusals, not wrong answers, are the main loss. For 13 of the 24 refused answerable questions the evidence was among the sources shown to the model.
-- Official F1 compares StudyMate's sentence answers with short reference spans, so it understates correct answers. The fine-tuned LED baseline reports 33.63 answer F1 and 39.37 evidence F1.
+- Official F1 compares StudyMate's sentence answers with short reference spans, so it understates correct answers. The fine-tuned LED baseline reports .336 answer F1 and .394 evidence F1.
 - Grades come from one automated grader (Qwen 3.8 27B), not yet checked against people. 121 questions give wide intervals (grade score .66, 95 % interval .59–.74).
 
 A synthetic 86-question set stays as an offline regression check. Methodology, the ablations, limits and the commands to reproduce are in [docs/evaluation.md](docs/evaluation.md).

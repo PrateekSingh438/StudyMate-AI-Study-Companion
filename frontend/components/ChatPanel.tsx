@@ -71,6 +71,9 @@ export function ChatPanel({
   const [editTitle, setEditTitle] = useState("");
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
+  // The chat open right now. A slow delete reads this, not the id it closed over.
+  const activeRef = useRef<number | null>(null);
+  useEffect(() => { activeRef.current = activeId; }, [activeId]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -232,7 +235,9 @@ export function ChatPanel({
       toast("Couldn't delete the conversation", "error");
       return;
     }
-    if (activeId === id) newChat();
+    // Only clear the screen if the deleted chat is still the one open and no
+    // answer is streaming. The user may have moved to another chat meanwhile.
+    if (activeRef.current === id && !pending.current) newChat();
     loadConversations();
   }
 
@@ -253,6 +258,7 @@ export function ChatPanel({
     setMessages((prev) => {
       const next = [...prev];
       const last = next[next.length - 1];
+      if (!last) return prev;
       next[next.length - 1] = { ...last, streaming: false, ...patch };
       return next;
     });
@@ -306,6 +312,7 @@ export function ChatPanel({
       setMessages((prev) => {
         const next = [...prev];
         const last = next[next.length - 1];
+        if (!last) return prev; // the thread was cleared under the stream
         next[next.length - 1] = { ...last, content: last.content + t };
         return next;
       });
@@ -473,7 +480,9 @@ export function ChatPanel({
     </>
   );
 
-  const conversationSearch = conversations.length > 3 && (
+  // Keep the search while a filter is applied, or a delete below the threshold
+  // leaves "No matches." with no way to clear it.
+  const conversationSearch = (conversations.length > 3 || convFilter !== "") && (
     <div className="relative mb-2">
       <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--primary-3)" />
       <input

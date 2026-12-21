@@ -1,6 +1,7 @@
 """Account and session management."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic.networks import validate_email
 from sqlalchemy.orm import Session
 from ..ratelimit import limiter
 from ..database import get_db
@@ -32,8 +33,13 @@ def register(request: Request, body: UserCreate, db: Session = Depends(get_db)):
 @limiter.limit("20/minute")
 def login(request: Request, form: OAuth2PasswordRequestForm = Depends(),
           db: Session = Depends(get_db)):
-    # OAuth2 form uses "username" for the email field.
-    user = db.query(User).filter_by(email=form.username).first()
+    # OAuth2 form uses "username" for the email field. Normalize it the way
+    # registration's EmailStr does (lowercase domain), or mixed-case domains can't sign in.
+    try:
+        email = validate_email(form.username)[1]
+    except ValueError:
+        email = form.username
+    user = db.query(User).filter_by(email=email).first()
     if not user or not verify_password(form.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     return Token(access_token=create_access_token(user))

@@ -2,7 +2,7 @@
 // Profile and settings on one page: profile details with a save bar that slides
 // in when something changed, the model provider (free tier or your own key),
 // study stats and badges, password, and a guarded "delete all my data".
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { useRequireAuth } from "@/lib/auth";
 import * as api from "@/lib/api";
@@ -56,10 +56,25 @@ export default function ProfilePage() {
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [stats, setStats] = useState<api.Stats | null>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
+  // Bumped after "Delete all my data" so the provider section re-reads the free tier.
+  const [wipes, setWipes] = useState(0);
+
+  const fetchStats = useCallback(() => {
+    if (!token) return;
+    api.getStats(token)
+      .then((s) => { setStats(s); setStatsFailed(false); })
+      .catch(() => setStatsFailed(true));
+  }, [token]);
+
+  const loadStats = () => {
+    setStatsFailed(false); // show the skeleton again while retrying
+    fetchStats();
+  };
 
   useEffect(() => {
-    if (token) api.getStats(token).then(setStats).catch(() => {});
-  }, [token]);
+    fetchStats();
+  }, [fetchStats]);
 
   if (loading || !token || !user) {
     return (
@@ -169,11 +184,16 @@ export default function ProfilePage() {
         </Section>
 
         <Section id="model-provider" title="Model provider">
-          <ProviderSettings token={token} />
+          <ProviderSettings key={wipes} token={token} />
         </Section>
 
         <Section title="Study stats">
-          {!stats ? (
+          {!stats && statsFailed ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-(--primary-3)">Couldn&apos;t load your study stats.</p>
+              <Button variant="ghost" onClick={loadStats}>Try again</Button>
+            </div>
+          ) : !stats ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton h-12" />)}
             </div>
@@ -214,7 +234,7 @@ export default function ProfilePage() {
         </Section>
 
         <Section title="Danger zone" danger>
-          <DangerZone token={token} onDeleted={() => api.getStats(token).then(setStats).catch(() => {})} />
+          <DangerZone token={token} onDeleted={() => { setWipes((n) => n + 1); loadStats(); }} />
         </Section>
       </main>
 

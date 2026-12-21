@@ -154,7 +154,7 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
                 yield writer.send("cancelled", conversation_id=turn.scope.conversation_id)
             else:
                 limited = getattr(exc, "status", getattr(exc, "status_code", None)) == 429
-                rejected = isinstance(exc, ProviderError) and exc.status == 401
+                rejected = isinstance(exc, ProviderError) and exc.status == 403
                 detail = getattr(exc, "detail", None)
                 code = "provider_limited" if limited else "key_rejected" if rejected else "interrupted"
                 yield writer.send("error", code=code, retryable=not rejected,

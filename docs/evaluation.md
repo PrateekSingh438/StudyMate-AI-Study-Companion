@@ -54,18 +54,18 @@ A run measures one version of the app. The harness records the last commit that 
 | Model tokens per question, mean | 2,854 | 2,997 |
 
 - **Grades.** Qwen 3.8 27B on Groq, a different model family from the GPT-OSS models that answer, compares each answer with all the references and grades it correct, partial or incorrect; score counts partial as half. A refusal is graded by rule: correct only when an annotator found the question unanswerable. The grader is strict: it sometimes marks an answer partial for missing items that only another annotator listed. It has not been validated against people; `judge-review.csv` lists 25 graded answers for a hand check. On the 5 answers that both Qwen and Gemini 3.6 Flash graded before Gemini's free quota of 20 requests a day ran out, they agreed on 3; both disagreements were Gemini's "correct" against Qwen's "partial".
-- **Official F1.** The official QASPER evaluator, run unchanged, compares the answer's words with the references after removing citation tags, markdown and typographic dashes and spaces. A refusal counts as "Unanswerable". Evidence F1 uses the paragraphs behind the cited sources. StudyMate answers in full sentences, so a right answer to a yes/no or short factual question scores low: GPT-OSS 120B's mean F1 is .23 on extractive questions and .03 on yes/no questions. The official fine-tuned LED baseline reports 33.63 answer F1 and 39.37 evidence F1 (dataset card); it was trained on QASPER to output short spans, so its numbers give context, not a head-to-head comparison.
+- **Official F1.** The official QASPER evaluator, run unchanged, compares the answer's words with the references after removing citation tags, markdown and typographic dashes and spaces. A refusal counts as "Unanswerable". Evidence F1 uses the paragraphs behind the cited sources. StudyMate answers in full sentences, so a right answer to a yes/no or short factual question scores low: GPT-OSS 120B's mean F1 is .23 on extractive questions and .03 on yes/no questions. The official fine-tuned LED baseline reports .336 answer F1 and .394 evidence F1 (33.63 and 39.37 on the dataset card's 0–100 scale); it was trained on QASPER to output short spans, so its numbers give context, not a head-to-head comparison.
 
 What the 120B run shows so far:
 
 - **When StudyMate answers, it is mostly right.** Of its 85 answers, 60 are correct, 16 partly correct and 9 wrong.
 - **Refusals are the main loss.** 24 of 102 answerable questions got "I couldn't find this in your uploaded documents." For 13 of them the gold evidence was among the sources shown to the model, so the model, not retrieval, declined. Yes/no questions (6 of 12 refused) and questions with long free-form answers (10 of 29) are refused most, against 8 of 61 extractive ones. A "No" in QASPER often has no passage that states it, and StudyMate is told to refuse when its sources don't contain the answer.
 - **The check confirms support, not correctness.** It passed all 85 answers, including the 9 wrong ones: they were supported by the cited text but answered a different question or missed the point.
-- **The two models can't be ranked from this run.** On the 13 questions both answered, 120B scored .58 and 20B .50, far inside the noise of 13 questions.
+- **The two models can't be ranked from this run.** On the 13 questions both models were scored on, 120B scored .58 and 20B .50, far inside the noise of 13 questions.
 
 ### Limits of this evidence
 
-- 121 and 13 answered questions give wide intervals, and only 6 of the 121 are unanswerable by every annotator, so the refusal rate on unanswerable questions says little.
+- 121 and 13 scored questions (85 and 11 answered, the rest refused) give wide intervals, and only 6 of the 121 are unanswerable by every annotator, so the refusal rate on unanswerable questions says little.
 - The PDFs are printed from clean text. Real papers have two columns, equations and table bodies, which make PDF parsing harder.
 - Each course holds one paper, so no other document competes for retrieval.
 - One automated grader, not checked against people.

@@ -28,6 +28,10 @@ export function QuizDialog({ token, kbId, open, onClose }: {
   const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
+  // The topic these questions were generated for. Editing the field afterwards
+  // names the next quiz; it must not relabel this attempt in the progress stats.
+  const [quizTopic, setQuizTopic] = useState("");
+  const [saveState, setSaveState] = useState<"saving" | "saved" | "failed" | null>(null);
 
   async function generate() {
     if (busy || !topic.trim()) return;
@@ -35,6 +39,8 @@ export function QuizDialog({ token, kbId, open, onClose }: {
     setQuestions(null);
     setAnswers({});
     setSubmitted(false);
+    setSaveState(null);
+    setQuizTopic(topic.trim());
     setError(null);
     setNote(null);
     try {
@@ -56,11 +62,17 @@ export function QuizDialog({ token, kbId, open, onClose }: {
   const allAnswered = questions ? questions.every((_, i) => answers[i] !== undefined) : false;
   const score = questions ? questions.filter((q, i) => answers[i] === q.answer_index).length : 0;
 
+  function saveAttempt() {
+    if (!questions) return;
+    setSaveState("saving");
+    api.recordQuizAttempt(token, kbId, quizTopic || "General", score, questions.length)
+      .then(() => setSaveState("saved"))
+      .catch(() => setSaveState("failed"));
+  }
+
   function submitQuiz() {
     setSubmitted(true);
-    if (questions) {
-      api.recordQuizAttempt(token, kbId, topic.trim() || "General", score, questions.length).catch(() => {});
-    }
+    saveAttempt();
   }
 
   function optionClass(qi: number, oi: number, q: QuizQuestion) {
@@ -79,8 +91,22 @@ export function QuizDialog({ token, kbId, open, onClose }: {
       icon={<IconClipboard size={17} className="text-(--primary-2)" />}
       footer={questions && (submitted ? (
         <>
-          <p className="text-sm font-semibold text-foreground">Score: {score} / {questions.length}</p>
-          <Button variant="secondary" onClick={() => { setSubmitted(false); setAnswers({}); }}>Retry</Button>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">Score: {score} / {questions.length}</p>
+            <p role="status" className="text-xs text-(--primary-3)">
+              {saveState === "saving" && "Saving to your progress…"}
+              {saveState === "saved" && "Saved to your progress."}
+              {saveState === "failed" && (
+                <>
+                  Couldn&apos;t save this score.{" "}
+                  <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={saveAttempt}>
+                    Save again
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
+          <Button variant="secondary" onClick={() => { setSubmitted(false); setAnswers({}); setSaveState(null); }}>Retry</Button>
         </>
       ) : (
         <>

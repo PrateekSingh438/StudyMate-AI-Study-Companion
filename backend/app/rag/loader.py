@@ -12,7 +12,7 @@ cost.
 """
 import os
 from pypdf import PdfReader
-from PIL import Image
+from PIL import Image, ImageOps
 from ..config import settings
 
 # A page with fewer than this many characters of extracted text is treated as
@@ -47,7 +47,9 @@ def _ocr_image_file(path: str) -> str:
     with Image.open(path) as image:
         if image.width * image.height > settings.max_pixels or image.format not in ("JPEG", "PNG", "WEBP"):
             raise ValueError("Unsupported image")
-        return _ocr_decoded(np.asarray(image.convert("RGB"))[:, :, ::-1].copy())
+        # Apply the EXIF rotation so OCR reads a phone photo upright.
+        upright = ImageOps.exif_transpose(image)
+        return _ocr_decoded(np.asarray(upright.convert("RGB"))[:, :, ::-1].copy())
 
 
 def _ocr_pages(path: str, page_numbers):

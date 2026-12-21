@@ -185,7 +185,8 @@ def failing(status):
     return send
 
 
-@pytest.mark.parametrize("status,expected,words", [(401, 401, "rejected"), (403, 401, "rejected"),
+# A rejected key is 403: a 401 would sign the student out of StudyMate.
+@pytest.mark.parametrize("status,expected,words", [(401, 403, "rejected"), (403, 403, "rejected"),
                                                    (429, 429, "rate limit"), (413, 429, "rate limit"),
                                                    (404, 422, "can't use"), (500, 503, "unavailable")])
 def test_provider_errors_name_the_users_key(monkeypatch, caplog, status, expected, words):
@@ -212,8 +213,11 @@ def test_json_mode_dropped_only_after_it_proves_unsupported(monkeypatch):
     with byok.using(byok.Profile("gemini", GEMINI_KEY, "gemini-3.8-flash", "gemini-3.5-flash-lite")):
         assert json.loads(llm.chat([], response_format={"type": "json_object"})) == {"verdict": "pass", "unsupported": []}
         llm.chat([], response_format={"type": "json_object"})
-    assert ["response_format" in b for b in bodies] == [True, False, False]
-    assert llm._NO_JSON_MODE == {"gemini"}
+        # The fast model has not failed, so it still asks for JSON mode.
+        llm.chat([], response_format={"type": "json_object"}, role="fast")
+    assert ["response_format" in b for b in bodies] == [True, False, False, True, False]
+    assert [b["model"] for b in bodies[3:]] == ["gemini-3.5-flash-lite"] * 2
+    assert llm._NO_JSON_MODE == {("gemini", "gemini-3.8-flash"), ("gemini", "gemini-3.5-flash-lite")}
 
 
 def evidence(course):

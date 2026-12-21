@@ -17,6 +17,16 @@ from ..ratelimit import charge_in, provider_admission, release_check
 from ..schemas import ChatRequest
 from .evidence import history_message, validate_sources
 
+# The database lease outlives the agent's own deadline by this many seconds, so a
+# turn that finishes inside its budget can always publish.
+_LEASE_MARGIN = 5
+
+
+def turn_seconds(complex_turn):
+    """The agent's wall-clock budget. The lease and publication deadline follow it."""
+    from ..agent.budgets import COMPLEX, SIMPLE
+    return (COMPLEX if complex_turn else SIMPLE)["seconds"]
+
 
 @dataclass(frozen=True)
 class Scope:
@@ -139,7 +149,7 @@ def admit(owner_id: int, version: int, kb_id: int, payload: ChatRequest, *, auth
             run = ChatRun(id=turn.run_id, owner_id=owner_id, kb_id=kb_id, conversation_id=conv.id,
                            request_id=key, digest=digest, status="active", graph=turn.graph,
                            expected_latest=latest, target_id=latest if payload.regenerate else None,
-                           lease_until=now() + timedelta(seconds=75 if advanced else 40))
+                           lease_until=now() + timedelta(seconds=turn_seconds(advanced) + _LEASE_MARGIN))
             db.add(run)
             db.flush()
             if advanced and payload.stream_version == 2:
@@ -249,7 +259,7 @@ def replay(turn):
 
 
 def publish(turn, question, content, cites, links, verification, route, usage, cancelled=None):
-    deadline = min(turn.started + (turn.remaining or (75 if turn.complex else 40)), monotonic() + 3)
+    deadline = min(turn.started + (turn.remaining or turn_seconds(turn.complex)), monotonic() + 3)
     s = turn.scope
     _check_expiry(s.auth_expires)
     for attempt in range(2):

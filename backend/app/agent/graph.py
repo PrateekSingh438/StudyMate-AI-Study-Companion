@@ -60,7 +60,9 @@ async def invoke(name: str, context: Context) -> State:
     else:
         # Optional calls may finish after their time limit. Adopt their
         # changes only after they return within the stage deadline.
-        optional = name in {"rewrite", "verify", "revise"}
+        # The related-exam lookup only adds links to a finished answer, so a busy
+        # CPU slot or its own stage timeout must not discard that answer.
+        optional = name in {"rewrite", "verify", "revise", "exam"}
         worker = replace(context) if optional else context
         try:
             with budget.stage(name, checking=check) as seconds:
@@ -79,9 +81,15 @@ async def invoke(name: str, context: Context) -> State:
             elif name == "revise":
                 context.answer, context.replaced = worker.answer, worker.replaced
                 context.truncated = worker.truncated
+            elif name == "exam":
+                context.links, context.answer = worker.links, worker.answer
+                context.replaced, context.verification = worker.replaced, worker.verification
         except (TimeoutError, Exhausted) as exc:
             logging.getLogger(__name__).warning("Chat stage stopped stage=%s reason=%s", name, type(exc).__name__)
-            if not optional or (isinstance(exc, Exhausted) and str(exc) != "stage timeout"):
+            # Cancellation and the turn deadline still raise ("cancelled or timed out").
+            skippable = ({"stage timeout", "CPU capacity", "tools", "searches"} if name == "exam"
+                         else {"stage timeout"})
+            if not optional or (isinstance(exc, Exhausted) and str(exc) not in skippable):
                 raise
             budget.remaining()
             if name == "rewrite":
@@ -90,6 +98,9 @@ async def invoke(name: str, context: Context) -> State:
                 context.verification = dict(verdict="unavailable", unsupported=[],
                                             revised=context.replaced, rechecked=False)
                 update = dict(next_node="safe" if context.plan else "ready", verdict="unavailable")
+            elif name == "exam":
+                context.links = []  # Publish the checked answer without related exam links.
+                update = dict(next_node="ready")
             else:
                 update = dict(next_node="safe")
     if name in {"search", "exam"} and not context.plan:

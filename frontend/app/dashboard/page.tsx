@@ -18,6 +18,7 @@ export default function DashboardPage() {
   const { toast } = useToast();
   const [kbs, setKbs] = useState<api.KB[]>([]);
   const [stats, setStats] = useState<api.Stats | null>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -28,7 +29,9 @@ export default function DashboardPage() {
 
   const refresh = useCallback(() => {
     if (!token) return;
-    api.getStats(token).then(setStats).catch(() => {});
+    api.getStats(token)
+      .then((s) => { setStats(s); setStatsFailed(false); })
+      .catch(() => setStatsFailed(true));
     return api.listKBs(token)
       .then((list) => { setKbs(list); setError(null); })
       .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load your courses"))
@@ -121,11 +124,22 @@ export default function DashboardPage() {
         <dl className="mb-6 grid grid-cols-2 overflow-hidden rounded-lg border border-(--hairline) bg-surface sm:grid-cols-4">
           {strip.map((s, i) => (
             <div key={s.label} className={`px-4 py-3.5 ${i ? "border-l border-(--hairline)" : ""} ${i === 2 ? "max-sm:border-l-0 max-sm:border-t" : ""} ${i === 3 ? "max-sm:border-t" : ""}`}>
-              <dd className="font-mono text-2xl font-semibold text-foreground"><CountUp value={s.value} /></dd>
+              <dd className="font-mono text-2xl font-semibold text-foreground">
+                {/* An unavailable count is not a zero. */}
+                {stats ? <CountUp value={s.value} /> : statsFailed ? "–" : <CountUp value={0} />}
+              </dd>
               <dt className="text-xs text-(--primary-3)">{s.label}</dt>
             </div>
           ))}
         </dl>
+        {!stats && statsFailed && (
+          <p className="-mt-4 mb-6 text-xs text-(--primary-3)">
+            Couldn&apos;t load your progress.{" "}
+            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => void refresh()}>
+              Try again
+            </button>
+          </p>
+        )}
 
         {stats && (stats.recent.length > 0 || stats.weak_topics.length > 0) && (
           <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">

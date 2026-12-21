@@ -29,18 +29,26 @@ export function DocumentsPanel({
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Files from the last batch that did not upload. Kept until the next batch,
+  // so a list refresh can't hide them.
+  const [failures, setFailures] = useState<{ name: string; message: string }[]>([]);
+  const listTicket = useRef(0); // only the newest list response may replace the docs
   const inputRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false); // a second drop while one batch uploads is ignored
   const { toast } = useToast();
 
-  const refresh = useCallback(() =>
-    api.listDocuments(token, kbId)
+  const refresh = useCallback(() => {
+    const ticket = ++listTicket.current;
+    return api.listDocuments(token, kbId)
       .then((list) => {
+        if (ticket !== listTicket.current) return; // an older read finished late
         setDocs(list);
         setError(null);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load documents")),
-  [token, kbId]);
+      .catch((e) => {
+        if (ticket === listTicket.current) setError(e instanceof Error ? e.message : "Couldn't load documents");
+      });
+  }, [token, kbId]);
 
   useEffect(() => {
     refresh();
@@ -64,22 +72,29 @@ export function DocumentsPanel({
       busy.current = true;
       setUploading(true);
       setError(null);
+      setFailures([]);
       let sent = 0;
+      const failed: { name: string; message: string }[] = [];
       try {
+        // Upload each file on its own: one rejected file must not skip the rest.
         for (const file of Array.from(files)) {
           if (file.size > api.MAX_UPLOAD_MB * 1024 * 1024) {
-            toast(`${file.name} is too large (max ${api.MAX_UPLOAD_MB} MB)`, "error");
+            failed.push({ name: file.name, message: `too large (max ${api.MAX_UPLOAD_MB} MB)` });
             continue;
           }
           setProgress({ name: file.name, pct: 0 });
-          await api.uploadDocument(token, kbId, file, docType, (pct) => setProgress({ name: file.name, pct }));
-          sent++;
+          try {
+            await api.uploadDocument(token, kbId, file, docType, (pct) => setProgress({ name: file.name, pct }));
+            sent++;
+          } catch (e) {
+            failed.push({ name: file.name, message: e instanceof Error ? e.message : "Upload failed" });
+          }
         }
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Upload failed";
-        setError(msg);
-        toast(msg, "error");
       } finally {
+        setFailures(failed);
+        if (failed.length) {
+          toast(failed.length === 1 ? `${failed[0].name} didn't upload` : `${failed.length} files didn't upload`, "error");
+        }
         busy.current = false;
         setUploading(false);
         setProgress(null);
@@ -208,6 +223,19 @@ export function DocumentsPanel({
       </div>
 
       {error && <p role="alert" className="pen-note mb-2 rounded-r-md px-2 py-1 text-xs">{error}</p>}
+      {failures.length > 0 && (
+        <div role="alert" className="pen-note mb-2 rounded-r-md px-2 py-1 text-xs">
+          <div className="flex items-start justify-between gap-2">
+            <span className="font-medium">Not uploaded</span>
+            <button type="button" className="underline underline-offset-2" onClick={() => setFailures([])}>Dismiss</button>
+          </div>
+          <ul className="mt-0.5 space-y-0.5">
+            {failures.map((f, i) => (
+              <li key={i} className="break-words"><span className="font-medium">{f.name}</span>: {f.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="scroll-thin flex-1 overflow-y-auto">
         {docs.length === 0 ? (

@@ -16,7 +16,7 @@ for (const mobile of [false, true]) {
     let request = "", cancelled = false, uploaded = false, deleted = false;
     const server = createServer(async (req, res) => {
       res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
-      res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
+      res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,idempotency-key");
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
       if (req.method === "OPTIONS") return res.end();
       const path = req.url!.split("?")[0];
@@ -169,7 +169,7 @@ test("model provider settings", async ({ page }) => {
   const sent: Record<string, unknown>[] = [];
   const server = createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
-    res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
+    res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,idempotency-key");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     if (req.method === "OPTIONS") return res.end();
     const path = req.url!.split("?")[0];
@@ -241,6 +241,147 @@ test("model provider settings", async ({ page }) => {
     await page.getByRole("button", { name: "Confirm removing your Google Gemini key" }).click();
     await expect(page.getByText("Google Gemini key removed. New answers use the free tier.")).toBeVisible();
     await expect(page.getByLabel("API key")).toBeVisible();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+// Audit 02: deleting chat A, then answering in chat B, cleared B mid-stream and crashed React.
+test("a slow delete of another chat leaves the live answer alone", async ({ page }) => {
+  page.setDefaultTimeout(15000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const created = new Date().toISOString();
+  const kb = { id: 1, name: "Synthetic algorithms", created_at: created };
+  const threads = [{ id: 1, title: "Thread A", created_at: created }, { id: 2, title: "Thread B", created_at: created }];
+  let releaseDelete = () => {};
+  const deleteGate = new Promise<void>((resolve) => { releaseDelete = resolve; });
+  let deleted = false;
+  const server = createServer(async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
+    res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,idempotency-key");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+    if (req.method === "OPTIONS") return res.end();
+    const path = req.url!.split("?")[0];
+    let raw = "";
+    for await (const part of req) raw += part;
+    const data = raw.startsWith("{") ? JSON.parse(raw) : {};
+    if (path === "/chat/conversations/1" && req.method === "DELETE") {
+      await deleteGate; // held until the answer in B is streaming
+      deleted = true;
+      res.setHeader("Content-Type", "application/json");
+      return res.end(JSON.stringify({ deleted: 1 }));
+    }
+    if (path === "/chat/1") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      let seq = 0;
+      const send = (type: string, extra = {}) => res.write("data: " + JSON.stringify({
+        type, v: 2, seq: ++seq, request_id: data.request_id, run_id: "run", conversation_id: 2, ...extra,
+      }) + "\n\n");
+      send("run_started");
+      send("token", { content: "BFS uses ", provisional: true });
+      releaseDelete();
+      await new Promise((r) => setTimeout(r, 800)); // let the delete response land first
+      send("token", { content: "a queue [S1].", provisional: true });
+      send("done", { message_id: 9, content: "BFS uses a queue [S1].", exam_links: [],
+        citations: [{ tag: "S1", source_file: "graph.pdf", page: 4, doc_id: 1, snippet: "Queue", used: true }],
+        verification: { verdict: "pass", unsupported: [] } });
+      return res.end();
+    }
+    const detail = (id: number) => ({ ...threads[id - 1], messages: [
+      { id: id * 10, role: "user", content: `Earlier question in ${threads[id - 1].title}`, created_at: created }] });
+    const responses: Record<string, unknown> = {
+      "/auth/login": login,
+      "/auth/me": { ...kb, email: "local@example.org" },
+      "/kb": [kb], "/kb/1": kb, "/kb/1/documents": [], "/models": { models: [], default: "" },
+      "/provider": { enabled: true, provider: "free", strong: null, fast: null, keys: {}, providers: [gemini] },
+      "/chat/conversations": deleted ? threads.slice(1) : threads,
+      "/chat/conversations/1": detail(1), "/chat/conversations/2": detail(2),
+      "/stats": { weak_topics: [], recent: [], quizzes_taken: 0, questions_asked: 0, current_streak: 0, documents_uploaded: 0 },
+    };
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(responses[path] ?? []));
+  });
+  await new Promise<void>((resolve) => server.listen(8178, "127.0.0.1", resolve));
+  try {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("local@example.org");
+    await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("heading", { name: kb.name }).first().click();
+    const row = (title: string) => page.locator("div.group", { hasText: title });
+    await row("Thread A").getByRole("button", { name: /Thread A/ }).click();
+    await expect(page.getByText("Earlier question in Thread A")).toBeVisible();
+    await row("Thread A").getByRole("button", { name: "Delete conversation" }).click();
+    await row("Thread A").getByRole("button", { name: "Confirm delete" }).click();
+    // The delete is still in flight. Move to B and ask there.
+    await row("Thread B").getByRole("button", { name: /Thread B/ }).click();
+    await expect(page.getByText("Earlier question in Thread B")).toBeVisible();
+    await page.getByLabel("Ask about your notes").fill("How does BFS work?");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(() => deleted).toBe(true);
+    await expect(page.getByText("BFS uses a queue")).toBeVisible();
+    await expect(page.getByText("Earlier question in Thread B")).toBeVisible();
+    await expect(row("Thread A")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+// Audit 08: a pending "Confirm remove" for one provider carried over to another.
+test("a removal confirmation stays with its own provider", async ({ page }) => {
+  page.setDefaultTimeout(15000);
+  const created = new Date().toISOString();
+  const groq = { ...gemini, id: "groq", label: "Groq", strong: "openai/gpt-oss-120b", fast: "openai/gpt-oss-20b",
+    models: [{ id: "openai/gpt-oss-120b", label: "GPT-OSS 120B" }, { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B" }] };
+  const state = { enabled: true, provider: "gemini", strong: "gemini-3.8-flash", fast: "gemini-3.5-flash-lite",
+    keys: { gemini: "…wxyz", groq: "…abcd" }, providers: [gemini, groq] };
+  const removed: string[] = [];
+  const server = createServer(async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
+    res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    if (req.method === "OPTIONS") return res.end();
+    const path = req.url!.split("?")[0];
+    for await (const part of req) void part;
+    res.setHeader("Content-Type", "application/json");
+    if (path.startsWith("/provider/keys/") && req.method === "DELETE") {
+      removed.push(path.split("/").at(-1)!);
+      return res.end(JSON.stringify(state));
+    }
+    const responses: Record<string, unknown> = {
+      "/auth/login": login,
+      "/auth/me": { id: 1, email: "local@example.org", name: "Synthetic", institution: null, picture: null, created_at: created },
+      "/stats": { questions_asked: 0, documents_uploaded: 0, quizzes_taken: 0, highest_score_pct: 0, current_streak: 0,
+        longest_streak: 0, member_since: created, badges: [], weak_topics: [], recent: [] },
+      "/provider": state,
+    };
+    res.end(JSON.stringify(responses[path] ?? []));
+  });
+  await new Promise<void>((resolve) => server.listen(8178, "127.0.0.1", resolve));
+  try {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("local@example.org");
+    await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/dashboard/);
+    await page.getByRole("link", { name: "Profile and settings" }).click();
+    await page.getByRole("button", { name: "Remove your Google Gemini key" }).click();
+    await expect(page.getByRole("button", { name: "Confirm removing your Google Gemini key" })).toBeVisible();
+    await page.getByLabel("Provider").selectOption("groq");
+    await expect(page.getByLabel("Strong model")).toHaveValue("openai/gpt-oss-120b");
+    // Read the label once, without retrying: an auto-waiting check would sit out the
+    // 3.5 s reset timer and pass even when the confirmation carried over.
+    const groqButton = page.getByRole("button", { name: /your Groq key$/ });
+    expect(await groqButton.getAttribute("aria-label")).toBe("Remove your Groq key");
+    // One click on Groq only arms its own confirmation; nothing is deleted.
+    await groqButton.click();
+    await page.waitForTimeout(300);
+    expect(removed).toEqual([]);
+    await expect(page.getByRole("button", { name: "Confirm removing your Groq key" })).toBeVisible();
   } finally {
     server.closeAllConnections();
     server.close();
