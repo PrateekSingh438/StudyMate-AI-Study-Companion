@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "commit": "daeb71d913db7e556ff7d58c5b7df21db9084a40",
-  "generated_at": "2026-12-20T20:14:24+0530",
+  "commit": "b90eb340cff1af1271517c83cb8c45535d6a0f72",
+  "generated_at": "2026-12-21T16:20:24+0530",
   "dataset": {
     "name": "QASPER",
     "version": "0.3",
@@ -9599,9 +9599,9 @@
     },
     "main": {
       "split": "test",
-      "scored": 91,
+      "scored": 121,
       "sample": 416,
-      "reached": 91,
+      "reached": 121,
       "gaps": 0,
       "ungraded": 0,
       "seed": 438,
@@ -9618,29 +9618,29 @@
         ]
       },
       "kinds": {
-        "answerable": 77,
-        "mixed": 10,
-        "unanswerable": 4
+        "answerable": 102,
+        "mixed": 13,
+        "unanswerable": 6
       },
       "outcomes": {
-        "refused": 26,
-        "answered": 65
+        "refused": 36,
+        "answered": 85
       },
       "official": {
         "raw": {
-          "Answer F1": 0.27506282519982694,
+          "Answer F1": 0.27505681419883277,
           "Answer F1 by type": {
-            "extractive": 0.21974135175432394,
-            "abstractive": 0.17933349749593527,
-            "boolean": 0.032492997198879554,
-            "none": 0.9090909090909091
+            "extractive": 0.22850159258802072,
+            "abstractive": 0.18002501301995028,
+            "boolean": 0.028882664176781828,
+            "none": 0.9230769230769231
           },
-          "Evidence F1": 0.3507702614845472,
+          "Evidence F1": 0.34701352366641625,
           "Missing predictions": 0,
-          "Evidence F1 (text only)": 0.40644791716220285,
+          "Evidence F1 (text only)": 0.3975448105613395,
           "Answer F1 CI": [
-            0.219,
-            0.3377
+            0.2251,
+            0.3285
           ]
         }
       },
@@ -9654,57 +9654,57 @@
         "by": [
           "qwen/qwen3.8-27b"
         ],
-        "graded": 91,
+        "graded": 121,
         "grades": {
-          "incorrect": 22,
-          "partial": 14,
-          "correct": 55
+          "incorrect": 33,
+          "partial": 16,
+          "correct": 72
         },
-        "score": 0.6813,
+        "score": 0.6612,
         "score_ci": [
-          0.5934,
-          0.7637
+          0.5868,
+          0.7355
         ],
-        "correct": 0.6044,
+        "correct": 0.595,
         "by_kind": {
-          "answerable": 0.5584,
+          "answerable": 0.5588,
           "unanswerable": 1.0,
-          "mixed": 0.8
+          "mixed": 0.6923
         }
       },
       "refusals": {
-        "false_refusal_rate": 0.2078,
+        "false_refusal_rate": 0.2353,
         "withheld_rate": 0.0,
         "correct_refusal_rate": 1.0
       },
       "verification": {
-        "pass": 65
+        "pass": 85
       },
       "retrieval_on_sample": {
-        "hit5": 0.8125,
-        "recall5": 0.7312
+        "hit5": 0.787,
+        "recall5": 0.712
       },
       "latency_s": {
-        "first_token_p50": 3.14,
-        "total_p50": 3.98,
-        "total_p95": 6.53
+        "first_token_p50": 3.01,
+        "total_p50": 3.94,
+        "total_p95": 6.84
       },
       "tokens_per_question": {
-        "mean": 2934,
-        "p50": 3138
+        "mean": 2854,
+        "p50": 3146
       },
       "by_model": {
         "openai/gpt-oss-120b": {
-          "questions": 91,
+          "questions": 121,
           "outcomes": {
-            "refused": 26,
-            "answered": 65
+            "refused": 36,
+            "answered": 85
           },
           "answer_f1_raw": 0.2751,
-          "judge_score": 0.6813,
+          "judge_score": 0.6612,
           "judge_score_ci": [
-            0.5934,
-            0.7637
+            0.5868,
+            0.7355
           ]
         }
       },
@@ -10800,6 +10800,366 @@
           "hit5": 1.0,
           "tokens": 2205,
           "total_s": 3.64
+        },
+        {
+          "id": "de313b5061fc22e8ffef1706445728de298eae31",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "incorrect",
+          "answer_f1": 0.1333,
+          "hit5": 0.0,
+          "tokens": 4665,
+          "total_s": 7.14
+        },
+        {
+          "id": "4a91432abe3f54fcbdd00bb85dc0df95b16edf42",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 0.0,
+          "tokens": 195,
+          "total_s": 2.64
+        },
+        {
+          "id": "b783ec5cb9ad595da7db2c0ddf871152ae382c5f",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.6,
+          "hit5": 1.0,
+          "tokens": 2859,
+          "total_s": 3.88
+        },
+        {
+          "id": "a2edd0454026811223b8f31512bdae91159677be",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 1.0,
+          "tokens": 1759,
+          "total_s": 4.05
+        },
+        {
+          "id": "e797634fa77e490783b349034f9e095ee570b7a9",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 1.0,
+          "tokens": 1966,
+          "total_s": 2.12
+        },
+        {
+          "id": "46146ff3ef3430924e6b673a28df96ccb869dee4",
+          "model": "openai/gpt-oss-120b",
+          "kind": "mixed",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.35,
+          "hit5": 1.0,
+          "tokens": 1953,
+          "total_s": 4.2
+        },
+        {
+          "id": "c21675d8a90bda624d27e5535d1c10f08fcbc16b",
+          "model": "openai/gpt-oss-120b",
+          "kind": "unanswerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "correct",
+          "answer_f1": 1.0,
+          "hit5": null,
+          "tokens": 1500,
+          "total_s": 4.33
+        },
+        {
+          "id": "2d5d0b0c54105717bf48559b914fefd0c94964a6",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.5714,
+          "hit5": 1.0,
+          "tokens": 3467,
+          "total_s": 2.44
+        },
+        {
+          "id": "ccec4f8deff651858f44553f8daa5a19e8ed8d3b",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "partial",
+          "answer_f1": 0.1441,
+          "hit5": 1.0,
+          "tokens": 3483,
+          "total_s": 5.25
+        },
+        {
+          "id": "43729be0effb5defc62bae930ceacf7219934f1e",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.6667,
+          "hit5": 1.0,
+          "tokens": 3741,
+          "total_s": 4.83
+        },
+        {
+          "id": "b0e894536857cb249bd75188c3ca5a04e49ff0b6",
+          "model": "openai/gpt-oss-120b",
+          "kind": "mixed",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "partial",
+          "answer_f1": 0.2222,
+          "hit5": 0.0,
+          "tokens": 3839,
+          "total_s": 5.0
+        },
+        {
+          "id": "355cf303ba61f84b580e2016fcb24e438abeafa7",
+          "model": "openai/gpt-oss-120b",
+          "kind": "mixed",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "incorrect",
+          "answer_f1": 0.037,
+          "hit5": 1.0,
+          "tokens": 3449,
+          "total_s": 2.84
+        },
+        {
+          "id": "bab4e8881f4d75e266bce6fbfa4c3bcd3eacf30f",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.188,
+          "hit5": 1.0,
+          "tokens": 3406,
+          "total_s": 3.83
+        },
+        {
+          "id": "f8bba20d1781ce2b14fad28d6eff024e5a6c2c02",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.3636,
+          "hit5": 1.0,
+          "tokens": 3531,
+          "total_s": 5.19
+        },
+        {
+          "id": "6c5a64b5150305c584326882d37af5b0e58de2fd",
+          "model": "openai/gpt-oss-120b",
+          "kind": "unanswerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "correct",
+          "answer_f1": 1.0,
+          "hit5": null,
+          "tokens": 1580,
+          "total_s": 2.42
+        },
+        {
+          "id": "9b1382b44dc69f7ee20acf952f7ceb1c3ef83965",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.3256,
+          "hit5": 0.0,
+          "tokens": 3513,
+          "total_s": 3.36
+        },
+        {
+          "id": "1ef6471cc3e1eb10d2e92656c77020ca1612f08e",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "incorrect",
+          "answer_f1": 0.1404,
+          "hit5": 1.0,
+          "tokens": 3572,
+          "total_s": 4.22
+        },
+        {
+          "id": "ead7704a64447dccd504951618d3be463eba86bf",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 0.0,
+          "tokens": 193,
+          "total_s": 2.59
+        },
+        {
+          "id": "425d17465ff91019eb87c28ff3942f781ba1bbcb",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 0.0,
+          "tokens": 189,
+          "total_s": 8.66
+        },
+        {
+          "id": "02a5acb484bda77ef32a13f5d93d336472cf8cd4",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 0.0,
+          "tokens": 1556,
+          "total_s": 2.28
+        },
+        {
+          "id": "578add9d3dadf86cd0876d42b03bf0114f83d0e7",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.24,
+          "hit5": 1.0,
+          "tokens": 2745,
+          "total_s": 3.47
+        },
+        {
+          "id": "643645e02ffe8fde45918615ec92013a035d1b92",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.5484,
+          "hit5": 1.0,
+          "tokens": 3706,
+          "total_s": 3.44
+        },
+        {
+          "id": "6b1a6517b343fdb79f246955091ff25e440b9511",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.1111,
+          "hit5": 1.0,
+          "tokens": 2518,
+          "total_s": 2.73
+        },
+        {
+          "id": "1d047286ac63e5dca1ab811172b89d7d125679e5",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.5,
+          "hit5": 1.0,
+          "tokens": 3276,
+          "total_s": 4.81
+        },
+        {
+          "id": "35d2eae3a7c9bed54196334a09344591f9cbb5c8",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.2927,
+          "hit5": 1.0,
+          "tokens": 3220,
+          "total_s": 3.94
+        },
+        {
+          "id": "1d10e069b4304fabfbed69acf409f0a311bdc441",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.5,
+          "hit5": 1.0,
+          "tokens": 3173,
+          "total_s": 2.94
+        },
+        {
+          "id": "dae9caf8434ce43c9bc5913ebf062bc057a27cfe",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 1.0,
+          "tokens": 843,
+          "total_s": 2.06
+        },
+        {
+          "id": "a1a0365bf6968cbdfd1072cf3923c26250bc955c",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.1321,
+          "hit5": 1.0,
+          "tokens": 3245,
+          "total_s": 6.94
+        },
+        {
+          "id": "9f74f3991b8681619d95ab93a7c8733a843ddffe",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "answered",
+          "verdict": "pass",
+          "grade": "correct",
+          "answer_f1": 0.1845,
+          "hit5": 1.0,
+          "tokens": 3662,
+          "total_s": 4.39
+        },
+        {
+          "id": "c79f168503a60d1b08bb2c9aac124199d210b06d",
+          "model": "openai/gpt-oss-120b",
+          "kind": "answerable",
+          "outcome": "refused",
+          "verdict": null,
+          "grade": "incorrect",
+          "answer_f1": 0.0,
+          "hit5": 0.0,
+          "tokens": 1617,
+          "total_s": 2.34
         }
       ]
     }
