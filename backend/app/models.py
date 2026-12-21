@@ -53,6 +53,7 @@ class KnowledgeBase(Base):
     storage_id = Column(String, unique=True, default=lambda: uuid4().hex)
     id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)            # e.g. "Data Structures"
+    # Unused since the multi-hop planner was removed. Kept until a migration drops them.
     multi_hop = Column(Boolean, nullable=False, server_default=false())
     graph_enabled = Column(Boolean, nullable=False, server_default=false())
     owner_id = Column(Integer, ForeignKey("users.id"))

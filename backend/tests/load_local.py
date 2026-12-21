@@ -21,9 +21,31 @@ os.environ.update(STUDYMATE_ENV_FILE="", DATABASE_URL="sqlite:///"+root.name+"/t
 
 from fastapi.testclient import TestClient
 from app.main import app, limiter
-from app.eval.parity import create
 from app.rag import llm
 from app.services import chat_runs
+
+
+class Stream(list):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+
+def create(**kw):
+    # Only the provider is synthetic. Fail on an unexpected operation.
+    obj = SimpleNamespace
+    usage = obj(prompt_tokens=500, completion_tokens=30)
+    if kw["stream"] and kw["max_completion_tokens"] == 650:
+        delta = obj(content="Offline answer [S1]")
+        return Stream([obj(choices=[obj(delta=delta, finish_reason="stop")], usage=usage)])
+    if kw.get("response_format") and kw["max_completion_tokens"] == 300:
+        msg = obj(content='{"verdict":"pass","unsupported":[]}')
+        return obj(choices=[obj(finish_reason="stop", message=msg)], usage=usage)
+    raise AssertionError("Unexpected provider operation")
+
+
 logging.getLogger("rag.trace").disabled = True
 
 # Rate limits have separate tests. Do not benchmark the caller's quota.

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=["historical", "hybrid", "paired"], required=True)
+    parser.add_argument("--suite", choices=["historical", "hybrid"], required=True)
     parser.add_argument("--offline", action="store_true", required=True)
     args = parser.parse_args()
     os.environ.update(STUDYMATE_ENV_FILE="", DATABASE_URL="sqlite://", GROQ_API_KEY="",
@@ -144,17 +144,6 @@ def publish(suite):
                 "retrieve_top_k", "rerank_score_floor", "dedup_jaccard"):
         if getattr(settings, key) != type(settings).model_fields[key].default:
             raise ValueError(f"Restore default {key}")
-    if suite == "paired":
-        import asyncio
-        from .paired import evaluate
-        result = dict(version=1, suite=suite, seed=438, offline=True, human_review=False,
-                      commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-                      generated_at=datetime.now(timezone.utc).isoformat(), platform=platform.system(),
-                      threads=2, embed_rev=EMBED_REV, rerank_rev=RERANK_REV, candidates=40, floor=-8,
-                      **asyncio.run(evaluate()))
-        with open(f"paired-v1-{result['commit'][:8]}-{datetime.now().strftime('%H%M%S')}.json", "x") as out:
-            json.dump(result, out, indent=2)
-        return
     from .sql_suite import measure
     result = dict(version=1, suite=suite, hashes=hashes, k=3, candidates=TOP_N,
                   commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),

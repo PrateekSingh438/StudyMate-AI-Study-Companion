@@ -55,7 +55,7 @@ flowchart LR
 
 ## Chat
 
-A budgeted agent controller runs each turn. The README's [Agentic chat](../README.md#agentic-chat) section diagrams its steps, guardrails and the opt-in LangGraph planner. By default the controller is a plain loop over the steps in [`nodes.py`](../backend/app/agent/nodes.py). A course with `graph_enabled` runs the same steps through LangGraph ([`graph.py`](../backend/app/agent/graph.py)). Both modes share the same guarded transitions and budgets, and in both the next step is chosen by code, never by the model. The flow below shows the retrieval path in more detail.
+A budgeted agent controller runs each turn. The README's [Agentic chat](../README.md#agentic-chat) section diagrams its steps and guardrails. The controller ([`controller.py`](../backend/app/agent/controller.py)) is a plain loop over the steps in [`nodes.py`](../backend/app/agent/nodes.py), and the next step is chosen by code, never by the model. The flow below shows the retrieval path in more detail.
 
 ```mermaid
 flowchart TD
@@ -86,7 +86,7 @@ flowchart TD
 
 `POST /chat/{kb_id}` with `stream_version: 2` and a random `request_id` returns server-sent events with one JSON object per line. Every event carries `v`, `request_id`, `run_id` and a gap-free `seq`. A stream starts with `run_started` and may emit `status`, `tool_started`, `tool_completed`, `evidence_ready`, `token`, `verifying` and `revision`. It ends with exactly one of `done`, `error` or `cancelled`. `done` is sent after the database commit and carries the canonical content, citations, exam links and verification.
 
-If the connection drops, read `GET /chat/runs/{run_id}` or `GET /chat/requests/{request_id}` instead of resubmitting. `POST /chat/runs/{run_id}/cancel` stops a run. `POST /chat/runs/{run_id}/resume` continues an interrupted multi-hop run from its encrypted checkpoint within 15 minutes. Other runs keep no checkpoint, so the chat offers a retry instead.
+If the connection drops, read `GET /chat/runs/{run_id}` or `GET /chat/requests/{request_id}` instead of resubmitting. `POST /chat/runs/{run_id}/cancel` stops a run. Runs keep no checkpoint, so after a dropped connection the chat checks the run and offers a retry.
 
 ## Study tools
 
@@ -101,7 +101,7 @@ Quizzes (1–15 questions) and practice sets (1–20) are generated from course 
 | `STORAGE_BACKEND=azure` | Private Blob container, accessed with a managed identity. No account keys or public URLs. |
 | `READ_PREFERENCE=verified` | Check version, size and SHA-256 on every external read and fail closed on corruption. |
 
-Deleting a document removes its chunks, originals, jobs and checkpoints in one transaction and records a deletion receipt, so a database restore cannot resurrect deleted data (`python -m app.jobs.restore`).
+Deleting a document removes its chunks, originals and jobs in one transaction and records a deletion receipt, so a database restore cannot resurrect deleted data (`python -m app.jobs.restore`).
 
 ## Security
 
@@ -123,6 +123,6 @@ Deleting a document removes its chunks, originals, jobs and checkpoints in one t
 | Extracted characters | 2 million |
 | Supported formats | PDF, JPEG, PNG, WebP |
 
-## Experimental features
+## Removed features
 
-A LangGraph multi-hop planner with encrypted checkpoints exists behind the per-course `graph_enabled` and `multi_hop` flags. Both are off by default, so production chats use neither LangGraph nor checkpoints. In a paired synthetic evaluation it did not beat a simpler multi-search control (see [evaluation](evaluation.md#multi-hop-experiment)), so it stays disabled.
+A LangGraph multi-hop planner with encrypted checkpoints sat behind the per-course `graph_enabled` and `multi_hop` flags. It was off for every production course, and in a paired synthetic evaluation it did not beat a simpler multi-search control (see [evaluation](evaluation.md#multi-hop-experiment)), so it was removed in December 2026. Its database columns and the empty `graph_checkpoints` table remain until a migration drops them.

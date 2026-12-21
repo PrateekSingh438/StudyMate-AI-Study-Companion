@@ -175,7 +175,7 @@ The template has seven questions for the one-click sample course. A useful run n
 
 ## Multi-hop experiment
 
-An optional LangGraph planner for comparison and dependent questions was tested against simpler controls on 18 development cases and 180 held-out synthetic cases. Seeded runs used real embeddings, reranking and pgvector, with an extractive mock in place of the language model.
+A LangGraph planner for comparison and dependent questions, since removed, was tested against simpler controls on 18 development cases and 180 held-out synthetic cases. Seeded runs used real embeddings, reranking and pgvector, with an extractive mock in place of the language model.
 
 | Arm | Complex tasks completed |
 | --- | ---: |
@@ -183,7 +183,7 @@ An optional LangGraph planner for comparison and dependent questions was tested 
 | M: direct multi-search with dependent terms | 91/95 |
 | D: LangGraph planner | 91/95 |
 
-The graph beat the static split by 4.21 points (95 % interval 1.09–7.22), short of the ten-point bar set for promotion, and tied the simpler multi-search control. It stays disabled by default.
+The graph beat the static split by 4.21 points (95 % interval 1.09–7.22), short of the ten-point bar set for promotion, and tied the simpler multi-search control. M and D ran the same rule planner; D only dispatched its steps through LangGraph, so the tie shows the graph added nothing. The planner was off for every production course and was removed in December 2026, together with this harness (`app/eval/paired.py`, still in the history at `b5d7acf`).
 
 ## Automated tests
 

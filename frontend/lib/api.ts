@@ -452,7 +452,7 @@ export const deleteProviderKey = (token: string, provider: string) =>
 // ---- Streaming chat (SSE) ----
 export type Run = {
   request_id: string; run_id: string; status: string; conversation_id: number;
-  kb_id: number; resumable: boolean;
+  kb_id: number;
 };
 
 export const runStatus = (token: string, request: string, run?: string) =>
@@ -519,14 +519,13 @@ export async function streamChat(
     content?: string;
   }) => void,
   opts: { model?: string; signal?: AbortSignal; regenerate?: boolean; targetId?: number;
-    requestId?: string; resume?: string; progress?: (p: Progress) => void } = {},
+    requestId?: string; progress?: (p: Progress) => void } = {},
 ) {
   const runId = opts.requestId ?? crypto.randomUUID();
-  const path = opts.resume ? "runs/" + encodeURIComponent(opts.resume) + "/resume" : kbId;
-  const res = await fetch(`${API}/chat/${path}`, {
+  const res = await fetch(`${API}/chat/${kbId}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: opts.resume ? undefined : JSON.stringify({
+    body: JSON.stringify({
       request_id: opts.requestId,
       stream_version: opts.requestId ? 2 : undefined,
       question,
@@ -566,7 +565,7 @@ export async function streamChat(
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  let buffer = "", current = opts.resume, seq = 0, conversation = conversationId;
+  let buffer = "", current: string | undefined, seq = 0, conversation = conversationId;
   let progress: Progress | null = null;
   const interrupted = new Error("The answer was interrupted.");
   try {
@@ -587,11 +586,11 @@ export async function streamChat(
           if (!Number.isSafeInteger(data.seq) || data.seq < 1 || !data.run_id) throw interrupted;
           if (data.seq <= seq) continue;
           if (!seq) {
-            if (data.type !== "run_started" || (!opts.resume && data.seq !== 1)
+            if (data.type !== "run_started" || data.seq !== 1
                 || (conversation && data.conversation_id !== conversation)) throw interrupted;
             current = data.run_id;
             conversation = data.conversation_id;
-            progress = { run: data.run_id, step: "search", label: opts.resume ? "Resuming" : "Starting",
+            progress = { run: data.run_id, step: "search", label: "Starting",
               revisions: 0, drafting: false };
             opts.progress?.(progress);
           } else if (data.seq !== seq + 1 || data.type === "run_started") throw interrupted;

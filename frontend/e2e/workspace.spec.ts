@@ -13,7 +13,7 @@ for (const mobile of [false, true]) {
     page.setDefaultTimeout(15000);
     const kb = { id: 1, name: "Synthetic algorithms", created_at: new Date().toISOString() };
     const citation = { tag: "S1", source_file: "graph.pdf", page: 4, doc_id: 1, snippet: "Queue", used: true };
-    let request = "", cancelled = false, uploaded = false, deleted = false;
+    let request = "", cancelled = false, uploaded = false, deleted = false, interruptions = 0;
     const server = createServer(async (req, res) => {
       res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
       res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,idempotency-key");
@@ -23,7 +23,7 @@ for (const mobile of [false, true]) {
       let raw = "";
       for await (const part of req) raw += part;
       const data = raw.startsWith("{") ? JSON.parse(raw) : {};
-      if (path === "/chat/1" || path.endsWith("/resume")) {
+      if (path === "/chat/1") {
         request = data.request_id || request;
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         let seq = 0;
@@ -40,7 +40,8 @@ for (const mobile of [false, true]) {
             verification: { verdict: "fail", unsupported: [], withheld: true, reason: "citations" } });
           return res.end();
         }
-        if (data.question !== "Interrupt") {
+        // "Interrupt" drops the first attempt; the retry completes.
+        if (data.question !== "Interrupt" || interruptions++) {
           send("done", { message_id: 3, content: "BFS uses a queue [S1].", citations: [citation],
             exam_links: [], verification: { verdict: "pass", unsupported: [] } });
         }
@@ -64,7 +65,7 @@ for (const mobile of [false, true]) {
         "/kb/1/practice": { questions: "1. Explain a queue." },
         "/stats": { weak_topics: [], recent: [], quizzes_taken: 0, questions_asked: 0, current_streak: 0, documents_uploaded: 0 },
         "/chat/runs/run": { kb_id: 1, run_id: "run", request_id: request, conversation_id: 1,
-          status: cancelled ? "cancelled" : "interrupted", resumable: !cancelled },
+          status: cancelled ? "cancelled" : "failed" },
       };
       res.setHeader("Content-Type","application/json");
       res.end(JSON.stringify(responses[path] ?? []));
@@ -107,7 +108,7 @@ for (const mobile of [false, true]) {
       await expect.poll(() => cancelled).toBe(true);
       cancelled = false;
       await ask("Interrupt");
-      await click("Resume answer");
+      await click("Retry");
       await expect(page.getByText("Verified against your sources")).toBeVisible();
       await page.getByRole("button", {name:"[S1]"}).first().click();
       await expect(page.getByRole("heading", {name:"Source detail"})).toBeVisible();

@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException
 from PIL import Image
 
-from app.agent.budgets import COMPLEX, SIMPLE, Exhausted
+from app.agent.budgets import SIMPLE, Exhausted
 from app.database import SessionLocal
 from app.models import ChatRun, Document, Message
 from app.rag import byok, store
@@ -91,8 +91,7 @@ def test_filename_spaces_are_stripped(client, owner, course, monkeypatch):
 
 def test_lease_covers_the_agent_budget(client, owner, course, monkeypatch):
     """Audit 06: the lease expired at 40 s while the agent may run for 50 s."""
-    assert chat_runs.turn_seconds(False) == SIMPLE["seconds"]
-    assert chat_runs.turn_seconds(True) == COMPLEX["seconds"]
+    assert chat_runs.turn_seconds() == SIMPLE["seconds"]
     start = chat_runs.now()
     monkeypatch.setattr(chat_runs, "now", lambda: start)
     turn = chat_runs.admit(1, 0, course, ChatRequest(question="Explain trees"))

@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ..agent.budgets import Budget, Exhausted
-from ..agent.graph import execute
+from ..agent.controller import execute
 from ..agent.nodes import Context
 from ..auth import get_current_user, owned_kb
 from ..database import get_db
@@ -66,21 +66,12 @@ def _response(stream):
                              headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
-async def _stream(request, turn, public_id, question, model, v2=False, recovery=None, llm=None):
-    budget = Budget(turn.complex, started=turn.started, run_id=turn.run_id, guard=lambda: chat_runs.authorize(turn))
+async def _stream(request, turn, public_id, question, model, v2=False, llm=None):
+    budget = Budget(started=turn.started, run_id=turn.run_id, guard=lambda: chat_runs.authorize(turn))
     loop = asyncio.get_running_loop()
     tokens = asyncio.Queue()
     context = Context(turn, question, model, budget,
                       lambda token: loop.call_soon_threadsafe(tokens.put_nowait, token), llm=llm)
-    if turn.remaining:
-        budget.deadline = turn.started + turn.remaining
-    if turn.thread_id:
-        from ..agent.checkpoints import Saver
-        try:
-            context.saver = await asyncio.to_thread(Saver, context, recovery)
-        except Exception:
-            yield Writer(turn).send("error", code="recovery_unavailable", retryable=False)
-            return
     writer = Writer(turn)
     if v2:
         context.event = lambda kind, **data: loop.call_soon_threadsafe(tokens.put_nowait, (kind, data))
@@ -170,10 +161,7 @@ async def _stream(request, turn, public_id, question, model, v2=False, recovery=
                 await task
             if status != "completed":
                 try:
-                    if status == "cancelled" and context.saver:
-                        await asyncio.to_thread(context.saver.debit, 0, True)
-                    else:
-                        await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
+                    await asyncio.to_thread(chat_runs.finish, turn, status, dict(budget.used))
                 except Exception:
                     logger.warning("Run cleanup deferred to lease expiry run=%s", turn.run_id)
 
@@ -222,21 +210,6 @@ def by_request(key: str, user: User = Depends(get_current_user)):
 @router.post("/runs/{run_id}/cancel")
 def cancel(run_id: str, user: User = Depends(get_current_user)):
     return chat_runs.snapshot(user, run_id, cancel=True)
-
-
-@router.post("/runs/{run_id}/resume")
-@limiter.limit("10/minute")
-def resume(request: Request, run_id: str, user: User = Depends(get_current_user)):
-    from ..agent.checkpoints import resume as recover
-    turn, data = recover(user.id, user.session_version, run_id, request.state.auth_expires)
-    profile = provider_keys.load(user.id)
-    model = data["model"]
-    if profile is None:
-        try:
-            model = resolve_model(model, "stream")
-        except ProviderError:
-            model = resolve_model(None, "stream")  # started on a personal key since removed
-    return _response(_stream(request, turn, run_id, data["question"], model, True, data, llm=profile))
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
