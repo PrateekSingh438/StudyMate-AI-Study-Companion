@@ -70,7 +70,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </p>
         </div>
 
-        <p className="mb-4 text-xs text-(--primary-3)">Refreshing the page ends this session.</p>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="auth-email" className="text-sm font-medium text-(--primary-2)">Email</label>

@@ -371,7 +371,9 @@ export default function Landing() {
     if (!auth.loading && auth.token) router.replace("/dashboard");
   }, [auth.loading, auth.token, router]);
 
-  if (auth.loading || auth.token) {
+  // Not while loading: visitors without a session (and the server render) get
+  // the page at once. A restored session redirects as soon as it arrives.
+  if (auth.token) {
     return (
       <div className="grid min-h-dvh place-items-center">
         <Spinner />

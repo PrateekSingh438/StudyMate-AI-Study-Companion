@@ -20,7 +20,7 @@ flowchart LR
 
 | Component | Responsibility |
 | --- | --- |
-| Frontend (`frontend/`) | App Router UI, SSE chat client, citation drawer, study dialogs and the public benchmark page. It holds only short-lived access tokens in page memory. |
+| Frontend (`frontend/`) | App Router UI, SSE chat client, citation drawer, study dialogs and the public benchmark page. It holds short-lived access tokens in page memory and restores them after a reload from an HttpOnly refresh cookie. |
 | API (`backend/app`, role `api`) | Authentication, quotas, uploads, retrieval, generation, verification and streaming. It scales to zero when idle. |
 | Worker (`app.jobs.worker`, role `worker`) | Indexes queued documents. One execution drains every waiting message, up to 25 documents or 300 seconds. |
 | Repair (`app.jobs.reconcile`, role `repair`) | Retries missed notifications, adopts abandoned jobs, expires leases and drains due deletions. |
@@ -105,7 +105,9 @@ Deleting a document removes its chunks, originals and jobs in one transaction an
 
 ## Security
 
-- Access tokens are short-lived HS256 JWTs (30 minutes by default). Startup refuses weak signing keys and insecure OAuth origins.
+- Access tokens are short-lived HS256 JWTs (30 minutes by default), held only in page memory. Startup refuses weak signing keys and insecure OAuth origins.
+- A refresh token in an HttpOnly cookie (`Path=/auth`, 14 days, renewed on use) buys new access tokens, so a reload or a new tab stays signed in. It has its own JWT audience, so neither kind of token is accepted in place of the other. Signing out or changing the password bumps the user's session version, which revokes every access and refresh token at once. Logout works from the cookie alone, so an expired access token cannot leave a session behind.
+- The API and the frontend are on different sites in production, so the cookie is `Secure`, `SameSite=None` and `Partitioned`. Every endpoint that sets or reads it refuses a browser `Origin` outside the CORS list.
 - Google sign-in uses PKCE, a five-minute state record, a browser-bound cookie and a single-use 60-second code exchange. No bearer token ever appears in a URL.
 - Every query is scoped to the owner's course in SQL. Quotas are enforced in the database, so they hold across replicas.
 - Retrieved text, filenames and prior messages are treated as untrusted data and cannot choose tools or operations.

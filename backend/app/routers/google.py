@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.id_token import verify_oauth2_token
@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from ..auth import create_access_token, hash_password
+from ..auth import check_origin, hash_password, start_session
 from ..config import settings
 from ..database import get_db
 from ..models import Grant, User
@@ -116,7 +116,8 @@ class Exchange(BaseModel):
 
 @router.post("/exchange", response_model=Token)
 @limiter.limit("20/minute")
-def exchange(request: Request, body: Exchange, db: Session = Depends(get_db)):
+def exchange(request: Request, response: Response, body: Exchange, db: Session = Depends(get_db)):
+    check_origin(request)
     row = db.execute(delete(Grant).where(
         Grant.digest == digest(body.code), Grant.user_id.is_not(None),
         Grant.challenge == digest(body.verifier), Grant.expires > datetime.utcnow()
@@ -125,4 +126,4 @@ def exchange(request: Request, body: Exchange, db: Session = Depends(get_db)):
     user = db.get(User, row.user_id) if row else None
     if not user or user.session_version != row.version:
         raise HTTPException(401, "Sign-in expired or invalid")
-    return Token(access_token=create_access_token(user))
+    return start_session(response, user)

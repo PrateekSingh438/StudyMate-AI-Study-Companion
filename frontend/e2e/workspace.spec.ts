@@ -16,6 +16,7 @@ for (const mobile of [false, true]) {
     let request = "", cancelled = false, uploaded = false, deleted = false, interruptions = 0;
     const server = createServer(async (req, res) => {
       res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
+      res.setHeader("Access-Control-Allow-Credentials", "true");
       res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,idempotency-key");
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
       if (req.method === "OPTIONS") return res.end();
@@ -168,8 +169,10 @@ test("model provider settings", async ({ page }) => {
   let state = { enabled: true, provider: "free", strong: null as string | null, fast: null as string | null,
     keys: {} as Record<string, string>, providers: [gemini] };
   const sent: Record<string, unknown>[] = [];
+  let signedIn = false;
   const server = createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,idempotency-key");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     if (req.method === "OPTIONS") return res.end();
@@ -192,8 +195,11 @@ test("model provider settings", async ({ page }) => {
       state = { ...state, provider: "free", strong: null, fast: null, keys: {} };
       return res.end(JSON.stringify(state));
     }
+    if (path === "/auth/login") signedIn = true;
     const responses: Record<string, unknown> = {
       "/auth/login": login,
+      // Stands in for the HttpOnly refresh cookie the real API sets at sign-in.
+      "/auth/refresh": signedIn ? login : {},
       "/auth/me": { id: 1, email: "local@example.org", name: "Synthetic", institution: null, picture: null, created_at: created },
       "/stats": { questions_asked: 0, documents_uploaded: 0, quizzes_taken: 0, highest_score_pct: 0, current_streak: 0,
         longest_streak: 0, member_since: created, badges: [], weak_topics: [], recent: [] },
@@ -208,7 +214,10 @@ test("model provider settings", async ({ page }) => {
     await page.getByLabel("Password", { exact: true }).fill("synthetic-password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/dashboard/);
-    // The session lives in memory, so navigate inside the app instead of reloading.
+    // A reload restores the session from the refresh cookie.
+    await page.reload();
+    await expect(page.getByRole("link", { name: "Profile and settings" })).toBeVisible();
+    await expect(page).toHaveURL(/dashboard/);
     await page.getByRole("link", { name: "Profile and settings" }).click();
     const provider = page.getByLabel("Provider");
     await expect(provider).toHaveValue("free");
@@ -261,6 +270,7 @@ test("a slow delete of another chat leaves the live answer alone", async ({ page
   let deleted = false;
   const server = createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,idempotency-key");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
     if (req.method === "OPTIONS") return res.end();
@@ -343,6 +353,7 @@ test("a removal confirmation stays with its own provider", async ({ page }) => {
   const removed: string[] = [];
   const server = createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:3178");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     if (req.method === "OPTIONS") return res.end();

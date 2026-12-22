@@ -170,8 +170,12 @@ function jsonBody(data: unknown): RequestInit {
 }
 
 // ---- Auth ----
+// Sign-in calls send and accept cookies: the API keeps the session in an
+// HttpOnly refresh cookie that page scripts cannot read.
+const withCookie: RequestInit = { credentials: "include" };
+
 export async function register(email: string, password: string) {
-  return req<{ access_token: string }>("/auth/register", null, jsonBody({ email, password }));
+  return req<{ access_token: string }>("/auth/register", null, { ...jsonBody({ email, password }), ...withCookie });
 }
 
 export async function login(email: string, password: string) {
@@ -181,7 +185,21 @@ export async function login(email: string, password: string) {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
+    ...withCookie,
   });
+}
+
+/** A new access token from the refresh cookie; null when there is no session to restore.
+ * Throws when the server could not be reached, so a blip is not mistaken for a sign-out. */
+export async function refresh(): Promise<string | null> {
+  try {
+    const { access_token } = await req<{ access_token?: unknown }>("/auth/refresh", null,
+      { method: "POST", ...withCookie });
+    return typeof access_token === "string" ? access_token : null;
+  } catch (e) {
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) return null;
+    throw e;
+  }
 }
 
 export interface Profile {
@@ -208,8 +226,9 @@ export const changePassword = (token: string, current_password: string, new_pass
 export const deleteAllData = (token: string) =>
   req<{ deleted: boolean }>("/auth/me/data", token, { method: "DELETE" });
 
-export const logout = (token: string) =>
-  req("/auth/logout", token, { method: "POST", keepalive: true });
+// Ends the session everywhere and clears the cookie, even if the access token has expired.
+export const logout = (token: string | null) =>
+  req("/auth/logout", token, { method: "POST", ...withCookie });
 
 function base64url(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -226,7 +245,7 @@ export async function exchangeGoogleCode(code: string) {
   const verifier = sessionStorage.getItem("google_verifier");
   sessionStorage.removeItem("google_verifier");
   if (!verifier) throw new Error("Sign-in expired.");
-  return req<{ access_token: string }>("/auth/google/exchange", null, jsonBody({ code, verifier }));
+  return req<{ access_token: string }>("/auth/google/exchange", null, { ...jsonBody({ code, verifier }), ...withCookie });
 }
 
 // ---- Knowledge bases ----
