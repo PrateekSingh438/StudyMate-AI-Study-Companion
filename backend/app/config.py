@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     secret_key: str = ""
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
+    # How long a browser stays signed in without activity. Each renewal restarts it.
+    refresh_token_expire_days: int = 14
     groq_api_key: str = ""
     llm_provider: Literal["groq", "openrouter"] = "groq"
     openrouter_api_key: str = ""

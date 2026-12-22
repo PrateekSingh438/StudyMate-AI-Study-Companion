@@ -1,5 +1,5 @@
 """Account and session management."""
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic.networks import validate_email
 from sqlalchemy.orm import Session
@@ -7,7 +7,8 @@ from ..ratelimit import limiter
 from ..database import get_db
 from ..models import User, KnowledgeBase
 from ..schemas import UserCreate, UserOut, Token, ProfileUpdate, ChangePassword
-from ..auth import hash_password, verify_password, create_access_token, get_current_user
+from ..auth import (ACCESS, REFRESH, REFRESH_COOKIE, check_origin, end_session, get_current_user,
+                    hash_password, resolve, start_session, verify_password)
 from ..services.purge import purge_course, purge_account
 from ..services.provider_keys import forget
 from .google import router as google_router
@@ -19,20 +20,24 @@ router.include_router(google_router)
 
 @router.post("/register", response_model=Token)
 @limiter.limit("10/hour")
-def register(request: Request, body: UserCreate, db: Session = Depends(get_db)):
+def register(request: Request, response: Response, body: UserCreate, db: Session = Depends(get_db)):
+    check_origin(request)
     if db.query(User).filter_by(email=body.email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
     user = User(email=body.email, hashed_password=hash_password(body.password))
     db.add(user)
     db.commit()
     db.refresh(user)
-    return Token(access_token=create_access_token(user))
+    return start_session(response, user)
 
 
 @router.post("/login", response_model=Token)
 @limiter.limit("20/minute")
-def login(request: Request, form: OAuth2PasswordRequestForm = Depends(),
+def login(request: Request, response: Response, form: OAuth2PasswordRequestForm = Depends(),
           db: Session = Depends(get_db)):
+    # Login sets the refresh cookie, so another site must not be able to sign a
+    # visitor into an account of its choosing.
+    check_origin(request)
     # OAuth2 form uses "username" for the email field. Normalize it the way
     # registration's EmailStr does (lowercase domain), or mixed-case domains can't sign in.
     try:
@@ -42,7 +47,18 @@ def login(request: Request, form: OAuth2PasswordRequestForm = Depends(),
     user = db.query(User).filter_by(email=email).first()
     if not user or not verify_password(form.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
-    return Token(access_token=create_access_token(user))
+    return start_session(response, user)
+
+
+@router.post("/refresh", response_model=Token)
+@limiter.limit("60/minute")
+def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Trade the refresh cookie for a new access token, and renew the cookie."""
+    check_origin(request)
+    found = resolve(request.cookies.get(REFRESH_COOKIE, ""), REFRESH, db)
+    if not found:
+        raise HTTPException(status_code=401, detail="No active session")
+    return start_session(response, found[0])
 
 
 @router.get("/me", response_model=UserOut)
@@ -73,14 +89,28 @@ def change_password(body: ChangePassword, db: Session = Depends(get_db),
     if len(body.new_password) < 6:
         raise HTTPException(400, "New password must be at least 6 characters")
     user.hashed_password = hash_password(body.new_password)
-    return logout(db, user)
+    return _revoke(db, user)
 
 
-@router.post("/logout")
-def logout(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def _revoke(db: Session, user: User):
+    # Bumping the version invalidates every access and refresh token the user holds.
     user.session_version = User.session_version + 1
     db.commit()
     return {"ok": True}
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Sign out everywhere. Works from the cookie alone, so an expired access
+    token cannot leave a session that the next page load would restore."""
+    check_origin(request)
+    end_session(response)
+    scheme, _, bearer = request.headers.get("authorization", "").partition(" ")
+    found = (resolve(bearer, ACCESS, db) if scheme.lower() == "bearer" else None) \
+        or resolve(request.cookies.get(REFRESH_COOKIE, ""), REFRESH, db)
+    if not found:
+        return {"ok": True}
+    return _revoke(db, found[0])
 
 
 @router.delete("/me/data")

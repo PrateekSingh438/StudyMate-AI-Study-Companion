@@ -278,5 +278,5 @@ docs/           architecture, deployment and evaluation
 - The answer check confirms that an answer is supported by its sources, not that it answers the question. On QASPER it passed all 12 wrong answers.
 - Free-tier generation caps chat at roughly 40–60 conversations a day across all users. A user's own key lifts that cap for them.
 - Only the two Groq GPT-OSS models have been evaluated. The Gemini models in the catalog are wired in and unit-tested against recorded request shapes, not benchmarked.
-- Sessions live in page memory, so a full refresh requires signing in again. HttpOnly-cookie refresh tokens are planned.
+- Sign-ins survive a reload through an HttpOnly refresh cookie set by the API. While the API runs on its Azure address, a different site from the frontend, that cookie is a third-party cookie. Browsers that refuse those, such as Safari, may drop it, and their users sign in again after a reload. Serving the API from a `studymate.net.in` subdomain would make it first-party.
 - A comparison or multi-part question gets one search, so one side can be missing from the sources. A planner for these was tried and removed (see above).

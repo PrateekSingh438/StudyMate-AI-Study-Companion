@@ -91,11 +91,12 @@ export function NavBar() {
           </Link>
           <button
             onClick={() => {
-              logout();
-              // Hard redirect (not router.replace): a full reload wipes all
-              // in-memory state and re-hydrates with no token, so there's no way
-              // a cached/back-button view can keep you "logged in".
-              window.location.href = "/login";
+              // Hard redirect (not router.replace), once the server has cleared
+              // the refresh cookie: a full reload wipes all in-memory state, so
+              // no cached or back-button view can keep you "logged in".
+              void logout().then(() => {
+                window.location.href = "/login";
+              });
             }}
             title="Log out"
             aria-label="Log out"

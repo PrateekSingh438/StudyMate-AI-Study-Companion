@@ -55,6 +55,8 @@ def _check_secret_key():
         raise RuntimeError("Set SECRET_KEY from 32 random bytes before startup")
     if settings.algorithm != "HS256" or not 1 <= settings.access_token_expire_minutes <= 60:
         raise RuntimeError("Use HS256 and an access token lifetime of 1 to 60 minutes")
+    if not 1 <= settings.refresh_token_expire_days <= 30:
+        raise RuntimeError("Use a refresh token lifetime of 1 to 30 days")
     if settings.google_client_id:
         callback = urlsplit(settings.google_redirect_uri)
         frontend = urlsplit(settings.frontend_url)
