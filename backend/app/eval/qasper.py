@@ -1092,7 +1092,7 @@ def status():
         lo, hi = j["score_ci"] or (0, 0)
         print(f"{name}: {s['scored']} of {s['sample']} scored ({new} today); grade score {j['score']:.3f} "
               f"({lo:.3f}-{hi:.3f}); answer F1 {f1['Answer F1']:.3f}"
-              + (f"; {s['gaps']} skipped after four failures" if s.get("gaps") else "")
+              + (f"; {s['gaps']} failed and left out (retried until four failures)" if s.get("gaps") else "")
               + (f"; {s['ungraded']} not graded yet: run judge" if s.get("ungraded") else ""))
 
 
