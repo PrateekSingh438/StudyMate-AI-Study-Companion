@@ -209,7 +209,7 @@ export default function BenchmarkPage() {
         <Section id="answers" eyebrow={`Part 2 · ${big.scored} questions`} title="Are the answers right?">
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-(--primary-2)">
             One random question from each of {big.reached} random papers, each asked of GPT-OSS 120B in a fresh chat
-            on Groq’s free tier{big.gaps > 0 && ` (${big.gaps} failed with an error and are left out until a later run answers them)`}. The papers come in
+            on Groq’s free tier{big.gaps > 0 && ` (${big.gaps} failed with an error and ${big.gaps === 1 ? "is" : "are"} left out until a later run answers ${big.gaps === 1 ? "it" : "them"})`}. The papers come in
             a fixed random order, so the sample grows a few dozen questions at a time toward one question from each of
             the {big.sample} papers. A different model family, Qwen 3.8 27B, graded each answer against all the expert
             answers. A refusal counts as correct only when an expert found the question unanswerable.
