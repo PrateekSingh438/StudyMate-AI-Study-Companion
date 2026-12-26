@@ -30,47 +30,47 @@ StudyMate is measured on QASPER, a public benchmark of questions about real rese
 
 The 40-candidate pool holds the whole paper for 396 of the 416 papers, so once the reranker runs, dense and hybrid first stages give the same results (identical on all but one question). A new floor, or dropping the reranker, should be chosen on QASPER's development split, not on these test questions.
 
-### Answers: a growing random sample
+### Answers: one random question from each test paper
 
-The papers are asked in one fixed random order, one random question each. The first 100 papers were drawn with seed 438: 84 answerable questions, 11 where annotators disagree on whether the paper answers it, and 5 unanswerable, the same mix as the whole test set. The other 316 papers follow in their own seeded order (`438:extend`), with the same mix (266, 33 and 17). The combined order is one random permutation of the 416 papers, so the first *n* questions are always one random question from each of *n* random papers. The sample can therefore grow a few dozen questions a day on Groq's free tier, which allows GPT-OSS 120B 100 requests a day, without changing its design.
+The papers are asked in one fixed random order, one random question each. The first 100 papers were drawn with seed 438: 84 answerable questions, 11 where annotators disagree on whether the paper answers it, and 5 unanswerable, the same mix as the whole test set. The other 316 papers follow in their own seeded order (`438:extend`), with the same mix (266, 33 and 17). The combined order is one random permutation of the 416 papers, so the first *n* questions are always one random question from each of *n* random papers. The sample grew a few dozen questions a day on Groq's free tier, which allows GPT-OSS 120B 100 requests a day, and reached all 416 papers on 26 December 2026.
 
-Each question goes through the chat endpoint in a fresh conversation: route, search, draft, check and, if the check fails, revise. Production offers two models. GPT-OSS 120B has reached the first 391 questions so far and answered 390. Three failed with a search timeout on 22 December, while other work loaded the laptop's CPU, and were answered by the next run. On 24 December the first question of a run failed the same way, because the reranker's first call took 8 s, and the next run answered it. Later that day one question's draft timed out as Groq's daily quota ran out, and the 25 December run answered it. On 25 December one question failed when the laptop went into standby for 16 minutes in the middle of its search; it is left out until a later run answers it. An answer whose check could not run is asked again on the next run, and the new answer replaces it. Four answers are waiting for that; one of them, from 24 December, was asked again on 25 December and its check could not run a second time. One question failed while the models loaded on the first request and was asked again with the models warm. GPT-OSS 20B, the production default, answered the same questions in the same order until its daily quota ran out.
+Each question goes through the chat endpoint in a fresh conversation: route, search, draft, check and, if the check fails, revise. Production offers two models. GPT-OSS 120B answered all 416 questions between 20 and 26 December 2026. A question that failed with an error, or whose answer could not be checked, was asked again on a later run, and the new answer replaced the old one. 14 questions were asked again: 7 after a failure that produced no answer (search timeouts on a busy CPU or a cold reranker, the models still loading, the laptop going into standby, and a draft timeout as Groq's daily quota ran out) and 7 after an unavailable check, one of them twice. A re-asked answer can differ: one answer graded correct with an unavailable check became a refusal when asked again. GPT-OSS 20B, the production default, answered the same questions in the same order until its daily quota ran out.
 
-A run measures one version of the app. The harness records the last commit that changed `backend/app` (outside `app/eval`) and refuses to add answers after a later change, unless the change is recorded with a reason it cannot alter answers. The first 91 answers came from `a96c5a8`, the next 30 from `d7b34bf`, the next 27 from `82dcecb` and the rest from `c242b0c`. All three changes were accepted on the basis above. `d7b34bf` added personal API keys: with no personal key set, the free tier sends Groq the same requests. `82dcecb` removed the unused multi-hop planner and fixed bugs off the answer path. It leaves retrieval, drafting and the check unchanged, and only changes how a failing or slow turn ends. `c242b0c` changed only sign-in. A change that can alter answers, such as a new score floor, starts a new run.
+A run measures one version of the app. The harness records the last commit that changed `backend/app` (outside `app/eval`) and refuses to add answers after a later change, unless the change is recorded with a reason it cannot alter answers. The first 91 answers came from `a96c5a8`, the next 30 from `d7b34bf`, the next 27 from `82dcecb` and the other 268 from `c242b0c`. All three changes were accepted on the basis above. `d7b34bf` added personal API keys: with no personal key set, the free tier sends Groq the same requests. `82dcecb` removed the unused multi-hop planner and fixed bugs off the answer path. It leaves retrieval, drafting and the check unchanged, and only changes how a failing or slow turn ends. `c242b0c` changed only sign-in. A change that can alter answers, such as a new score floor, starts a new run.
 
 | | GPT-OSS 120B | GPT-OSS 20B (default) |
 | --- | ---: | ---: |
-| Questions scored | 390 | 13 |
-| Grades: correct / partial / incorrect | 234 / 48 / 108 | 5 / 3 / 5 |
-| Grade score (95 % interval) | .66 (.62–.70) | .50 (.27–.73) |
-| Official answer F1 (95 % interval) | .27 (.24–.30) | .15 (.08–.24) |
-| Official evidence F1, all evidence (text paragraphs only) | .35 (.41) | .32 (.40) |
-| Answerable questions refused | 79 of 326 (24 %), 2 of them withheld | 2 of 12 |
-| Unanswerable questions refused | 18 of 21 | none in the 13 |
-| Answers that passed the check | 272 of 276 (four checks unavailable) | 10 of 11 |
-| Gold evidence among the sources shown (Hit@5) | .74 | .75 |
-| Time to first token, median | 3.5 s | 3.2 s |
-| Time to the checked answer, median / 95th percentile | 4.5 s / 9.4 s | 3.9 s / 4.9 s |
-| Model tokens per question, mean | 2,910 | 2,997 |
+| Questions scored | 416 | 13 |
+| Grades: correct / partial / incorrect | 251 / 50 / 115 | 5 / 3 / 5 |
+| Grade score (95 % interval) | .66 (.62–.71) | .50 (.27–.73) |
+| Official answer F1 (95 % interval) | .27 (.24–.29) | .15 (.08–.24) |
+| Official evidence F1, all evidence (text paragraphs only) | .35 (.40) | .32 (.40) |
+| Answerable questions refused | 83 of 350 (24 %), 2 of them withheld | 2 of 12 |
+| Unanswerable questions refused | 19 of 22 | none in the 13 |
+| Answers that passed the check | 297 of 297 | 10 of 11 |
+| Gold evidence among the sources shown (Hit@5) | .75 | .75 |
+| Time to first token, median | 3.7 s | 3.2 s |
+| Time to the checked answer, median / 95th percentile | 4.6 s / 9.4 s | 3.9 s / 4.9 s |
+| Model tokens per question, mean | 2,890 | 2,997 |
 
 - **Grades.** Qwen 3.8 27B on Groq, a different model family from the GPT-OSS models that answer, compares each answer with all the references and grades it correct, partial or incorrect; score counts partial as half. A refusal is graded by rule: correct only when an annotator found the question unanswerable. The grader is strict: it sometimes marks an answer partial for missing items that only another annotator listed. It has not been validated against people; `judge-review.csv` lists 25 graded answers for a hand check. On the 5 answers that both Qwen and Gemini 3.6 Flash graded before Gemini's free quota of 20 requests a day ran out, they agreed on 3; both disagreements were Gemini's "correct" against Qwen's "partial".
 - **Official F1.** The official QASPER evaluator, run unchanged, compares the answer's words with the references after removing citation tags, markdown and typographic dashes and spaces. A refusal counts as "Unanswerable". Evidence F1 uses the paragraphs behind the cited sources. StudyMate answers in full sentences, so a right answer to a yes/no or short factual question scores low: GPT-OSS 120B's mean F1 is .25 on extractive questions and .03 on yes/no questions. The official fine-tuned LED baseline reports .336 answer F1 and .394 evidence F1 (33.63 and 39.37 on the dataset card's 0–100 scale); it was trained on QASPER to output short spans, so its numbers give context, not a head-to-head comparison.
 
-What the 120B run shows so far:
+What the 120B run shows:
 
-- **When StudyMate answers, it is mostly right.** Of its 276 answers, 198 are correct, 48 partly correct and 30 wrong.
-- **Refusals are the main loss.** 79 of 326 answerable questions got no answer: 77 got "I couldn't find this in your uploaded documents", and two answers failed the check, failed again after revision and were withheld. For 35 of them the gold evidence was among the sources shown to the model, so the model, not retrieval, declined. Yes/no questions (23 of 46 unanswered) and questions with long free-form answers (30 of 88) go unanswered most, against 26 of 192 extractive ones. A "No" in QASPER often has no passage that states it, and StudyMate is told to refuse when its sources don't contain the answer.
-- **The check confirms support, not correctness.** It passed 272 of the 276 answers shown, including 29 of the 30 wrong ones, and could not run on the other four, one of them wrong. The wrong ones it passed were supported by the cited text but answered a different question or missed the point.
+- **When StudyMate answers, it is mostly right.** Of its 297 answers, 214 are correct, 50 partly correct and 33 wrong.
+- **Refusals are the main loss.** 83 of 350 answerable questions got no answer: 81 got "I couldn't find this in your uploaded documents", and two answers failed the check, failed again after revision and were withheld. For 37 of them the gold evidence was among the sources shown to the model, so the model, not retrieval, declined. Yes/no questions (24 of 47 unanswered) and questions with long free-form answers (31 of 96) go unanswered most, against 28 of 207 extractive ones. A "No" in QASPER often has no passage that states it, and StudyMate is told to refuse when its sources don't contain the answer.
+- **The check confirms support, not correctness.** It passed all 297 answers shown, including the 33 wrong ones: they were supported by the cited text but answered a different question or missed the point.
 - **The two models can't be ranked from this run.** On the 13 questions both models were scored on, 120B scored .58 and 20B .50, far inside the noise of 13 questions.
 
 ### Limits of this evidence
 
-- 390 and 13 scored questions (276 and 11 answered, the rest refused or withheld) give wide intervals, and only 21 of the 390 are unanswerable by every annotator, so the refusal rate on unanswerable questions says little.
+- 416 questions (297 answered, the rest refused or withheld) still leave an interval of about ±.04 on the 120B grade score, the 13 on 20B say little, and only 22 of the 416 are unanswerable by every annotator, so the refusal rate on unanswerable questions says little.
 - The PDFs are printed from clean text. Real papers have two columns, equations and table bodies, which make PDF parsing harder.
 - Each course holds one paper, so no other document competes for retrieval.
 - One automated grader, not checked against people.
 - Retrieval is scored on the student's question as asked. The agent can rewrite a question that finds nothing.
-- Times were measured on one Windows laptop, with Groq's free tier serving the models. For the first 91 questions, indexing and the retrieval benchmark shared the CPU, and other work slowed the 22 December batch. The 23 December batch ran slower again (median 6.7 s against 3.9 s on 21 December), for a reason not yet looked into. On 24 December the first 30 took a median 5.3 s and the next 63 took 3.4 s; on 25 December the median was 5.2 s.
+- Times were measured on one Windows laptop, with Groq's free tier serving the models. For the first 91 questions, indexing and the retrieval benchmark shared the CPU, and other work slowed the 22 December batch. Daily medians ranged from 3.9 s to 7.7 s, for reasons not looked into, so the times are rough.
 
 ### Reproduce
 
