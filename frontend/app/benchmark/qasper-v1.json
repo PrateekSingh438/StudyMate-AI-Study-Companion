@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "commit": "b448143644a8abd28677d8cecf0f635620f7868e",
-  "generated_at": "2026-12-25T14:55:26+0530",
+  "commit": "37d064e6a01514b828acade341416fe1ae4f5678",
+  "generated_at": "2026-12-26T21:40:20+0530",
   "dataset": {
     "name": "QASPER",
     "version": "0.3",
@@ -151,61 +151,61 @@
     },
     "gpt-oss-120b": {
       "model": "openai/gpt-oss-120b",
-      "scored": 390,
+      "scored": 416,
       "sample": 416,
-      "reached": 391,
-      "gaps": 1,
+      "reached": 416,
+      "gaps": 0,
       "grades": {
-        "correct": 234,
-        "partial": 48,
-        "incorrect": 108
+        "correct": 251,
+        "partial": 50,
+        "incorrect": 115
       },
-      "score": 0.6615,
+      "score": 0.6635,
       "score_ci": [
-        0.6192,
-        0.7038
+        0.6202,
+        0.7055
       ],
       "answered": {
-        "total": 276,
-        "correct": 198,
-        "partial": 48,
-        "incorrect": 30,
-        "passed_check": 272,
-        "wrong_passed_check": 29
+        "total": 297,
+        "correct": 214,
+        "partial": 50,
+        "incorrect": 33,
+        "passed_check": 297,
+        "wrong_passed_check": 33
       },
       "refused": {
-        "total": 114,
-        "correct": 36,
-        "incorrect": 78
+        "total": 119,
+        "correct": 37,
+        "incorrect": 82
       },
       "refused_answerable": {
-        "refused": 79,
-        "of": 326,
-        "evidence_shown": 35
+        "refused": 83,
+        "of": 350,
+        "evidence_shown": 37
       },
       "refused_unanswerable": {
-        "refused": 18,
-        "of": 21
+        "refused": 19,
+        "of": 22
       },
-      "answer_f1": 0.2667,
+      "answer_f1": 0.265,
       "answer_f1_ci": [
-        0.2395,
-        0.2958
+        0.2382,
+        0.2929
       ],
       "answer_f1_by_type": {
-        "extractive": 0.2525,
-        "abstractive": 0.1545,
-        "boolean": 0.0332
+        "extractive": 0.2512,
+        "abstractive": 0.155,
+        "boolean": 0.0325
       },
-      "evidence_f1": 0.3503,
-      "evidence_f1_text": 0.4061,
-      "hit5_sample": 0.7414,
+      "evidence_f1": 0.3507,
+      "evidence_f1_text": 0.403,
+      "hit5_sample": 0.7453,
       "latency_s": {
-        "first_token_p50": 3.5,
-        "total_p50": 4.45,
-        "total_p95": 9.42
+        "first_token_p50": 3.7,
+        "total_p50": 4.56,
+        "total_p95": 9.45
       },
-      "tokens_mean": 2910
+      "tokens_mean": 2890
     }
   },
   "baseline": {
